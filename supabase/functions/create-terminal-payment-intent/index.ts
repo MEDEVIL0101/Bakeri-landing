@@ -122,11 +122,19 @@ Deno.serve(async (req: Request) => {
     if (description) metadata.description = description;
     if (tip_cents > 0) metadata.tip_cents = String(tip_cents);
 
+    const currency = currencyForCountry(baker.country);
+    // interac_present (Canadian Interac debit) needs to be explicitly
+    // opted into alongside card_present — a Canadian customer tapping a
+    // debit card otherwise gets rejected with "PaymentMethod provided
+    // (interac_present) is not allowed for this PaymentIntent" (flagged
+    // live, 2026-09-28). Only valid for CAD; harmless to omit for USD.
+    const paymentMethodTypes = currency === "cad" ? ["card_present", "interac_present"] : ["card_present"];
+
     const intent = await stripe.paymentIntents.create(
       {
         amount: amount_cents,
-        currency: currencyForCountry(baker.country),
-        payment_method_types: ["card_present"],
+        currency,
+        payment_method_types: paymentMethodTypes,
         capture_method: "automatic",
         application_fee_amount: applicationFeeCents,
         metadata,
