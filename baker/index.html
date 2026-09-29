@@ -2016,12 +2016,25 @@
     if (l.outline_style === 'glow') classes.push('outline-glow');
     if (l.shake && isFirst) classes.push('shake');
 
+    const isFile = l.target_type === 'file' && l.url;
     const thumb = l.image_url
       ? '<span class="circle" style="background-image:url(' + escapeHtml(l.image_url) + ')"></span>'
-      : '<span class="circle">🔗</span>';
+      : '<span class="circle">' + (isFile ? '📄' : '🔗') + '</span>';
     const inner = thumb +
       '<span class="label">' + escapeHtml(l.label) + '</span>' +
-      '<span class="arrow">→</span>';
+      '<span class="arrow">' + (isFile ? '↓' : '→') + '</span>';
+
+    // File target: a public storefront-files object (e.g. a contract the
+    // customer fills in and emails back). The `download` attribute is
+    // ignored cross-origin, so Storage's own ?download= param is what
+    // actually forces Content-Disposition: attachment with the original
+    // filename (the object key's last path segment).
+    if (isFile) {
+      const fileName = decodeURIComponent(l.url.split('?')[0].split('/').pop() || '');
+      const href = l.url.split('?')[0] + '?download=' + encodeURIComponent(fileName);
+      return '<a class="' + classes.join(' ') + '" href="' + escapeHtml(href) +
+        '" download="' + escapeHtml(fileName) + '" rel="noopener noreferrer">' + inner + '</a>';
+    }
 
     if (l.target_type === 'product' && l.linked_listing_id) {
       return '<button type="button" class="' + classes.join(' ') + '" data-listing-id="' +
