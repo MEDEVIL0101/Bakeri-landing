@@ -23,6 +23,11 @@ import { currencyForCountry } from "../_shared/currency.ts";
 // Stripe's flat per-charge fee stays with the baker, same as every other
 // charge (see calcDirectChargeApplicationFee). The tip is capped at the
 // pre-tip sale amount so a sale can't be relabelled as a fee-free "tip".
+//
+// Receipts (2026-10-01): optional receipt_email is set on the PaymentIntent,
+// so Stripe emails the customer a receipt (branded as the baker's connected
+// account, since this is a direct charge) the moment it succeeds. Omitted →
+// no email; the app's share-sheet receipt is the fallback.
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -34,6 +39,7 @@ interface RequestBody {
   tip_cents?: number;
   order_id?: string;
   description?: string;
+  receipt_email?: string;
 }
 
 Deno.serve(async (req: Request) => {
@@ -68,7 +74,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const { amount_cents, tip_cents: rawTip, order_id, description }: RequestBody = await req.json();
+    const { amount_cents, tip_cents: rawTip, order_id, description, receipt_email: rawEmail }: RequestBody = await req.json();
 
     if (!amount_cents || amount_cents <= 0 || !Number.isInteger(amount_cents)) {
       throw new Error("Invalid amount");
@@ -80,6 +86,11 @@ Deno.serve(async (req: Request) => {
     const saleCents = amount_cents - tip_cents;
     if (saleCents <= 0 || tip_cents > saleCents) {
       throw new Error("Tip can't be more than the sale amount");
+    }
+
+    const receiptEmail = typeof rawEmail === "string" ? rawEmail.trim() : "";
+    if (receiptEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(receiptEmail)) {
+      throw new Error("That receipt email doesn't look right");
     }
 
     const { data: baker } = await supabase
@@ -138,6 +149,7 @@ Deno.serve(async (req: Request) => {
         capture_method: "automatic",
         application_fee_amount: applicationFeeCents,
         metadata,
+        ...(receiptEmail ? { receipt_email: receiptEmail } : {}),
       },
       { stripeAccount: connectedAccountId }
     );
