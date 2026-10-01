@@ -189,7 +189,7 @@ Deno.serve(async (req: Request) => {
     await sendGuestPaymentReceiptEmail(supabase, {
       orderId: order.id,
       leg: (order.invoice_type ?? "full") as "deposit" | "balance" | "full",
-      amountCents: baseAmountCents,
+      amountCents: baseAmountCents + (Number(intent.metadata?.tax_cents ?? 0) || 0), // incl. sales tax
       paidAtIso: paidAt,
     });
 

@@ -3039,45 +3039,11 @@
   // never shown or added to this preview. Mirrors create-payment-intent's
   // guest branch in supabase/functions/create-payment-intent/index.ts.
 
-  // Tax estimate — mirrors create-guest-marketplace-order/index.ts and
-  // checkout.html exactly, so this preview never drifts from what's
-  // actually charged. Shown here (before checkout.html) so the cart total
-  // a buyer sees is realistic, not just the bare item subtotal.
-  function taxRateForProvince(p) {
-    switch ((p || '').toUpperCase().trim()) {
-      case 'ON': return 0.13;
-      case 'NB': case 'NL': case 'PE': return 0.15;
-      case 'NS': return 0.14;
-      case 'QC': return 0.14975;
-      default: return 0.05;
-    }
-  }
-  function isSingleServing(taxCategory, unitWeightGrams) {
-    if (taxCategory !== 'sweetened_single_serving') return false;
-    if (unitWeightGrams != null) return unitWeightGrams <= 230;
-    return true;
-  }
-  function cartTaxCents() {
-    if (!profile || !profile.is_gst_registered) return 0;
-    const items = cartLines().map(function (l) {
-      return {
-        taxCategory: l.item.tax_category, unitWeightGrams: l.item.unit_weight_grams,
-        qty: l.qty, price: l.kind === 'box' ? l.line.price : l.item.price
-      };
-    });
-    const rate = taxRateForProvince(profile.pickup_province);
-    const totalSingleServings = items.filter(function (i) { return isSingleServing(i.taxCategory, i.unitWeightGrams); })
-      .reduce(function (s, i) { return s + i.qty; }, 0);
-    let taxableSubtotal = 0;
-    items.forEach(function (item) {
-      if (item.taxCategory === 'plain_bread' || item.taxCategory === 'whole_item') return;
-      if (isSingleServing(item.taxCategory, item.unitWeightGrams) && totalSingleServings < 6) {
-        taxableSubtotal += item.price * item.qty;
-      }
-    });
-    return Math.round(taxableSubtotal * rate * 100);
-  }
-  function cartTotal() { return cartSubtotal() + cartTaxCents() / 100; }
+  // Sales tax is calculated by Stripe Tax at checkout (create-payment-intent),
+  // from the vendor's own tax registrations and where the order is picked up
+  // or shipped — the cart can't know it yet, so a vendor who collects tax
+  // gets a note instead (profile.is_gst_registered = collects sales tax).
+  function cartTotal() { return cartSubtotal(); }
 
   // ══════════════════════ Item Sheet ══════════════════════
 
@@ -3809,7 +3775,6 @@
         '</div>';
     }).join('');
     const subtotal = cartSubtotal();
-    const taxCents = cartTaxCents();
 
     // A mixed cart (pickup items + digital downloads) checks out as two
     // separate Stripe charges under the hood — see checkout.html — since a
@@ -3843,7 +3808,8 @@
       rows +
       (lines.length > 0 ? (
         '<div class="cart-financial-row"><span>Subtotal</span><span class="tabular">$' + formatPrice(subtotal) + '</span></div>' +
-        (taxCents > 0 ? '<div class="cart-financial-row"><span>Tax</span><span class="tabular">$' + formatPrice(taxCents / 100) + '</span></div>' : '')
+        // Only vendors who collect sales tax mention it; others stay silent.
+        (profile && profile.is_gst_registered ? '<div class="cart-financial-row"><span>Tax</span><span class="tabular">Calculated at checkout</span></div>' : '')
       ) : '') +
       (digitalItems.length > 0 ? (
         '<div class="cart-section-label">Digital Downloads</div>' +
@@ -3984,8 +3950,9 @@
       baker: resolvedBakerId,
       theme: profile.selected_theme,
       pattern: profile.background_pattern,
-      gstRegistered: profile.is_gst_registered ? '1' : '0',
       province: profile.pickup_province || '',
+      // is_gst_registered now means "collects sales tax" (Stripe Tax active).
+      collectsTax: profile.is_gst_registered ? '1' : '0',
       customer: { name: name, phone: phone, email: email },
       items: cartLines().map(function (l) {
         if (l.kind === 'box') {

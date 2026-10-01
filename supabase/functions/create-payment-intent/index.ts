@@ -5,6 +5,7 @@ import { PLATFORM_FEE_RATE } from "../_shared/fees.ts";
 import { friendlyStripeError } from "../_shared/stripeErrors.ts";
 import { currencyForCountry } from "../_shared/currency.ts";
 import { resolvePromotions, type BaseLine } from "../_shared/promotions.ts";
+import { calculateTax, normalizeCategory, pickupTaxAddress, syncCollectsTax, taxCodesFor, TaxError, type TaxAddress } from "../_shared/tax.ts";
 
 const stripe = getStripeClient();
 
@@ -15,7 +16,6 @@ const stripe = getStripeClient();
 // forEach rather than a plain for-loop with early returns.
 class ValidationError extends Error {}
 
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const DEPOSIT_FRACTION = 0.5; // 50% deposit for custom orders
 
 interface CartItemPayload {
@@ -34,10 +34,24 @@ interface CartItemPayload {
   variant_id?: string | null;
 }
 
+interface ShippingAddressPayload {
+  line1?: string | null;
+  line2?: string | null;
+  city?: string | null;
+  province?: string | null;
+  postal_code?: string | null;
+  country?: string | null;
+}
+
 interface RequestBody {
   items: CartItemPayload[];
   currency?: string;
+  // Ignored since Stripe Tax (2026-10-01) — tax is always computed here from
+  // the vendor's own Stripe Tax settings, never taken from the client.
   tax_amount_cents?: number;
+  // Where shipped items are going — required when the cart has physical
+  // items, since that's where they're taxed.
+  shipping_address?: ShippingAddressPayload | null;
   // A storefront promo code the buyer entered, if any. Automatic sales
   // apply with no code. Re-validated + priced server-side (see
   // _shared/promotions.ts) — the client never decides the discount.
@@ -50,20 +64,31 @@ interface RequestBody {
   shipping_fee_cents?: number;
 }
 
-type PaymentFlow = "immediate" | "setup_intent" | "deposit_and_save";
+// Pre-orders used to have a third "setup_intent" flow (save the card, charge
+// near pickup) for pickup dates over 7 days out — which the web checkout never
+// implemented, so those checkouts just errored. Pre-orders are now a sale
+// with a later pickup date: charged at checkout (2026-10-01, Harvey's call).
+type PaymentFlow = "immediate" | "deposit_and_save";
 
 function detectPaymentFlow(items: CartItemPayload[]): PaymentFlow {
   if (items.some((i) => i.listing_kind === "custom")) {
     return "deposit_and_save";
   }
-  const now = Date.now();
-  const hasFarPreorder = items.some((i) => {
-    if (i.listing_kind !== "preorder" || !i.pickup_date) return false;
-    const pickup = new Date(i.pickup_date).getTime();
-    return pickup - now > SEVEN_DAYS_MS;
-  });
-  if (hasFarPreorder) return "setup_intent";
   return "immediate";
+}
+
+// Shipping forms send a free-typed country ("Canada", "US", ...) — Stripe
+// Tax needs the ISO code.
+function countryCode(raw: string): string {
+  const v = raw.trim().toUpperCase();
+  if (["CA", "CAN", "CANADA"].includes(v)) return "CA";
+  if (["US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA"].includes(v)) return "US";
+  return v.length === 2 ? v : v.slice(0, 2);
+}
+
+function clientIp(req: Request): string | null {
+  const fwd = req.headers.get("x-forwarded-for");
+  return fwd ? fwd.split(",")[0].trim() : null;
 }
 
 function getSupabaseClient() {
@@ -80,6 +105,11 @@ interface BakerConnectRow {
   stripe_connect_account_id: string | null;
   stripe_connect_onboarding_complete: boolean;
   country: string | null;
+  pickup_address: string | null;
+  pickup_city: string | null;
+  pickup_province: string | null;
+  pickup_postal_code: string | null;
+  is_gst_registered: boolean | null; // "collects sales tax" — see _shared/tax.ts
 }
 
 // A storefront can't take a real checkout until its baker has finished
@@ -91,7 +121,7 @@ async function fetchBakerConnectRows(bakerIds: string[]): Promise<BakerConnectRo
   const supabase = getSupabaseClient();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, business_name, user_name, stripe_connect_account_id, stripe_connect_onboarding_complete, country")
+    .select("id, business_name, user_name, stripe_connect_account_id, stripe_connect_onboarding_complete, country, pickup_address, pickup_city, pickup_province, pickup_postal_code, is_gst_registered")
     .in("id", bakerIds);
   if (error || !data || data.length !== bakerIds.length) return null;
   return data;
@@ -137,7 +167,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const isApp = await isAuthenticatedBuyer(req.headers.get("Authorization"));
-    const { items, currency: requestedCurrency = "cad", tax_amount_cents = 0, shipping_fee_cents = 0, promo_code = null }: RequestBody = await req.json();
+    const { items, currency: requestedCurrency = "cad", shipping_fee_cents = 0, promo_code = null, shipping_address = null }: RequestBody = await req.json();
 
     if (!items || items.length === 0) {
       return new Response(JSON.stringify({ error: "No items" }), {
@@ -148,21 +178,18 @@ Deno.serve(async (req: Request) => {
 
     const paymentFlow = detectPaymentFlow(items);
 
-    if (paymentFlow === "setup_intent") {
-      return new Response(
-        JSON.stringify({ error: "Use create-setup-intent for pre-sale orders beyond 7 days", payment_flow: "setup_intent" }),
-        { status: 400, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
     // Authoritative per-line price for any variant pick — never trust
     // price_from for these, filled in by the hasDigital/hasPhysical
     // validation blocks below before itemsTotalCents is computed.
     const authoritativePriceByIndex = new Map<number, number>();
+    // Per-line tax info from the same live listing rows (see _shared/tax.ts).
+    const taxInfoByIndex = new Map<number, { category: string | null; unitWeightGrams: number | null }>();
 
-    // Regular (non-deposit) orders now hold the funds — authorize at checkout,
-    // capture only once the baker actually accepts the order (capture-payment,
-    // called from MarketplaceOrderSheet's accept actions). If the baker never
+    // Ready Now orders hold the funds — authorize at checkout, capture only
+    // once the baker actually accepts the order (capture-payment, called from
+    // MarketplaceOrderSheet's accept actions). Pre-orders are charged at
+    // checkout like a sale (2026-10-01); a declined/expired pre-order is
+    // refunded by refund-and-notify-guest-order-declined. If the baker never
     // accepts (declines, or the guest-order expiry cron times it out), the
     // authorization is simply cancelled — no charge, no non-refundable Stripe
     // fee. Digital and physical goods both capture immediately instead —
@@ -178,7 +205,8 @@ Deno.serve(async (req: Request) => {
     const hasDigital = items.some((i) => i.listing_kind === "digital");
     const hasPhysical = items.some((i) => i.listing_kind === "physical");
     const isInstantCaptureCart = items.every((i) => i.listing_kind === "digital" || i.listing_kind === "physical");
-    const captureMethod = (paymentFlow === "deposit_and_save" || isInstantCaptureCart) ? "automatic" : "manual";
+    const hasReadyNow = items.some((i) => i.listing_kind === "ready_now");
+    const captureMethod = (paymentFlow === "immediate" && hasReadyNow && !isInstantCaptureCart) ? "manual" : "automatic";
 
     // Everything below trusts client-supplied fields (name, price) with no
     // server-side check against the live menu_items row — for digital/
@@ -194,7 +222,7 @@ Deno.serve(async (req: Request) => {
       const digitalCartItems = items.filter((i) => i.listing_kind === "digital");
       const { data: digitalItems, error: digitalItemsErr } = await supabase
         .from("menu_items")
-        .select("id, name, listing_kind, is_listed_in_marketplace, digital_file_path, has_variants, default_price, marketplace_price_from")
+        .select("id, name, listing_kind, is_listed_in_marketplace, digital_file_path, has_variants, default_price, marketplace_price_from, tax_category, unit_weight_grams")
         .in("id", digitalCartItems.map((i) => i.listing_id));
 
       const itemsById = new Map((digitalItems ?? []).map((d) => [d.id, d]));
@@ -222,6 +250,7 @@ Deno.serve(async (req: Request) => {
         if (!digitalItem.is_listed_in_marketplace) {
           throw new ValidationError(`"${digitalItem.name}" is no longer available.`);
         }
+        taxInfoByIndex.set(idx, { category: digitalItem.tax_category, unitWeightGrams: digitalItem.unit_weight_grams });
         if (!digitalItem.digital_file_path) {
           throw new ValidationError(`"${digitalItem.name}" has no file attached yet — contact the baker.`);
         }
@@ -247,7 +276,7 @@ Deno.serve(async (req: Request) => {
       const physicalCartItems = items.filter((i) => i.listing_kind === "physical");
       const { data: physicalItems, error: physicalItemsErr } = await supabase
         .from("menu_items")
-        .select("id, name, listing_kind, is_listed_in_marketplace, available_qty_today, has_variants, default_price, marketplace_price_from")
+        .select("id, name, listing_kind, is_listed_in_marketplace, available_qty_today, has_variants, default_price, marketplace_price_from, tax_category, unit_weight_grams")
         .in("id", physicalCartItems.map((i) => i.listing_id));
 
       const itemsById = new Map((physicalItems ?? []).map((d) => [d.id, d]));
@@ -272,6 +301,7 @@ Deno.serve(async (req: Request) => {
         if (!physicalItem.is_listed_in_marketplace) {
           throw new ValidationError(`"${physicalItem.name}" is no longer available.`);
         }
+        taxInfoByIndex.set(idx, { category: physicalItem.tax_category, unitWeightGrams: physicalItem.unit_weight_grams });
         if (cartItem.variant_id) {
           const variant = (variantsByItemId.get(cartItem.listing_id) ?? []).find((v) => v.id === cartItem.variant_id);
           if (!variant) {
@@ -311,7 +341,7 @@ Deno.serve(async (req: Request) => {
       );
       const { data: pickupItems, error: pickupItemsErr } = await supabase
         .from("menu_items")
-        .select("id, name, listing_kind, is_listed_in_marketplace, default_price, marketplace_price_from")
+        .select("id, name, listing_kind, is_listed_in_marketplace, default_price, marketplace_price_from, tax_category, unit_weight_grams")
         .in("id", pickupCartItems.map((i) => i.listing_id));
 
       const itemsById = new Map((pickupItems ?? []).map((d) => [d.id, d]));
@@ -340,6 +370,7 @@ Deno.serve(async (req: Request) => {
         if (!pickupItem.is_listed_in_marketplace) {
           throw new ValidationError(`"${pickupItem.name}" is no longer available.`);
         }
+        taxInfoByIndex.set(idx, { category: pickupItem.tax_category, unitWeightGrams: pickupItem.unit_weight_grams });
         if (cartItem.variant_id) {
           const variant = (variantsByItemId.get(cartItem.listing_id) ?? []).find((v) => v.id === cartItem.variant_id);
           if (!variant) {
@@ -373,32 +404,13 @@ Deno.serve(async (req: Request) => {
     const itemsTotalCents = Math.round(
       items.reduce((sum, item, idx) => sum + (authoritativePriceByIndex.get(idx) ?? item.price_from) * item.quantity, 0) * 100
     );
-    // shipping_fee_cents is a flat manual fee (see MenuItem.shippingFee),
-    // trusted the same way tax_amount_cents already is — a pass-through
-    // the platform doesn't take a cut of, not part of the service-charge
-    // base below. Only ever non-zero for a physical-only cart.
-    const fullTotalCents = itemsTotalCents + (tax_amount_cents ?? 0) + (shipping_fee_cents ?? 0);
 
-    // For deposit flow: deposit is 50% of items total only (tax due at final payment)
+    // For deposit flow: deposit is 50% of the items total. Tax is charged on
+    // each payment as it's taken — on the deposit here, on the balance in
+    // charge-balance-payment.
     const depositAmountCents = paymentFlow === "deposit_and_save"
       ? Math.round(itemsTotalCents * DEPOSIT_FRACTION)
       : null;
-
-    // Service charge — computed off the pre-tax item/deposit base (tax is a
-    // pass-through, not something the platform takes a cut of).
-    //
-    // Guest/website checkout: NOT added to the customer's charge — the
-    // customer pays exactly the item/deposit price, and Bakeri's one 5% cut
-    // comes entirely out of the baker's side (applicationFeeCents below).
-    //
-    // App: added to what the customer pays AND taken from the baker's side
-    // — both parties pay their own 5% (2026-08-02 decision), so Bakeri
-    // collects platformFeeCents twice: once already embedded in chargeCents
-    // via the customer's added fee, once more carved out of the baker's own
-    // base price. See _shared/fees.ts.
-    const platformFeeCents = Math.round((depositAmountCents ?? itemsTotalCents) * PLATFORM_FEE_RATE);
-    const chargeCents = (depositAmountCents ?? fullTotalCents) + (isApp ? platformFeeCents : 0);
-    const applicationFeeCents = isApp ? platformFeeCents * 2 : platformFeeCents;
 
     const bakerIDs = [...new Set(items.map((i) => i.baker_id))];
 
@@ -416,12 +428,102 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    const isSingleBaker = bakerIDs.length === 1;
+    const paymentModel: "direct" | "platform_custody" = isSingleBaker ? "direct" : "platform_custody";
+    // Direct charges must be in a currency the connected account's own
+    // country supports — derive from the baker's real country rather than
+    // trusting a client-supplied value. The multi-baker (dormant) platform-
+    // custody path has no single connected account to match, so it keeps
+    // the client-requested/default currency.
+    const currency = isSingleBaker ? currencyForCountry(bakerRows[0].country) : requestedCurrency;
+
+    // ── Sales tax (Stripe Tax, on the vendor's own account) ──
+    // Zero when the vendor hasn't set up Stripe Tax. The dormant multi-baker
+    // path has no single seller to tax as, so it's never taxed.
+    const shippingCents = hasPhysical ? (shipping_fee_cents ?? 0) : 0;
+    let taxCents = 0;
+    let taxCalculationId: string | null = null;
+    if (isSingleBaker) {
+      const baker = bakerRows[0];
+      const account = baker.stripe_connect_account_id!;
+      const vendorCountry = (baker.country ?? "CA").toUpperCase();
+      const taxLines = items.map((item, idx) => ({
+        listingKind: item.listing_kind,
+        category: normalizeCategory(taxInfoByIndex.get(idx)?.category, item.listing_kind),
+        quantity: item.quantity,
+        unitWeightGrams: taxInfoByIndex.get(idx)?.unitWeightGrams ?? null,
+      }));
+      const codes = taxCodesFor(taxLines, vendorCountry);
+      const share = depositAmountCents != null ? DEPOSIT_FRACTION : 1;
+
+      // Where the sale happens: shipping address if anything ships, the
+      // buyer's IP for download-only carts, otherwise the pickup location.
+      let address: TaxAddress | null = null;
+      let ipAddress: string | null = null;
+      if (hasPhysical) {
+        const a = shipping_address;
+        if (!a?.country || !a.postal_code) {
+          throw new ValidationError("Please enter a full shipping address.");
+        }
+        address = {
+          line1: a.line1 ?? null, line2: a.line2 ?? null, city: a.city ?? null,
+          state: a.province ?? null, postal_code: a.postal_code, country: countryCode(a.country),
+        };
+      } else if (isInstantCaptureCart) {
+        ipAddress = clientIp(req);
+      } else {
+        address = await pickupTaxAddress(account, baker);
+      }
+
+      const result = await calculateTax({
+        account,
+        currency,
+        lines: items.map((item, idx) => ({
+          amountCents: Math.round((authoritativePriceByIndex.get(idx) ?? item.price_from) * item.quantity * 100 * share),
+          quantity: item.quantity,
+          reference: `${item.listing_id}:${idx}`,
+          taxCode: codes[idx],
+        })),
+        shippingCents,
+        address,
+        ipAddress,
+      });
+      taxCents = result.taxCents;
+      taxCalculationId = result.calculationId;
+      await syncCollectsTax(getSupabaseClient(), account, result.collectsTax, baker.is_gst_registered);
+    }
+
+    // Shipping is a flat manual fee (see MenuItem.shippingFee) — a
+    // pass-through the platform doesn't take a cut of, like tax.
+    const fullTotalCents = itemsTotalCents + taxCents + shippingCents;
+
+    // Service charge — computed off the pre-tax item/deposit base (tax is a
+    // pass-through, not something the platform takes a cut of).
+    //
+    // Guest/website checkout: NOT added to the customer's charge — the
+    // customer pays exactly the item/deposit price, and Bakeri's one 5% cut
+    // comes entirely out of the baker's side (applicationFeeCents below).
+    //
+    // App: added to what the customer pays AND taken from the baker's side
+    // — both parties pay their own 5% (2026-08-02 decision), so Bakeri
+    // collects platformFeeCents twice: once already embedded in chargeCents
+    // via the customer's added fee, once more carved out of the baker's own
+    // base price. See _shared/fees.ts.
+    const platformFeeCents = Math.round((depositAmountCents ?? itemsTotalCents) * PLATFORM_FEE_RATE);
+    const baseChargeCents = depositAmountCents != null ? depositAmountCents + taxCents : fullTotalCents;
+    const chargeCents = baseChargeCents + (isApp ? platformFeeCents : 0);
+    const applicationFeeCents = isApp ? platformFeeCents * 2 : platformFeeCents;
+
     const metadata: Record<string, string> = {
       baker_ids: bakerIDs.join(","),
       item_count: String(items.length),
       payment_flow: paymentFlow,
       platform_fee_cents: String(platformFeeCents),
+      // Read by the finalize functions (order records) and by
+      // stripe-connect-webhook (records the tax transaction on success).
+      tax_cents: String(taxCents),
     };
+    if (taxCalculationId) metadata.tax_calculation_id = taxCalculationId;
     // So the matching finalize function discounts identically and can bump
     // a code's redemption count. Only set when a code was actually applied.
     if (promo.codeStatus === "valid" && promo.codePromotionId) {
@@ -431,15 +533,6 @@ Deno.serve(async (req: Request) => {
     if (promo.totalDiscountCents > 0) {
       metadata.promo_discount_cents = String(promo.totalDiscountCents);
     }
-
-    const isSingleBaker = bakerIDs.length === 1;
-    const paymentModel: "direct" | "platform_custody" = isSingleBaker ? "direct" : "platform_custody";
-    // Direct charges must be in a currency the connected account's own
-    // country supports — derive from the baker's real country rather than
-    // trusting a client-supplied value. The multi-baker (dormant) platform-
-    // custody path has no single connected account to match, so it keeps
-    // the client-requested/default currency.
-    const currency = isSingleBaker ? currencyForCountry(bakerRows[0].country) : requestedCurrency;
 
     const createParams: Record<string, unknown> = {
       amount: chargeCents,
@@ -487,6 +580,9 @@ Deno.serve(async (req: Request) => {
         capture_method: captureMethod,
         payment_flow: paymentFlow,
         deposit_amount_cents: depositAmountCents,
+        subtotal_cents: depositAmountCents ?? itemsTotalCents,
+        tax_cents: taxCents,
+        shipping_cents: shippingCents,
         platform_fee_cents: platformFeeCents,
         payment_model: paymentModel,
         stripe_connect_account_id: connectedAccountId,
@@ -499,7 +595,7 @@ Deno.serve(async (req: Request) => {
       }
     );
   } catch (err: unknown) {
-    if (err instanceof ValidationError) {
+    if (err instanceof ValidationError || err instanceof TaxError) {
       return new Response(JSON.stringify({ error: err.message }), {
         status: 400,
         headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },

@@ -27,6 +27,7 @@ import { getStripeClient } from "../_shared/stripe.ts";
 import { PLATFORM_FEE_RATE } from "../_shared/fees.ts";
 import { readDirectChargeSettlement } from "../_shared/settlement.ts";
 import { currencyForCountry } from "../_shared/currency.ts";
+import { calculateOrderPaymentTax } from "../_shared/tax.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -76,12 +77,15 @@ Deno.serve(async (req: Request) => {
     const isDirect = order.payment_model === "direct";
     let connectedAccountId: string | null = null;
     let currency = "cad";
+    // deno-lint-ignore no-explicit-any
+    let bakerProfile: any = null;
     if (isDirect) {
       const { data: baker } = await admin
         .from("profiles")
-        .select("stripe_connect_account_id, stripe_connect_onboarding_complete, country")
+        .select("stripe_connect_account_id, stripe_connect_onboarding_complete, country, pickup_address, pickup_city, pickup_province, pickup_postal_code")
         .eq("id", order.user_id)
         .single();
+      bakerProfile = baker;
       if (!baker?.stripe_connect_onboarding_complete || !baker?.stripe_connect_account_id) {
         throw new Error("This baker's Stripe account is no longer connected — cannot charge the balance.");
       }
@@ -104,7 +108,16 @@ Deno.serve(async (req: Request) => {
     // "not shrunk").
     const isGuest = order.buyer_profile_id === null && order.lead_channel === "website";
     const platformFeeCents = Math.round(baseBalanceCents * PLATFORM_FEE_RATE);
-    const balanceCents = baseBalanceCents + (isGuest ? 0 : platformFeeCents);
+    // Sales tax on the balance itself (the deposit was taxed when it was
+    // charged) — Stripe Tax on the vendor's account; zero if they haven't
+    // set it up. Recorded by stripe-connect-webhook on success.
+    const tax = isDirect && connectedAccountId
+      ? await calculateOrderPaymentTax({
+        db: admin, orderId: order_id, account: connectedAccountId, currency,
+        amountCents: baseBalanceCents, profile: bakerProfile,
+      })
+      : { taxCents: 0, calculationId: null, collectsTax: false };
+    const balanceCents = baseBalanceCents + tax.taxCents + (isGuest ? 0 : platformFeeCents);
     // The actual total taken from the baker's side via application_fee_amount
     // — one fee-worth for a guest order, two for an app order — also what
     // gets stored/read back for payout settlement below.
@@ -130,7 +143,12 @@ Deno.serve(async (req: Request) => {
       confirm: true,
       off_session: true,
       capture_method: "automatic",
-      metadata: { order_id, charge_type: "balance" },
+      metadata: {
+        order_id,
+        charge_type: "balance",
+        tax_cents: String(tax.taxCents),
+        ...(tax.calculationId ? { tax_calculation_id: tax.calculationId } : {}),
+      },
     };
     if (isDirect) {
       createParams.application_fee_amount = takenFeeCents;
@@ -174,7 +192,7 @@ Deno.serve(async (req: Request) => {
     if (updateErr) throw new Error(`DB update failed: ${updateErr.message}`);
 
     return new Response(
-      JSON.stringify({ success: true, balance_payment_intent_id: balanceIntent.id, amount_charged_cents: balanceCents, platform_fee_cents: takenFeeCents }),
+      JSON.stringify({ success: true, balance_payment_intent_id: balanceIntent.id, amount_charged_cents: balanceCents, tax_cents: tax.taxCents, platform_fee_cents: takenFeeCents }),
       { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }
     );
   } catch (err: unknown) {

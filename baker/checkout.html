@@ -219,43 +219,18 @@
 
   document.title = 'Checkout — Bakeri';
 
-  // ── Tax — mirrors create-guest-marketplace-order/index.ts exactly, so the
-  // total shown here matches what the server actually charges. ──
-  function taxRateForProvince(p) {
-    switch ((p || '').toUpperCase().trim()) {
-      case 'ON': return 0.13;
-      case 'NB': case 'NL': case 'PE': return 0.15;
-      case 'NS': return 0.14;
-      case 'QC': return 0.14975;
-      default: return 0.05;
-    }
-  }
-  function isSingleServing(taxCategory, unitWeightGrams) {
-    if (taxCategory !== 'sweetened_single_serving') return false;
-    if (unitWeightGrams != null) return unitWeightGrams <= 230;
-    return true;
-  }
-  function calcTaxCents(items) {
-    if (cart.gstRegistered !== '1') return 0;
-    const rate = taxRateForProvince(cart.province);
-    const totalSingleServings = items.filter(function (i) { return isSingleServing(i.taxCategory, i.unitWeightGrams); })
-      .reduce(function (s, i) { return s + i.qty; }, 0);
-    let taxableSubtotal = 0;
-    items.forEach(function (item) {
-      if (item.taxCategory === 'plain_bread' || item.taxCategory === 'whole_item') return;
-      if (isSingleServing(item.taxCategory, item.unitWeightGrams) && totalSingleServings < 6) {
-        taxableSubtotal += item.price * item.qty;
-      }
-    });
-    return Math.round(taxableSubtotal * rate * 100);
-  }
-
   // Guest checkout: the customer pays exactly the item subtotal + tax —
   // Bakeri's service charge comes out of the baker's side instead (see
   // create-payment-intent), so it's never added here.
   const subtotal = cart.items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
-  const taxCents = calcTaxCents(cart.items);
-  const total = subtotal + taxCents / 100;
+  // Sales tax is calculated server-side by Stripe Tax (create-payment-intent)
+  // from the vendor's own tax registrations — shown on each pay screen once
+  // the charge is created. Totals before that are pre-tax.
+  const total = subtotal;
+  // Vendors who don't collect sales tax: never mention tax anywhere.
+  const collectsTax = cart.collectsTax === '1';
+  const plusTax = collectsTax ? ' plus any tax' : '';
+  const pickupHasReadyNow = cart.items.some(function (i) { return i.listingKind === 'ready_now'; });
 
   // A mixed cart (pickup items + digital downloads/shipping, see
   // baker/index.html's digitalCart) settles as up to two separate Stripe
@@ -328,7 +303,7 @@
       lines +
       (cart.items.length > 0 ? (
         '<div class="totals-row"><span>Subtotal</span><span>$' + subtotal.toFixed(2) + '</span></div>' +
-        (taxCents > 0 ? '<div class="totals-row"><span>Tax</span><span>$' + (taxCents / 100).toFixed(2) + '</span></div>' : '')
+        (collectsTax ? '<div class="totals-row"><span>Tax</span><span>Calculated at payment</span></div>' : '')
       ) : '') +
       (digitalItems.length > 0 ? (
         '<div class="eyebrow" style="margin-top:14px;">Digital Downloads</div>' +
@@ -367,13 +342,13 @@
   function renderMultiChargeNotice() {
     if (legTotalCount <= 1) return '';
     const steps = [];
-    if (cart.items.length > 0) steps.push('<b>Pickup items</b> — $' + total.toFixed(2) + ', authorized now and charged once the baker confirms your order');
+    if (cart.items.length > 0) steps.push('<b>Pickup items</b> — $' + total.toFixed(2) + plusTax + ', ' + (pickupHasReadyNow ? 'authorized now and charged once the baker confirms your order' : 'charged now'));
     if (digitalItems.length > 0 && shipItems.length > 0) {
-      steps.push('<b>Digital downloads &amp; shipping items</b> — $' + instantSubtotal.toFixed(2) + ', charged right away in one payment — your download link arrives instantly, and shipped items go out separately after you enter a shipping address');
+      steps.push('<b>Digital downloads &amp; shipping items</b> — $' + instantSubtotal.toFixed(2) + plusTax + ', charged right away in one payment — your download link arrives instantly, and shipped items go out separately after you enter a shipping address');
     } else if (digitalItems.length > 0) {
-      steps.push('<b>Digital downloads</b> — $' + digitalSubtotal.toFixed(2) + ', charged right away and delivered instantly');
+      steps.push('<b>Digital downloads</b> — $' + digitalSubtotal.toFixed(2) + plusTax + ', charged right away and delivered instantly');
     } else if (shipItems.length > 0) {
-      steps.push('<b>Shipping items</b> — $' + shipSubtotal.toFixed(2) + ', charged right away after you enter a shipping address');
+      steps.push('<b>Shipping items</b> — $' + shipSubtotal.toFixed(2) + plusTax + ', charged right away after you enter a shipping address');
     }
     return '<div class="multi-charge-notice">' +
       '<div class="title">This order is ' + legTotalCount + ' separate charges</div>' +
@@ -420,7 +395,6 @@
           };
         }),
         currency: 'cad',
-        tax_amount_cents: taxCents,
         promo_code: appliedCode
       })
     })
@@ -431,7 +405,7 @@
         btn.disabled = false;
         return;
       }
-      renderPayment(data.client_secret, data.amount_cents, data.platform_fee_cents, data.stripe_connect_account_id);
+      renderPayment(data.client_secret, data.amount_cents, data.platform_fee_cents, data.stripe_connect_account_id, data.tax_cents);
     })
     .catch(function () {
       status.textContent = 'Something went wrong. Please check your connection and try again.';
@@ -439,7 +413,14 @@
     });
   }
 
-  function renderPayment(clientSecret, amountCents, platformFeeCentsActual, connectedAccountId) {
+  // "Includes $X.XX tax" under a pay screen's total, when tax was charged.
+  function taxNote(taxCentsCharged) {
+    return taxCentsCharged > 0
+      ? '<p style="color:var(--muted);font-size:13px;margin-top:4px;">Includes $' + (taxCentsCharged / 100).toFixed(2) + ' tax</p>'
+      : '';
+  }
+
+  function renderPayment(clientSecret, amountCents, platformFeeCentsActual, connectedAccountId, taxCentsCharged) {
     // Authoritative charge amount from create-payment-intent — not the
     // pre-flight estimate computed above — so what's shown here always
     // matches exactly what Stripe actually charges.
@@ -448,6 +429,7 @@
     content.innerHTML =
       '<div class="eyebrow">' + legStepLabel() + 'Pay' + '</div>' +
       '<div class="heading">$' + payTotal.toFixed(2) + '</div>' +
+      taxNote(taxCentsCharged) +
       (legTotalCount > 1 ? '<p style="color:var(--muted);font-size:13px;margin-top:6px;">' + (legTotalCount - legStepIndex) + ' more charge' + (legTotalCount - legStepIndex === 1 ? '' : 's') + ' to go after this one to finish your order.</p>' : '') +
       '<div id="payment-element"></div>' +
       '<button class="btn-primary" id="pay-btn">Pay $' + payTotal.toFixed(2) + '</button>' +
@@ -618,6 +600,8 @@
         items: items,
         currency: 'cad',
         shipping_fee_cents: Math.round(shipShippingFeeTotal * 100),
+        // Shipped items are taxed where they're going (Stripe Tax).
+        shipping_address: shipAddress,
         promo_code: appliedCode
       })
     })
@@ -629,7 +613,7 @@
         renderSuccess();
         return;
       }
-      renderInstantPayment(data.client_secret, data.stripe_connect_account_id);
+      renderInstantPayment(data.client_secret, data.stripe_connect_account_id, data.amount_cents, data.tax_cents);
     })
     .catch(function () {
       if (digitalItems.length > 0) digitalError = 'Something went wrong charging for your order. Please contact the baker.';
@@ -638,16 +622,19 @@
     });
   }
 
-  function renderInstantPayment(clientSecret, connectedAccountId) {
+  function renderInstantPayment(clientSecret, connectedAccountId, amountCents, taxCentsCharged) {
     const bothKinds = digitalItems.length > 0 && shipItems.length > 0;
+    // Authoritative charge amount (incl. tax) from create-payment-intent.
+    const instantPayTotal = (typeof amountCents === 'number' ? amountCents : Math.round(instantSubtotal * 100)) / 100;
     content.innerHTML =
       '<div class="eyebrow">' + legStepLabel() + (bothKinds ? 'Pay · Downloads & Shipping' : digitalItems.length > 0 ? 'Pay · Digital Downloads' : 'Pay · Ships to You') + '</div>' +
-      '<div class="heading">$' + instantSubtotal.toFixed(2) + '</div>' +
+      '<div class="heading">$' + instantPayTotal.toFixed(2) + '</div>' +
+      taxNote(taxCentsCharged) +
       (physicalResult ? '<p style="color:var(--muted);font-size:13px;margin-top:6px;">Your pickup order is confirmed — this is the last charge to finish your order.</p>' :
         legTotalCount > 1 ? '<p style="color:var(--muted);font-size:13px;margin-top:6px;">This is the last charge to finish your order.</p>' : '') +
       (bothKinds ? '<p style="color:var(--muted);font-size:13px;margin-top:6px;">One payment covers both — your download link arrives instantly, and the shipped item' + (shipItems.length > 1 ? 's ship' : ' ships') + ' separately.</p>' : '') +
       '<div id="payment-element"></div>' +
-      '<button class="btn-primary" id="pay-btn">Pay $' + instantSubtotal.toFixed(2) + '</button>' +
+      '<button class="btn-primary" id="pay-btn">Pay $' + instantPayTotal.toFixed(2) + '</button>' +
       '<div class="submit-status" id="submit-status"></div>';
 
     const stripe = connectedAccountId ? Stripe(STRIPE_PK, { stripeAccount: connectedAccountId }) : Stripe(STRIPE_PK);

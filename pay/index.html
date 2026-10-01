@@ -332,7 +332,10 @@
       (itemsHtml || '<div class="item-name">Your order</div>') +
       dueHtml +
       '<div class="section-title">Billing and Payment</div>' +
-      '<div class="receipt-card">' + breakdownHtml + '</div>' +
+      '<div class="receipt-card">' + breakdownHtml +
+        // Sales tax (Stripe Tax) is already in amount_cents; only shown when charged.
+        (data.tax_cents > 0 ? '<div class="receipt-row"><span class="label">Includes tax</span><span class="value">$' + (data.tax_cents / 100).toFixed(2) + '</span></div>' : '') +
+      '</div>' +
       '<div id="payment-element"></div>' +
       '<button class="btn-primary" id="submit-btn" type="button">' + payLabel + amount + '</button>' +
       '<div class="submit-status" id="submit-status"></div>';

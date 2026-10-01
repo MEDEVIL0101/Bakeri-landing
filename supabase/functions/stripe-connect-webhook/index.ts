@@ -24,11 +24,24 @@
 //                           v2.core.account[configuration.recipient].capability_status_updated
 //                           (secret -> STRIPE_CONNECT_WEBHOOK_SECRET)
 //   - snapshot destination: account.updated
+//                           payment_intent.succeeded   (Stripe Tax, 2026-10-01)
+//                           charge.refunded            (Stripe Tax, 2026-10-01)
+//                           tax.settings.updated       (Stripe Tax, 2026-10-01)
 //                           (secret -> STRIPE_CONNECT_WEBHOOK_SECRET_CLASSIC)
+//
+// 3. Stripe Tax recording. Charges carry metadata.tax_calculation_id when
+//    tax was collected (see _shared/tax.ts). On payment_intent.succeeded the
+//    calculation is recorded as a tax transaction on the vendor's account —
+//    that's what feeds their Stripe tax reports — and the transaction id is
+//    stamped back onto the PaymentIntent. On charge.refunded each refund
+//    reverses its share. Covers every charge path (checkout, captures,
+//    deposits, balances, quotes, invoices) in one place. Unlike 1–2 this IS
+//    load-bearing: errors return 500 so Stripe retries.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@13.11.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { recordTaxTransaction, reverseTaxTransaction, syncCollectsTax } from "../_shared/tax.ts";
 
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const STRIPE_VERSION = "2026-05-27.dahlia";
@@ -53,6 +66,8 @@ const supabase = createClient(
 interface ThinEvent {
   id: string;
   type: string;
+  // Connected account the event happened on (Connect snapshot events).
+  account?: string;
   related_object: { id: string; type: string; url: string } | null;
   // Present on classic snapshot events (account.updated); absent on thin.
   data?: {
@@ -61,6 +76,12 @@ interface ThinEvent {
       charges_enabled?: boolean;
       payouts_enabled?: boolean;
       details_submitted?: boolean;
+      // payment_intent.succeeded / charge.refunded
+      object?: string;
+      amount?: number;
+      payment_intent?: string | null;
+      metadata?: Record<string, string>;
+      status?: string; // tax.settings.updated
     };
   };
 }
@@ -151,8 +172,53 @@ serve(async (req) => {
     }
   }
 
+  // 3. Stripe Tax — record on success, reverse on refund.
+  try {
+    if (event.type === "payment_intent.succeeded" && event.account && event.data?.object?.id) {
+      await recordTaxForIntent(event.account, event.data.object.id, event.data.object.metadata ?? {});
+    }
+    if (event.type === "tax.settings.updated" && event.account) {
+      await syncCollectsTax(supabase, event.account, event.data?.object?.status === "active");
+    }
+    if (event.type === "charge.refunded" && event.account && event.data?.object?.payment_intent) {
+      await reverseTaxForCharge(event.account, event.data.object.id!, event.data.object.payment_intent, event.data.object.amount ?? 0);
+    }
+  } catch (err) {
+    console.error(`stripe-connect-webhook: tax handling failed for ${event.type} ${event.id} —`, err);
+    return new Response("Tax recording failed", { status: 500 });
+  }
+
   return new Response(JSON.stringify({ received: true }), {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
 });
+
+async function recordTaxForIntent(account: string, paymentIntentId: string, metadata: Record<string, string>) {
+  const calculationId = metadata.tax_calculation_id;
+  if (!calculationId || Number(metadata.tax_cents ?? "0") <= 0) return;
+  if (metadata.tax_transaction_id) return; // already recorded
+  const transactionId = await recordTaxTransaction(account, calculationId, paymentIntentId);
+  await stripe.paymentIntents.update(
+    paymentIntentId,
+    { metadata: { tax_transaction_id: transactionId } },
+    { stripeAccount: account },
+  );
+}
+
+async function reverseTaxForCharge(account: string, chargeId: string, paymentIntentId: string, chargedCents: number) {
+  const intent = await stripe.paymentIntents.retrieve(paymentIntentId, { stripeAccount: account });
+  const transactionId = intent.metadata?.tax_transaction_id;
+  if (!transactionId) return; // no tax was collected on this charge
+  const refunds = await stripe.refunds.list({ charge: chargeId, limit: 100 }, { stripeAccount: account });
+  for (const refund of refunds.data) {
+    if (refund.status !== "succeeded") continue;
+    await reverseTaxTransaction({
+      account,
+      transactionId,
+      reference: refund.id,
+      refundedCents: refund.amount,
+      chargedCents,
+    });
+  }
+}

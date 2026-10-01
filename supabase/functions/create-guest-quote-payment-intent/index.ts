@@ -4,6 +4,7 @@ import { getStripeClient } from "../_shared/stripe.ts";
 import { PLATFORM_FEE_RATE } from "../_shared/fees.ts";
 import { friendlyStripeError } from "../_shared/stripeErrors.ts";
 import { currencyForCountry } from "../_shared/currency.ts";
+import { calculateOrderPaymentTax } from "../_shared/tax.ts";
 
 // Public, unauthenticated endpoint for baker/pay-quote.html — lets a guest
 // (no Bakeri account) pay the price a baker quoted them for a custom order
@@ -71,7 +72,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: bakerProfile } = await db
     .from("profiles")
-    .select("business_name, user_name, stripe_connect_account_id, stripe_connect_onboarding_complete, country")
+    .select("business_name, user_name, stripe_connect_account_id, stripe_connect_onboarding_complete, country, pickup_address, pickup_city, pickup_province, pickup_postal_code")
     .eq("id", order.user_id)
     .single();
   if (!bakerProfile?.stripe_connect_onboarding_complete || !bakerProfile?.stripe_connect_account_id) {
@@ -95,13 +96,27 @@ Deno.serve(async (req: Request) => {
   const isPartialDeposit = depositCents > 0 && depositCents < fullCents;
   const chargeCents = isPartialDeposit ? depositCents : fullCents;
   const platformFeeCents = Math.round(chargeCents * PLATFORM_FEE_RATE);
+  const currency = currencyForCountry(bakerProfile.country);
+
+  // Sales tax on this payment (deposit or full) — Stripe Tax on the vendor's
+  // account, zero if they haven't set it up. Fee base stays pre-tax.
+  let tax;
+  try {
+    tax = await calculateOrderPaymentTax({
+      db, orderId: order.id, account: connectedAccountId, currency,
+      amountCents: chargeCents, profile: bakerProfile,
+    });
+  } catch (err: unknown) {
+    return json({ error: err instanceof Error ? err.message : "Couldn't calculate tax." }, 400);
+  }
+  const totalChargeCents = chargeCents + tax.taxCents;
 
   let intent;
   try {
     intent = await stripe.paymentIntents.create(
       {
-        amount: chargeCents,
-        currency: currencyForCountry(bakerProfile.country),
+        amount: totalChargeCents,
+        currency,
         capture_method: "automatic",
         automatic_payment_methods: { enabled: true },
         application_fee_amount: platformFeeCents,
@@ -110,6 +125,8 @@ Deno.serve(async (req: Request) => {
           baker_id: order.user_id,
           flow: "guest_quote_payment",
           leg: isPartialDeposit ? "deposit" : "full",
+          tax_cents: String(tax.taxCents),
+          ...(tax.calculationId ? { tax_calculation_id: tax.calculationId } : {}),
         },
       },
       { stripeAccount: connectedAccountId }
@@ -121,7 +138,9 @@ Deno.serve(async (req: Request) => {
   return json({
     payment_intent_id: intent.id,
     client_secret: intent.client_secret,
-    amount_cents: chargeCents,
+    amount_cents: totalChargeCents,
+    subtotal_cents: chargeCents,
+    tax_cents: tax.taxCents,
     platform_fee_cents: platformFeeCents,
     stripe_connect_account_id: connectedAccountId,
     is_deposit: isPartialDeposit,

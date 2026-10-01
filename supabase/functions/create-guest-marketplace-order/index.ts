@@ -53,57 +53,6 @@ function getClientIp(req: Request): string | null {
   );
 }
 
-// ── Tax — ported from Bakerly/Bakerly/Bakeri/Services/TaxCalculator.swift.
-// Keep in sync with that file if the CRA rules or rate table ever change. ──
-
-type TaxCategory = "sweetened_single_serving" | "plain_bread" | "whole_item";
-
-function taxRateForProvince(province: string): number {
-  switch (province.toUpperCase().trim()) {
-    case "ON": return 0.13;
-    case "NB": case "NL": case "PE": return 0.15;
-    case "NS": return 0.14;
-    case "QC": return 0.14975;
-    default: return 0.05;
-  }
-}
-
-function isSingleServing(taxCategory: TaxCategory, unitWeightGrams: number | null): boolean {
-  if (taxCategory !== "sweetened_single_serving") return false;
-  if (unitWeightGrams != null) return unitWeightGrams <= 230;
-  return true; // unknown weight treated as single-serving — conservative / pro-remittance
-}
-
-function calculateTaxCents(
-  items: { taxCategory: TaxCategory; unitWeightGrams: number | null; quantity: number; pricePerUnit: number; listingKind?: string }[],
-  bakerIsGSTRegistered: boolean,
-  province: string
-): number {
-  if (!bakerIsGSTRegistered) return 0;
-
-  const rate = taxRateForProvince(province || "AB");
-
-  // Digital goods (know-how/PDFs/courses) never have a physical
-  // single-serving/weight concept — always $0 tax, excluded from the
-  // single-serving count too.
-  const physicalItems = items.filter((i) => i.listingKind !== "digital");
-
-  const totalSingleServings = physicalItems
-    .filter((i) => isSingleServing(i.taxCategory, i.unitWeightGrams))
-    .reduce((sum, i) => sum + i.quantity, 0);
-
-  let taxableSubtotal = 0;
-  for (const item of physicalItems) {
-    if (item.taxCategory === "plain_bread" || item.taxCategory === "whole_item") continue;
-    // sweetened_single_serving: taxable only when total single-servings < 6
-    if (isSingleServing(item.taxCategory, item.unitWeightGrams) && totalSingleServings < 6) {
-      taxableSubtotal += item.pricePerUnit * item.quantity;
-    }
-  }
-
-  return Math.round(taxableSubtotal * rate * 100);
-}
-
 type VariantSelection = { variant_id: string; quantity: number };
 type CartLine = {
   menu_item_id: string;
@@ -496,7 +445,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: bakerProfile } = await db
     .from("profiles")
-    .select("business_name, user_name, email, is_gst_registered, pickup_province")
+    .select("business_name, user_name, email")
     .eq("id", baker_id)
     .single();
   const bakerDisplayName = bakerProfile?.business_name?.trim() || bakerProfile?.user_name?.trim() || "Baker";
@@ -546,16 +495,9 @@ Deno.serve(async (req: Request) => {
     await redeemPromoCode(promo.codeStatus === "valid" ? promo.codePromotionId : null, payment_intent_id);
   }
 
-  const taxCents = calculateTaxCents(
-    lines.map((l) => ({
-      taxCategory: l.item.tax_category as TaxCategory,
-      unitWeightGrams: l.item.unit_weight_grams,
-      quantity: l.quantity,
-      pricePerUnit: l.pricePerUnit,
-    })),
-    bakerProfile?.is_gst_registered === true,
-    bakerProfile?.pickup_province ?? ""
-  );
+  // Sales tax is computed once, by create-payment-intent (Stripe Tax on the
+  // vendor's account), and carried on the PaymentIntent — never recomputed.
+  const taxCents = Number(intent.metadata?.tax_cents ?? 0) || 0;
   const subtotalCents = lines.reduce((sum, l) => sum + Math.round(l.pricePerUnit * l.quantity * 100), 0);
   // Fee is on the pre-tax item subtotal — comes out of the baker's cut, not
   // added to what the customer was actually charged (subtotal + tax only).

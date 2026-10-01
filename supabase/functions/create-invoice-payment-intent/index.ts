@@ -3,6 +3,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getStripeClient } from "../_shared/stripe.ts";
 import { PLATFORM_FEE_RATE, calcDirectChargeApplicationFee } from "../_shared/fees.ts";
 import { currencyForCountry } from "../_shared/currency.ts";
+import { calculateOrderPaymentTax } from "../_shared/tax.ts";
 import { resolveItemImageUrl } from "../_shared/receiptEmailStyle.ts";
 
 // Guest-payment entry point for the pay-by-invoice-code feature. Callable with
@@ -88,11 +89,10 @@ Deno.serve(async (req: Request) => {
     // same policy as create-guest-quote-payment-intent/charge-balance-payment
     // — see _shared/fees.ts.
     const platformFeeCents = Math.round(baseAmountCents * PLATFORM_FEE_RATE);
-    const amountCents = baseAmountCents;
 
     const { data: baker } = await supabase
       .from("profiles")
-      .select("business_name, user_name, profile_slug, stripe_connect_account_id, stripe_connect_onboarding_complete, country")
+      .select("business_name, user_name, profile_slug, stripe_connect_account_id, stripe_connect_onboarding_complete, country, pickup_address, pickup_city, pickup_province, pickup_postal_code")
       .eq("id", order.user_id)
       .single();
     const bakerName = baker?.business_name?.trim() || baker?.user_name?.trim() || "Baker";
@@ -101,6 +101,15 @@ Deno.serve(async (req: Request) => {
       throw new Error(`${bakerName} hasn't finished setting up payments yet. Check back soon!`);
     }
     const connectedAccountId = baker.stripe_connect_account_id;
+    const currency = currencyForCountry(baker.country);
+
+    // Sales tax on this invoice payment — Stripe Tax on the vendor's account,
+    // zero if they haven't set it up. Fee base stays pre-tax.
+    const tax = await calculateOrderPaymentTax({
+      db: supabase, orderId: order.id, account: connectedAccountId, currency,
+      amountCents: baseAmountCents, profile: baker,
+    });
+    const amountCents = baseAmountCents + tax.taxCents;
 
     // Direct charge: created on the baker's own connected account, so funds
     // settle instantly and Stripe's fee comes out of the baker's balance
@@ -109,7 +118,7 @@ Deno.serve(async (req: Request) => {
     // in the same charge — see calcDirectChargeApplicationFee.
     const createParams: Record<string, unknown> = {
       amount: amountCents,
-      currency: currencyForCountry(baker.country),
+      currency,
       capture_method: "automatic",
       automatic_payment_methods: { enabled: true },
       application_fee_amount: calcDirectChargeApplicationFee(amountCents, platformFeeCents),
@@ -118,6 +127,8 @@ Deno.serve(async (req: Request) => {
         invoice_code: code,
         source: "invoice_web",
         invoice_type: invoiceType,
+        tax_cents: String(tax.taxCents),
+        ...(tax.calculationId ? { tax_calculation_id: tax.calculationId } : {}),
       },
     };
     if (invoiceType === "deposit") {
@@ -154,6 +165,8 @@ Deno.serve(async (req: Request) => {
         profile_slug: baker?.profile_slug ?? null,
         client_secret: intent.client_secret,
         amount_cents: amountCents,
+        subtotal_cents: baseAmountCents,
+        tax_cents: tax.taxCents,
         platform_fee_cents: platformFeeCents,
         invoice_type: invoiceType,
         baker_name: bakerName,

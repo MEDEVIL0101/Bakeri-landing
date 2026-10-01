@@ -353,9 +353,16 @@ Deno.serve(async (req: Request) => {
     ? 0
     : computeShippingFeeCents();
 
-  const digitalTotalCents = digitalSubtotalCents;
-  const physicalTotalCents = physicalSubtotalCents + shippingFeeCents;
   const combinedSubtotalCents = digitalSubtotalCents + physicalSubtotalCents;
+  // Sales tax is computed once for the whole charge by create-payment-intent
+  // (Stripe Tax) and carried on the PaymentIntent. Split across the two order
+  // rows by subtotal share, same as the service charge below — record-keeping
+  // only; the tax transaction itself covers the whole charge.
+  const combinedTaxCents = Number(intent.metadata?.tax_cents ?? 0) || 0;
+  const digitalTaxCents = combinedSubtotalCents > 0 ? Math.round(combinedTaxCents * digitalSubtotalCents / combinedSubtotalCents) : 0;
+  const physicalTaxCents = combinedTaxCents - digitalTaxCents;
+  const digitalTotalCents = digitalSubtotalCents + digitalTaxCents;
+  const physicalTotalCents = physicalSubtotalCents + shippingFeeCents + physicalTaxCents;
   // Guest checkout: buyer pays exactly the item price(s) plus shipping —
   // Bakeri's one service charge (computed off the combined item subtotal,
   // same fee base create-payment-intent used for the actual charge) comes
@@ -679,6 +686,7 @@ Deno.serve(async (req: Request) => {
     digital_subtotal_cents: digitalSubtotalCents,
     physical_subtotal_cents: physicalSubtotalCents,
     shipping_fee_cents: shippingFeeCents,
+    tax_cents: combinedTaxCents,
     total_cents: totalChargedCents,
     expires_in_seconds: SIGNED_URL_EXPIRY_SECONDS,
   });

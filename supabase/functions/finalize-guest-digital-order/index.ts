@@ -257,7 +257,10 @@ Deno.serve(async (req: Request) => {
   // Guest checkout: buyer pays exactly the item price(s) — Bakeri's service
   // charge comes out of the baker's cut instead (see create-payment-intent).
   const platformFeeCents = Math.round(subtotalCents * PLATFORM_FEE_RATE);
-  const totalCents = subtotalCents;
+  // Sales tax is computed once, by create-payment-intent (Stripe Tax), and
+  // carried on the PaymentIntent — never recomputed here.
+  const taxCents = Number(intent.metadata?.tax_cents ?? 0) || 0;
+  const totalCents = subtotalCents + taxCents;
 
   // Already settled instantly if direct — record the real Stripe fee now so
   // this closes the payout loop immediately instead of waiting on
@@ -316,7 +319,7 @@ Deno.serve(async (req: Request) => {
     status: "Confirmed",
     notes: "",
     is_paid: true,
-    payment_note: `Total charged: $${(totalCents / 100).toFixed(2)} (Bakeri service charge: $${(platformFeeCents / 100).toFixed(2)}, deducted from your payout)`,
+    payment_note: `${taxCents > 0 ? `Subtotal: $${(subtotalCents / 100).toFixed(2)}, Tax: $${(taxCents / 100).toFixed(2)}, ` : ""}Total charged: $${(totalCents / 100).toFixed(2)} (Bakeri service charge: $${(platformFeeCents / 100).toFixed(2)}, deducted from your payout)`,
     platform_fee_cents: platformFeeCents,
     deposit_amount: 0,
     deposit_note: "",
@@ -441,6 +444,7 @@ Deno.serve(async (req: Request) => {
     downloads,
     subtotal_cents: subtotalCents,
     platform_fee_cents: platformFeeCents,
+    tax_cents: taxCents,
     total_cents: totalCents,
     expires_in_seconds: SIGNED_URL_EXPIRY_SECONDS,
   });

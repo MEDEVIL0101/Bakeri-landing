@@ -327,7 +327,10 @@ Deno.serve(async (req: Request) => {
   // create-payment-intent), computed off the item subtotal only, same as
   // tax/shipping never being part of that base elsewhere in the app.
   const platformFeeCents = Math.round(subtotalCents * PLATFORM_FEE_RATE);
-  const totalCents = subtotalCents + shippingFeeCents;
+  // Sales tax is computed once, by create-payment-intent (Stripe Tax), and
+  // carried on the PaymentIntent — never recomputed here.
+  const taxCents = Number(intent.metadata?.tax_cents ?? 0) || 0;
+  const totalCents = subtotalCents + shippingFeeCents + taxCents;
 
   const settlement = connectedAccountId
     ? await readDirectChargeSettlement(stripe, payment_intent_id, connectedAccountId, platformFeeCents)
@@ -359,7 +362,7 @@ Deno.serve(async (req: Request) => {
     status: "Confirmed",
     notes: "",
     is_paid: true,
-    payment_note: `Total charged: $${(totalCents / 100).toFixed(2)} (Bakeri service charge: $${(platformFeeCents / 100).toFixed(2)}, deducted from your payout)`,
+    payment_note: `${taxCents > 0 ? `Subtotal: $${(subtotalCents / 100).toFixed(2)}, Shipping: $${(shippingFeeCents / 100).toFixed(2)}, Tax: $${(taxCents / 100).toFixed(2)}, ` : ""}Total charged: $${(totalCents / 100).toFixed(2)} (Bakeri service charge: $${(platformFeeCents / 100).toFixed(2)}, deducted from your payout)`,
     platform_fee_cents: platformFeeCents,
     deposit_amount: 0,
     deposit_note: "",
@@ -528,6 +531,7 @@ Deno.serve(async (req: Request) => {
     subtotal_cents: subtotalCents,
     shipping_fee_cents: shippingFeeCents,
     platform_fee_cents: platformFeeCents,
+    tax_cents: taxCents,
     total_cents: totalCents,
   });
 });

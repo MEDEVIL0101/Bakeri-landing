@@ -167,7 +167,7 @@ Deno.serve(async (req: Request) => {
   await sendGuestPaymentReceiptEmail(db, {
     orderId: order_id,
     leg: isDepositLeg ? "deposit" : "full",
-    amountCents: baseCents,
+    amountCents: baseCents + (Number(intent.metadata?.tax_cents ?? 0) || 0), // incl. sales tax
     paidAtIso: paidAt,
   });
 

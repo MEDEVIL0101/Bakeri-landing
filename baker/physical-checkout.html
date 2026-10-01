@@ -415,6 +415,8 @@
         }),
         currency: 'cad',
         shipping_fee_cents: Math.round(shippingFeeTotal * 100),
+        // Taxed where it's shipping to (Stripe Tax, server-side).
+        shipping_address: shipAddress,
         promo_code: appliedCode
       })
     })
@@ -425,7 +427,7 @@
         btn.disabled = false;
         return;
       }
-      renderPayment(data.client_secret, name, email, data.stripe_connect_account_id);
+      renderPayment(data.client_secret, name, email, data.stripe_connect_account_id, data.amount_cents, data.tax_cents);
     })
     .catch(function () {
       status.textContent = 'Something went wrong. Please check your connection and try again.';
@@ -433,12 +435,15 @@
     });
   }
 
-  function renderPayment(clientSecret, name, email, connectedAccountId) {
+  function renderPayment(clientSecret, name, email, connectedAccountId, amountCents, taxCents) {
+    // Authoritative charge amount (incl. any sales tax) from create-payment-intent.
+    const payTotal = (typeof amountCents === 'number' ? amountCents : Math.round(total * 100)) / 100;
     content.innerHTML =
       '<div class="eyebrow">Pay</div>' +
-      '<div class="heading">$' + total.toFixed(2) + '</div>' +
+      '<div class="heading">$' + payTotal.toFixed(2) + '</div>' +
+      (taxCents > 0 ? '<p style="color:var(--muted);font-size:13px;margin-top:4px;">Includes $' + (taxCents / 100).toFixed(2) + ' tax</p>' : '') +
       '<div id="payment-element"></div>' +
-      '<button class="btn-primary" id="pay-btn">Pay $' + total.toFixed(2) + '</button>' +
+      '<button class="btn-primary" id="pay-btn">Pay $' + payTotal.toFixed(2) + '</button>' +
       '<div class="submit-status" id="submit-status"></div>';
 
     // A direct charge's PaymentIntent lives on the baker's own connected
