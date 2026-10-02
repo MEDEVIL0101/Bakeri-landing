@@ -48,9 +48,12 @@ Order:
 Logo, shop name, then the intro card: location, tagline, stacked nav
 buttons, social links.
 
-- The **nav buttons are the site menu.** There's one per visible content
-  block, **in the same order as the blocks** (not reorderable on their
+- The **nav buttons are the site menu.** They follow the blocks, **in the same order as the blocks** (not reorderable on their
   own). To change the order, a baker reorders the blocks.
+- **Default nav set:** Menu, Products, Links, Before you order (whichever
+  are visible) plus the Form block when takeover is on. About, Lead magnet
+  and Email capture get no nav button unless the baker turns one on.
+- A baker can **hide any nav button** while keeping its block on the page.
 - Each nav button's **label is editable** (e.g. a one-item custom cookie
   baker renames "Shop my Menu" → "Order custom cookies"). It defaults to
   the block's title.
