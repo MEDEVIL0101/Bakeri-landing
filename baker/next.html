@@ -93,7 +93,10 @@
       background: var(--fade-base, var(--theme-bg));
       box-shadow: 0 0 0 1px rgba(45,43,43,.04), 0 10px 40px rgba(45,43,43,.14);
     }
-    #sf-frame > #theme-pattern-layer { position: absolute !important; inset: 0 !important; z-index: 0 !important; }
+    /* Theme background (no photo): the theme's colour + pattern fill the
+       whole screen — no centred panel. theme.js's own full-screen fixed
+       pattern layer is left as-is; the frame just disappears. */
+    #sf-root.bg-theme #sf-frame { display: none; }
     #sf-bg-top {
       position: absolute; top: 0; left: 0; right: 0; z-index: 1;
       background-position: center top; background-size: cover; background-repeat: no-repeat;
@@ -1378,7 +1381,8 @@
   let bgMode = 'theme';
 
   // The page's base colour: what the top image fades into, the frame's fill
-  // and everything outside the frame. Baker's choice, else the theme bg.
+  // and everything outside the frame (photo modes) / the theme background
+  // (theme mode). Baker's choice, else the theme bg.
   function baseColor() {
     const b = (design.background && typeof design.background === 'object') ? design.background : {};
     return validHex(b.color) || validHex(b.fade_color) || themeBgLight();
@@ -1410,10 +1414,9 @@
     document.getElementById('sf-bg-full').classList.add('hidden');
     document.documentElement.style.background = baseColor();
     if (window.BakeriTheme) window.BakeriTheme.apply(profile, { forceLight: true });
-    // theme.js inserts the pattern as a fixed full-screen layer; confine it
-    // to the frame instead (see #sf-frame).
-    const layer = document.getElementById('theme-pattern-layer');
-    if (layer) document.getElementById('sf-frame').insertBefore(layer, document.getElementById('sf-frame').firstChild);
+    // Full-width theme: theme.js's fixed full-screen pattern layer stays
+    // where it is and the photo frame is hidden (see .bg-theme).
+    document.getElementById('sf-root').classList.add('bg-theme');
     const patterned = ((profile && profile.background_pattern) || 'Standard') !== 'Standard';
     document.getElementById('sf-root').classList.toggle('name-on-photo', patterned);
     setNameOnDark(themePatternIsBusy());
@@ -1444,6 +1447,7 @@
       on.classList.remove('hidden');
       off.classList.add('hidden');
       document.getElementById('sf-root').classList.add('name-on-photo');
+      document.getElementById('sf-root').classList.remove('bg-theme');
       sizeTopBackground();
       sampleImageIsDark(url, full, function (dark) { if (token === bgToken) setNameOnDark(dark); });
     };

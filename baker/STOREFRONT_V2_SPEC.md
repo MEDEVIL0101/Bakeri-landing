@@ -99,7 +99,9 @@ custom listings.
   always fades;** there's no un-faded top option.
   - The fade/base colour defaults to the theme background. The baker can set
     any colour.
-- **Framed on wide screens:** the photo / fade / pattern sits in a panel
+- **Theme background (no photo) is always full width** — the theme's colour
+  and pattern fill the whole screen, no centred panel.
+- **Photo backgrounds are framed on wide screens:** the photo / fade sits in a panel
   50px wider than the card column on each side, full page height, with a soft
   edge shadow. Outside the panel the page is the plain base colour (the baker's
   chosen background colour, else the theme background). Below ~1180px the panel
