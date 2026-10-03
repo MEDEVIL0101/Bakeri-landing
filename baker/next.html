@@ -181,7 +181,7 @@
       border-radius: var(--r); box-shadow: var(--shadow-md);
       display: flex; flex-direction: column; gap: 12px;
     }
-    #shop-meta { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 13px; font-weight: 700; color: var(--card-title, var(--head-ink)); }
+    #shop-meta { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 13px; font-weight: 700; color: var(--card-text, var(--text)); }
     #shop-bio { margin: 0 0 6px; font-size: 16px; line-height: 1.55; text-wrap: pretty; white-space: pre-line; }
     #sf-nav { display: flex; flex-direction: column; gap: 10px; }
     #sf-nav:empty { display: none; }
@@ -405,15 +405,14 @@
     .sf-link-label { min-width: 0; overflow-wrap: anywhere; }
     .sf-link.disabled { opacity: .45; pointer-events: none; }
     /* Stroke / glow / shake — on the link card itself, never the section card. */
-    .sf-link.outline-border { box-shadow: 0 0 0 2px var(--outline, var(--accent)); }
-    .sf-link.outline-glow { box-shadow: 0 0 0 2px var(--outline, var(--accent)), 0 0 18px 2px var(--outline-glow, var(--accent)); }
+    /* Border / glow are inline styles per link — see renderLinkRow. */
     @keyframes sf-shake {
       0%, 80%, 100% { transform: rotate(0); }
       83% { transform: rotate(-2deg); } 86% { transform: rotate(2deg); }
       89% { transform: rotate(-1.5deg); } 92% { transform: rotate(1.5deg); } 95% { transform: rotate(-.5deg); }
     }
-    .sf-link.shake { animation: sf-shake 3.2s ease-in-out infinite; }
-    @media (prefers-reduced-motion: reduce) { .sf-link.shake { animation: none; } }
+    .sf-link.shake, .sf-navbtn.shake { animation: sf-shake 3.2s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) { .sf-link.shake, .sf-navbtn.shake { animation: none; } }
 
     /* ══════════════ 6. About ══════════════ */
     #pb-about { display: flex; flex-wrap: wrap; }
@@ -1319,6 +1318,9 @@
       const btn = document.createElement('a');
       btn.href = '#' + el.id;
       btn.className = 'sf-navbtn' + (first ? ' primary' : '');
+      // Each menu button: own fill, text colour, border (with its own
+      // colour) and shake — entry.nav_color / nav_text_color /
+      // nav_border + nav_border_color / nav_shake.
       const navColor = validHex(c.nav_color);
       const navText = validHex(c.nav_text_color);
       if (navColor) {
@@ -1326,6 +1328,12 @@
         btn.style.borderColor = navColor;
       }
       if (navText || navColor) btn.style.color = navText || readableOn(navColor);
+      if (c.nav_border === true) {
+        btn.style.borderColor = validHex(c.nav_border_color) || navText || 'currentColor';
+      } else if (c.nav_border === false && !navColor) {
+        btn.style.borderColor = 'transparent';
+      }
+      if (c.nav_shake === true) btn.classList.add('shake');
       btn.innerHTML = '<span>' + escapeHtml(label) + '</span>' + ARROW_SVG;
       btn.addEventListener('click', function (e) { e.preventDefault(); scrollToSection(el.id); });
       nav.appendChild(btn);
@@ -1442,6 +1450,12 @@
       el.style.setProperty('--card-text', darkBg ? '#ffffff' : '#201e1d');
       el.style.setProperty('--card-muted', darkBg ? 'rgba(255,255,255,.78)' : '#444141');
       el.style.setProperty('--card-line', darkBg ? 'rgba(255,255,255,.18)' : 'rgba(32,30,29,.12)');
+    }
+    const text = validHex(colors.text);
+    if (text) {
+      el.style.setProperty('--card-text', text);
+      const rgb = hexRgb(text);
+      el.style.setProperty('--card-muted', 'rgba(' + rgb.join(',') + ',.82)');
     }
     const title = validHex(colors.title);
     if (title) el.style.setProperty('--card-title', title);
@@ -2188,16 +2202,32 @@
   function renderLinkRow(l) {
     const kind = l.style === 'photoCard' ? 'rich' : (l.style === 'richCard' ? 'photo' : 'pill');
     const classes = ['sf-link', kind];
-    if (l.outline_style === 'border') classes.push('outline-border');
-    if (l.outline_style === 'glow') classes.push('outline-glow');
     if (l.shake) classes.push('shake');
     const ld = linkDesign(l);
-    const oc = validHex(ld.outline_color) || validHex(l.outline_color);
+    // Border and glow are independent — either, both or neither — each with
+    // its own colour (storefront_design.links[id].border / .glow). Without
+    // a v2 setting, fall back to baker_links.outline_style (one or the other).
+    const legacyColor = validHex(ld.outline_color) || validHex(l.outline_color);
+    const hasBorder = typeof ld.border === 'boolean' ? ld.border : l.outline_style === 'border';
+    const hasGlow = typeof ld.glow === 'boolean' ? ld.glow : l.outline_style === 'glow';
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#201e1d';
+    const borderColor = validHex(ld.border_color) || legacyColor || validHex(accent) || '#201e1d';
+    const glowColor = validHex(ld.glow_color) || legacyColor || validHex(accent) || '#201e1d';
     const fill = validHex(ld.background);
     const ink = validHex(ld.text) || (fill ? readableOn(fill) : null);
     const css = [];
-    if (oc) css.push('--outline:' + oc, '--outline-glow:' + oc + '99');
-    if (fill) css.push('background:' + fill, 'border-color:' + fill);
+    const shadows = [];
+    if (hasBorder) {
+      if (kind === 'pill') css.push('border-color:' + borderColor);
+      else shadows.push('0 0 0 2px ' + borderColor);
+    }
+    if (hasGlow) {
+      const rgb = hexRgb(glowColor);
+      shadows.push('0 0 16px 3px rgba(' + rgb.join(',') + ',.65)');
+    }
+    if (shadows.length) css.push('box-shadow:' + shadows.join(','));
+    if (fill) css.push('background:' + fill);
+    if (fill && !hasBorder) css.push('border-color:' + fill);
     if (ink) css.push('color:' + ink, '--link-sub:' + ink);
     const style = css.length ? ' style="' + css.join(';') + '"' : '';
 
