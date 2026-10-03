@@ -922,6 +922,9 @@
   // unchanged and unaware preview mode even exists — this only decides
   // what calls render() and with what data.
   const isPreviewMode = new URLSearchParams(location.search).get('preview') === '1';
+  // builder=2: the new iOS builder — the tap bridge reports v2 card types
+  // (menu, products, info, leadMagnet, …) instead of today's v1 ones.
+  const isBuilderV2 = isPreviewMode && new URLSearchParams(location.search).get('builder') === '2';
 
   window.__bakeriRenderPreview = function (payload) {
     profile = payload.profile;
@@ -1131,7 +1134,43 @@
     about: false, leadMagnet: false, emailCapture: false
   };
 
+  // V2 layout — written ONLY by the new builder, into
+  // storefront_design.blocks (a column today's page and app never read), as
+  // v2 types directly: leadMagnet, menu, products, links, about, info,
+  // emailCapture. A merged card's parts can be hidden individually with
+  // parts_hidden (['physical'|'digital'] / ['faq'|'policies'|'hours']).
+  // When present it wins outright; otherwise we derive from the shared v1
+  // storefront_block_layout below.
+  let designBlocksMode = false;
+  function resolveDesignBlocks(list) {
+    const order = [];
+    const cfg = {};
+    const sub = {};
+    list.forEach(function (b) {
+      if (!b || !b.type || CARD_IDS[b.type] === undefined || b.type === 'form' || cfg[b.type]) return;
+      cfg[b.type] = Object.assign({}, b, { hidden: !!b.hidden });
+      order.push(b.type);
+      (Array.isArray(b.parts_hidden) ? b.parts_hidden : []).forEach(function (part) { sub[part] = true; });
+    });
+    V2_DEFAULT_ORDER.forEach(function (t) {
+      if (cfg[t]) return;
+      cfg[t] = { type: t, hidden: false };
+      order.push(t);
+    });
+    blockOrder = order;
+    blockCfg = cfg;
+    subHidden = sub;
+  }
+
   function resolveBlocks(p) {
+    designBlocksMode = Array.isArray(design.blocks) && design.blocks.length > 0;
+    if (designBlocksMode) {
+      // The v2 lead magnet card is configured on its own block, and the
+      // email card is a plain signup — no carrying over the v1 deliverable.
+      leadFromCapture = false;
+      resolveDesignBlocks(design.blocks);
+      return;
+    }
     const raw = Array.isArray(p.storefront_block_layout) && p.storefront_block_layout.length ? p.storefront_block_layout : [];
     // An Email Capture block configured to deliver a file IS a lead magnet
     // in v2 — shown as the Free download card, in the email block's slot —
@@ -1544,6 +1583,7 @@
 
   function builderTypeFor(card, target) {
     const block = card.dataset.block;
+    if (isBuilderV2) return block;
     if (block === 'products' || block === 'info') {
       const part = target.closest && target.closest('[data-bt]');
       if (part && card.contains(part)) return part.dataset.bt;
@@ -1631,8 +1671,8 @@
   // to their knees. So:
   //   1. an explicit focal point wins — {x, y} in % (0–100), set by the
   //      baker in the builder ("tap the subject"): storefront_design.focus
-  //      .about / .background / .logo, menu_items.image_focus,
-  //      baker_links.image_focus (none of these are stored yet — builder phase)
+  //      .about / .background / .logo / .items[listingId], and
+  //      storefront_design.links[linkId].focus
   //   2. otherwise a portrait-shaped photo is anchored toward its upper part
   //      (where faces almost always are); landscape/square stay centred.
   function focusPosition(focus, w, h) {
@@ -1646,6 +1686,18 @@
   function designFocus(key) {
     const f = design && design.focus;
     return (f && typeof f === 'object') ? f[key] : null;
+  }
+  function itemFocus(item) {
+    const items = designFocus('items');
+    if (!items || typeof items !== 'object' || !item) return null;
+    return items[String(item.id).toLowerCase()] || items[String(item.id).toUpperCase()] || null;
+  }
+  // Per-link look stored in storefront_design.links[linkId] (outline_color,
+  // focus) — kept out of baker_links so the live page/app never see it.
+  function linkDesign(l) {
+    const all = design && design.links;
+    if (!all || typeof all !== 'object' || !l || !l.id) return {};
+    return all[String(l.id).toLowerCase()] || all[String(l.id).toUpperCase()] || {};
   }
   function focusImage(img, focus) {
     img.style.objectPosition = focusPosition(focus, img.naturalWidth, img.naturalHeight);
@@ -2062,7 +2114,7 @@
     list.innerHTML = items.map(renderLinkRow).join('');
     list.querySelectorAll('.sf-link-img[data-img]').forEach(function (el, i) {
       const l = items.filter(function (x) { return x.image_url; })[i];
-      focusBackground(el, el.dataset.img, l && l.image_focus);
+      focusBackground(el, el.dataset.img, l && linkDesign(l).focus);
     });
 
     list.querySelectorAll('.sf-link[data-listing-id]').forEach(function (row) {
@@ -2096,7 +2148,7 @@
     if (l.outline_style === 'border') classes.push('outline-border');
     if (l.outline_style === 'glow') classes.push('outline-glow');
     if (l.shake) classes.push('shake');
-    const oc = validHex(l.outline_color);
+    const oc = validHex(linkDesign(l).outline_color) || validHex(l.outline_color);
     const style = oc ? ' style="--outline:' + oc + ';--outline-glow:' + oc + '99"' : '';
 
     const isFile = l.target_type === 'file' && l.url;
@@ -2247,7 +2299,7 @@
 
   function submitCapture(email, source, deliverableListingId) {
     const payload = { user_id: resolvedBakerId, email: email, source: source };
-    const listingId = deliverableListingId || profile.email_capture_deliverable_listing_id;
+    const listingId = deliverableListingId || (designBlocksMode ? null : profile.email_capture_deliverable_listing_id);
     if (listingId) payload.deliverable_listing_id = listingId;
     return fetch(SUPABASE_URL + '/functions/v1/capture-storefront-email', {
       method: 'POST',
@@ -2317,7 +2369,7 @@
     const img = document.createElement('img');
     img.alt = item.name || '';
     img.loading = 'lazy';
-    img.onload = function () { focusImage(img, item.image_focus); img.style.display = 'block'; ph.style.display = 'none'; };
+    img.onload = function () { focusImage(img, itemFocus(item)); img.style.display = 'block'; ph.style.display = 'none'; };
     img.src = itemImgURL(item);
     box.appendChild(img);
   }
@@ -3001,7 +3053,7 @@
     ph.style.display = 'flex';
     const img = document.getElementById('item-sheet-img');
     img.style.display = 'none';
-    img.onload = function () { focusImage(img, item.image_focus); img.style.display = 'block'; ph.style.display = 'none'; };
+    img.onload = function () { focusImage(img, itemFocus(item)); img.style.display = 'block'; ph.style.display = 'none'; };
     img.src = itemImgURL(item);
 
     const specs = [];

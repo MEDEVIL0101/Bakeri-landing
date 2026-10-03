@@ -124,9 +124,38 @@ crop: on a portrait of a person that's their torso or knees.
 - **Baker-set focal point (builder phase):** "tap the subject" on any photo,
   stored as `{x, y}` in % and used as the crop centre everywhere that photo
   shows. The page already honours it, so the builder only needs to save it:
-  `storefront_design.focus.about / .logo / .background` (or
-  `background.focus`), `menu_items.image_focus`, `baker_links.image_focus`
-  (columns not created yet).
+  `storefront_design.focus.about / .logo / .items[listingId]`,
+  `background.focus`, `links[linkId].focus` (the builder sets these).
+
+## Where v2 settings are stored
+
+Everything lives in ONE new column, `profiles.storefront_design` (jsonb,
+migration `20261003000001_storefront_design.sql`), which today's page and
+today's App Store app never read:
+
+- `blocks` — the v2 card list: `{type, hidden, title, nav, nav_label,
+  colors{background,title,button}, parts_hidden[], listing_id, heading, body}`
+  with types `leadMagnet, menu, products, links, about, info, emailCapture`.
+  When present the page uses it outright. When it's absent, the page derives the
+  cards from the shared v1 `storefront_block_layout`.
+- `colors{accent, ink, tint}`, `display_font`, `corners`,
+  `background{mode, color, focus}`, `identity.colors`,
+  `focus{about, logo, items{listingId}}`, `links{linkId: {outline_color, focus}}`.
+
+v2 types are deliberately NOT written into `storefront_block_layout`: every
+shipped app build decodes that column strictly, so an unknown type there would
+break profile loading on older builds.
+
+## Builder (iOS)
+
+Built behind a developer switch that exists only in Debug builds (the "v2"
+pill in the Storefront toolbar). The canvas loads
+`next.html?preview=1&builder=2` from a local Mac server or bakeriapp.com; the
+page then reports v2 card types on tap. Every card opens card settings: show,
+title, top-menu button and label, card colours (background, titles, buttons),
+parts, and photo focus, plus links to the existing content editors. The
+Design sheet covers site colours, heading font, corners and background; the
+Cards list handles reorder and hide.
 
 ## Rollout
 
