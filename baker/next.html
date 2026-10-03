@@ -79,9 +79,23 @@
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .ph-fallback { background: var(--n100); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }
 
-    /* ══════════════ Background layers (see renderBackground) ══════════════ */
+    /* ══════════════ Background layers (see renderBackground) ══════════════
+       The photo / fade / pattern lives in #sf-frame: a panel centred behind
+       the cards, 50px wider than the card column on each side, full page
+       height, with a soft edge shadow. Outside it the page is the plain
+       base colour (html background) — so on a wide monitor the photo never
+       stretches to the screen edges. Below ~1180px wide the frame is simply
+       the full width. */
+    #sf-root { position: relative; }
+    #sf-frame {
+      position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%);
+      width: min(100%, 1180px); z-index: -1; pointer-events: none; overflow: hidden;
+      background: var(--fade-base, var(--theme-bg));
+      box-shadow: 0 0 0 1px rgba(45,43,43,.04), 0 10px 40px rgba(45,43,43,.14);
+    }
+    #sf-frame > #theme-pattern-layer { position: absolute !important; inset: 0 !important; z-index: 0 !important; }
     #sf-bg-top {
-      position: absolute; top: 0; left: 0; right: 0; z-index: -1; pointer-events: none;
+      position: absolute; top: 0; left: 0; right: 0; z-index: 1;
       background-position: center top; background-size: cover; background-repeat: no-repeat;
     }
     /* The fade: image fully visible down to 60% of its rendered height,
@@ -90,8 +104,11 @@
       content: ""; position: absolute; inset: 0;
       background: linear-gradient(180deg, transparent 0, transparent 60%, var(--fade-base, var(--theme-bg)) 100%);
     }
+    /* Full-page photo: a viewport-tall layer stuck to the top of the frame
+       while it scrolls, so the photo is sized to the screen, not to the
+       (very tall) page. */
     #sf-bg-full {
-      position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      position: sticky; top: 0; height: 100vh; z-index: 1;
       background-position: center; background-size: cover; background-repeat: no-repeat;
     }
 
@@ -536,10 +553,11 @@
 </head>
 <body>
 
-<div id="sf-bg-top" class="hidden"></div>
-<div id="sf-bg-full" class="hidden"></div>
-
 <div id="sf-root">
+<div id="sf-frame" aria-hidden="true">
+  <div id="sf-bg-top" class="hidden"></div>
+  <div id="sf-bg-full" class="hidden"></div>
+</div>
 <div id="page-shell">
 
 <div id="announcement-banner" class="hidden"></div>
@@ -1359,6 +1377,13 @@
   let bgRatio = 0;
   let bgMode = 'theme';
 
+  // The page's base colour: what the top image fades into, the frame's fill
+  // and everything outside the frame. Baker's choice, else the theme bg.
+  function baseColor() {
+    const b = (design.background && typeof design.background === 'object') ? design.background : {};
+    return validHex(b.color) || validHex(b.fade_color) || themeBgLight();
+  }
+
   function themeBgLight() {
     const T = currentTheme();
     return (T && T.bg && T.bg.light) || '#FAF6EE';
@@ -1383,8 +1408,12 @@
     bgMode = 'theme';
     document.getElementById('sf-bg-top').classList.add('hidden');
     document.getElementById('sf-bg-full').classList.add('hidden');
-    document.documentElement.style.background = themeBgLight();
+    document.documentElement.style.background = baseColor();
     if (window.BakeriTheme) window.BakeriTheme.apply(profile, { forceLight: true });
+    // theme.js inserts the pattern as a fixed full-screen layer; confine it
+    // to the frame instead (see #sf-frame).
+    const layer = document.getElementById('theme-pattern-layer');
+    if (layer) document.getElementById('sf-frame').insertBefore(layer, document.getElementById('sf-frame').firstChild);
     const patterned = ((profile && profile.background_pattern) || 'Standard') !== 'Standard';
     document.getElementById('sf-root').classList.toggle('name-on-photo', patterned);
     setNameOnDark(themePatternIsBusy());
@@ -1392,7 +1421,7 @@
 
   function renderBackground() {
     const b = (design.background && typeof design.background === 'object') ? design.background : {};
-    const fade = validHex(b.fade_color) || themeBgLight();
+    const fade = baseColor();
     document.documentElement.style.setProperty('--fade-base', fade);
     const token = ++bgToken;
     useThemeBackground(); // paints immediately; swapped out below once an image loads
@@ -1427,7 +1456,7 @@
   function sizeTopBackground() {
     if (bgMode !== 'image_top' || !bgRatio) return;
     const top = document.getElementById('sf-bg-top');
-    const w = document.documentElement.clientWidth;
+    const w = document.getElementById('sf-frame').clientWidth;
     const compact = document.getElementById('sf-root').classList.contains('compact');
     top.style.height = Math.round(Math.max(w * bgRatio, compact ? 440 : 360)) + 'px';
   }
