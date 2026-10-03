@@ -1456,6 +1456,12 @@
       const on = document.getElementById(full ? 'sf-bg-full' : 'sf-bg-top');
       const off = document.getElementById(full ? 'sf-bg-top' : 'sf-bg-full');
       on.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
+      // Faded top keeps the image's top edge pinned (that's what fades);
+      // full-page crops around the subject.
+      const bgFocus = b.focus || designFocus('background');
+      on.style.backgroundPosition = full
+        ? focusPosition(bgFocus, img.naturalWidth, img.naturalHeight)
+        : (bgFocus ? focusPosition(bgFocus).split(' ')[0] + ' top' : 'center top');
       on.classList.remove('hidden');
       off.classList.add('hidden');
       document.getElementById('sf-root').classList.add('name-on-photo');
@@ -1617,6 +1623,40 @@
     window.addEventListener('resize', scheduleRectReport);
   }
 
+  // ══════════════════════ Photo focus (smart cropping) ══════════════════════
+  //
+  // Every photo here is cropped with object-fit / background-size: cover,
+  // which by default centres the crop — on a portrait photo of a person
+  // that's their torso, and as the box changes shape the crop slides down
+  // to their knees. So:
+  //   1. an explicit focal point wins — {x, y} in % (0–100), set by the
+  //      baker in the builder ("tap the subject"): storefront_design.focus
+  //      .about / .background / .logo, menu_items.image_focus,
+  //      baker_links.image_focus (none of these are stored yet — builder phase)
+  //   2. otherwise a portrait-shaped photo is anchored toward its upper part
+  //      (where faces almost always are); landscape/square stay centred.
+  function focusPosition(focus, w, h) {
+    if (focus && typeof focus === 'object' && isFinite(focus.x) && isFinite(focus.y)) {
+      const c = function (v) { return Math.max(0, Math.min(100, Number(v))); };
+      return c(focus.x) + '% ' + c(focus.y) + '%';
+    }
+    if (w && h && h > w * 1.05) return '50% 22%';
+    return '50% 50%';
+  }
+  function designFocus(key) {
+    const f = design && design.focus;
+    return (f && typeof f === 'object') ? f[key] : null;
+  }
+  function focusImage(img, focus) {
+    img.style.objectPosition = focusPosition(focus, img.naturalWidth, img.naturalHeight);
+  }
+  // For CSS background images (link cards): measure, then position.
+  function focusBackground(el, url, focus) {
+    const probe = new Image();
+    probe.onload = function () { el.style.backgroundPosition = focusPosition(focus, probe.naturalWidth, probe.naturalHeight); };
+    probe.src = url;
+  }
+
   // ══════════════════════ Profile top ══════════════════════
 
   function renderAvatar(name) {
@@ -1631,7 +1671,7 @@
     el.querySelectorAll('img').forEach(function (n) { n.remove(); });
     const img = document.createElement('img');
     img.alt = name;
-    img.onload = function () { img.style.display = 'block'; letterEl.style.display = 'none'; };
+    img.onload = function () { focusImage(img, designFocus('logo')); img.style.display = 'block'; letterEl.style.display = 'none'; };
     img.src = logoURL;
     el.appendChild(img);
   }
@@ -1705,7 +1745,7 @@
     img.style.display = 'none';
     img.style.position = 'absolute';
     img.style.inset = '0';
-    img.onload = function () { img.style.display = 'block'; ph.style.display = 'none'; };
+    img.onload = function () { focusImage(img, null); img.style.display = 'block'; ph.style.display = 'none'; };
     img.src = itemImgURL({ id: String(cfg.listingId) });
     thumb.appendChild(img);
 
@@ -2020,6 +2060,10 @@
     card.classList.remove('hidden');
     document.getElementById('sf-links-title').textContent = cardTitle('links');
     list.innerHTML = items.map(renderLinkRow).join('');
+    list.querySelectorAll('.sf-link-img[data-img]').forEach(function (el, i) {
+      const l = items.filter(function (x) { return x.image_url; })[i];
+      focusBackground(el, el.dataset.img, l && l.image_focus);
+    });
 
     list.querySelectorAll('.sf-link[data-listing-id]').forEach(function (row) {
       if (row.dataset.leadMagnet === 'true') {
@@ -2059,7 +2103,7 @@
     const icon = isFile ? DOWNLOAD_SVG : (l.target_type === 'product' ? ARROW_SVG : ARROW_UR_SVG);
     const label = escapeHtml(l.label);
     const domain = escapeHtml(linkDomain(l));
-    const imgStyle = l.image_url ? ' style="background-image:url(' + escapeHtml(l.image_url) + ')"' : '';
+    const imgStyle = l.image_url ? ' data-img="' + escapeHtml(l.image_url) + '" style="background-image:url(' + escapeHtml(l.image_url) + ')"' : '';
     const emoji = l.image_url ? '' : (isFile ? '📄' : '🔗');
 
     let inner;
@@ -2105,7 +2149,7 @@
     const photo = document.getElementById('pb-about-photo');
     const img = document.getElementById('pb-about-portrait');
     img.alt = p.business_name || '';
-    img.onload = function () { photo.classList.remove('hidden'); };
+    img.onload = function () { focusImage(img, designFocus('about')); photo.classList.remove('hidden'); };
     img.onerror = function () { photo.classList.add('hidden'); };
     img.src = (p.__preview_portrait_data_url) || assetURL('/baker-portraits/' + resolvedBakerId.toUpperCase() + '/portrait.jpg');
   }
@@ -2273,7 +2317,7 @@
     const img = document.createElement('img');
     img.alt = item.name || '';
     img.loading = 'lazy';
-    img.onload = function () { img.style.display = 'block'; ph.style.display = 'none'; };
+    img.onload = function () { focusImage(img, item.image_focus); img.style.display = 'block'; ph.style.display = 'none'; };
     img.src = itemImgURL(item);
     box.appendChild(img);
   }
@@ -2957,7 +3001,7 @@
     ph.style.display = 'flex';
     const img = document.getElementById('item-sheet-img');
     img.style.display = 'none';
-    img.onload = function () { img.style.display = 'block'; ph.style.display = 'none'; };
+    img.onload = function () { focusImage(img, item.image_focus); img.style.display = 'block'; ph.style.display = 'none'; };
     img.src = itemImgURL(item);
 
     const specs = [];

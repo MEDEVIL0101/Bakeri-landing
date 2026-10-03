@@ -111,6 +111,23 @@ custom listings.
 - Shop name colour/shadow adapts to light vs dark backgrounds (handoff
   rules).
 
+## Photo cropping (focal points)
+
+Photos are cropped to fit their boxes (cover), which by default centres the
+crop: on a portrait of a person that's their torso or knees.
+
+- **Automatic (built):** a portrait-shaped photo is anchored toward its upper
+  part (faces); landscape/square photos stay centred. Applies to the About
+  photo, logo, item tiles, single-item feature, downloads, item sheet, link
+  card images and background photos (a faded top image stays pinned to its top
+  edge, since that's what fades).
+- **Baker-set focal point (builder phase):** "tap the subject" on any photo,
+  stored as `{x, y}` in % and used as the crop centre everywhere that photo
+  shows. The page already honours it, so the builder only needs to save it:
+  `storefront_design.focus.about / .logo / .background` (or
+  `background.focus`), `menu_items.image_focus`, `baker_links.image_focus`
+  (columns not created yet).
+
 ## Rollout
 
 - Build as **`baker/next.html`** next to the live `index.html`. Don't
