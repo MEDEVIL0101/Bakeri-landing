@@ -2471,7 +2471,9 @@
     box.appendChild(ph);
     const img = document.createElement('img');
     img.alt = item.name || '';
-    img.loading = 'lazy';
+    // No loading="lazy": the img stays display:none until it loads, and
+    // Safari/WKWebView never lazy-loads an image that isn't laid out — the
+    // photo would never appear in the iOS builder.
     img.onload = function () { focusImage(img, itemFocus(item)); img.style.display = 'block'; ph.style.display = 'none'; };
     img.src = itemImgURL(item);
     box.appendChild(img);
