@@ -265,7 +265,7 @@
     .sf-tile-name { font-size: 15px; font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .sf-tile-meta { font-size: 12px; color: var(--card-muted, var(--n700)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .sf-price-row { margin-top: auto; padding-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .sf-price { font-size: 18px; font-weight: 800; color: var(--card-text, var(--text)); }
+    .sf-price { font-size: 18px; font-weight: 800; color: var(--card-title, var(--head-ink)); }
     .sf-price .from { font-size: 12px; font-weight: 600; margin-right: 4px; color: var(--card-muted, var(--n700)); }
     .sf-price:has(.orig) { color: var(--sale); }
     .orig { text-decoration: line-through; color: var(--n700); font-weight: 400; margin-right: 6px; font-size: .8em; }
@@ -1075,14 +1075,15 @@
     const bioEl = document.getElementById('shop-bio');
     bioEl.textContent = p.bio || '';
     bioEl.classList.toggle('hidden', !p.bio);
-    // Profile card colours: background + buttons apply to the intro card;
-    // its TITLE colour is the shop name above it (the location line keeps
-    // the site's title colour).
+    // Profile card colours (background, text, buttons) apply to the intro
+    // card. The shop name above it uses the site-wide Titles & prices colour
+    // (design.colors.ink) — when the baker has set one it wins even over a
+    // dark photo, otherwise the name adapts to the background.
     const identityColors = (design.identity && design.identity.colors) || null;
     const introCard = document.getElementById('sf-intro-card');
     applyCardColors(introCard, identityColors);
     introCard.style.removeProperty('--card-title');
-    const nameColor = identityColors && validHex(identityColors.title);
+    const nameColor = validHex(design.colors && design.colors.ink);
     const nameEl = document.getElementById('shop-name');
     nameEl.style.color = nameColor || '';
     nameEl.classList.toggle('custom-color', !!nameColor);
@@ -1655,6 +1656,21 @@
         bakeriBridgePost({ type: 'select', blockType: builderTypeFor(card, e.target) });
       }, { capture: true });
     });
+    if (isBuilderV2) {
+      // The profile is the logo, shop name and intro card; a tap anywhere
+      // else that isn't a card (the page background, the gaps between
+      // cards) opens the site-wide Design sheet.
+      document.addEventListener('click', function (e) {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest('[data-block]') || t.closest('.scrim') || t.closest('#bk-layer, .bk-box, .bk-pill')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const isProfile = t.closest('#sf-intro-card, #pb-avatar, #shop-name');
+        bakeriBridgePost({ type: 'select', blockType: isProfile ? 'identity' : 'design' });
+      }, { capture: true });
+      return;
+    }
     const hero = document.getElementById('profile-block');
     if (hero) {
       hero.addEventListener('click', function (e) {
