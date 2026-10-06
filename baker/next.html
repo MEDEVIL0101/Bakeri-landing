@@ -2479,17 +2479,22 @@
     box.appendChild(img);
   }
 
+  // Only stock status gets a badge. The kind (Ships, Pre-order, Custom…)
+  // isn't labelled: the cards already group items by kind.
   function tileBadge(item) {
-    if (item.listing_kind === 'physical') {
-      if (isSoldOut(item)) return 'Sold out';
-      const n = item.lead_days || 3;
-      return 'Ships in ' + n + ' day' + (n === 1 ? '' : 's');
-    }
-    if (item.listing_kind === 'digital') return 'Instant download';
-    if (item.listing_kind === 'preorder') return 'Pre-order';
-    if (item.listing_kind === 'custom') return 'Custom';
-    if (isSoldOut(item)) return 'Sold out today';
-    return 'Ready now';
+    if (!isSoldOut(item)) return null;
+    if (item.listing_kind === 'preorder') return 'Ordering closed';
+    if (item.listing_kind === 'ready_now') return 'Sold out today';
+    return 'Sold out';
+  }
+
+  function appendTileBadge(photo, item) {
+    const text = tileBadge(item);
+    if (!text) return;
+    const badge = document.createElement('span');
+    badge.className = 'sf-badge';
+    badge.textContent = text;
+    photo.appendChild(badge);
   }
 
   function buildTile(item) {
@@ -2500,10 +2505,7 @@
     const photo = document.createElement('div');
     photo.className = 'sf-tile-img';
     appendPhoto(photo, item);
-    const badge = document.createElement('span');
-    badge.className = 'sf-badge';
-    badge.textContent = tileBadge(item);
-    photo.appendChild(badge);
+    appendTileBadge(photo, item);
 
     const body = document.createElement('div');
     body.className = 'sf-tile-body';
@@ -2563,10 +2565,7 @@
     const photo = document.createElement('div');
     photo.className = 'sf-feature-img';
     appendPhoto(photo, item);
-    const badge = document.createElement('span');
-    badge.className = 'sf-badge';
-    badge.textContent = tileBadge(item);
-    photo.appendChild(badge);
+    appendTileBadge(photo, item);
     photo.addEventListener('click', function () { openItemSheet(item); });
 
     const info = document.createElement('div');

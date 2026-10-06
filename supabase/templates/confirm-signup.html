@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!--
+  Supabase Auth "Confirm signup" email. Not deployed from here: paste into
+  Dashboard → Authentication → Email Templates → Confirm signup, or PATCH
+  /v1/projects/{ref}/config/auth with mailer_templates_confirmation_content
+  (subject: mailer_subjects_confirmation = "Confirm your Bakerï account").
+
+  Styling matches the vendor onboarding emails
+  (supabase/functions/send-vendor-ack-email/template.ts). Variables are Go
+  template syntax: .ConfirmationURL, .Email, and .Data.* (auth user
+  metadata — first_name is set by the app's sign-up form).
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Confirm your email — Bakerï</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background-color: #f3ecdd;
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      color: #2c2530;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrapper { max-width: 600px; margin: 0 auto; padding: 40px 20px; }
+    .header {
+      text-align: center; padding: 36px 40px 32px; background-color: #fffeec;
+      border-radius: 8px 8px 0 0; border-bottom: 1px solid #ece3d5;
+    }
+    .wordmark { font-size: 24px; font-weight: 800; letter-spacing: -0.01em; color: #14110e; }
+    .wordmark span { color: #e15b81; }
+    .hero { background-color: #e15b81; padding: 44px 48px; text-align: left; }
+    .hero-badge {
+      display: inline-block; background-color: rgba(255,255,255,0.2); color: #ffffff;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase;
+      padding: 5px 14px; border-radius: 999px; margin-bottom: 18px;
+    }
+    .hero h1 { font-size: 32px; font-weight: 800; line-height: 1.25; letter-spacing: -0.01em; color: #ffffff; }
+    .body { background-color: #ffffff; padding: 48px 48px 40px; }
+    p { font-size: 16px; line-height: 1.8; color: #5e5560; margin-bottom: 20px; }
+    p strong { color: #2c2530; }
+    .cta { text-align: center; margin: 32px 0 28px; }
+    .cta-button {
+      display: inline-block; background-color: #14110e; color: #ffffff !important; text-decoration: none;
+      font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      padding: 16px 38px; border-radius: 999px;
+    }
+    .fallback { font-size: 13px; line-height: 1.6; color: #9a8c98; margin-bottom: 8px; }
+    .fallback-link { font-size: 12px; line-height: 1.6; word-break: break-all; color: #c9466c; margin-bottom: 0; }
+    .divider { border: none; border-top: 1px solid #ece3d5; margin: 32px 0; }
+    .note { font-size: 14px; line-height: 1.7; color: #9a8c98; margin-bottom: 0; }
+    .footer { background-color: #14110e; border-radius: 0 0 8px 8px; padding: 28px 48px; text-align: center; }
+    .footer p { font-size: 12px; color: rgba(255,255,255,0.4); margin-bottom: 6px; line-height: 1.6; }
+    .footer p:last-child { margin-bottom: 0; }
+    .footer a { color: #e79bb0; text-decoration: none; }
+    @media (max-width: 480px) {
+      .hero { padding: 36px 28px; }
+      .body { padding: 36px 28px 32px; }
+      .hero h1 { font-size: 26px; }
+      .footer { padding: 24px 28px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+
+    <div class="header">
+      <div class="wordmark">Baker<span>ï</span></div>
+    </div>
+
+    <div class="hero">
+      <div class="hero-badge">Confirm your email</div>
+      <h1>{{ if .Data.first_name }}Welcome, {{ .Data.first_name }}.{{ else }}Welcome to Bakerï.{{ end }}</h1>
+    </div>
+
+    <div class="body">
+      <p>
+        Confirm <strong>{{ .Email }}</strong> to finish creating your Bakerï account.
+        Then head back to the app to set up your storefront.
+      </p>
+
+      <div class="cta">
+        <a class="cta-button" href="{{ .ConfirmationURL }}">Confirm email</a>
+      </div>
+
+      <p class="fallback">If the button doesn't work, copy this link into your browser:</p>
+      <p class="fallback-link">{{ .ConfirmationURL }}</p>
+
+      <hr class="divider"/>
+
+      <p class="note">
+        Didn't sign up for Bakerï? You can ignore this email. The account stays inactive unless this address is confirmed.
+      </p>
+    </div>
+
+    <div class="footer">
+      <p>Bakerï · <a href="https://bakeriapp.com">bakeriapp.com</a></p>
+      <p>Questions? Find us at <a href="https://instagram.com/joinbakeri">@joinbakeri</a> on Instagram</p>
+    </div>
+
+  </div>
+</body>
+</html>
