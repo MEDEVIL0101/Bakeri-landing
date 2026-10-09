@@ -1,0 +1,65 @@
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { AuthProvider, useAuth } from './auth/AuthProvider';
+import { AuthCallbackPage, ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage } from './auth/AuthPages';
+import { SetupPage } from './auth/SetupPage';
+import { AppShell } from './layout/AppShell';
+import { Spinner, ToastProvider } from './components/ui';
+import { DashboardPage } from './pages/Dashboard';
+import { OrdersPage } from './pages/orders/OrdersPage';
+import { OrderDetailPage } from './pages/orders/OrderDetailPage';
+import { OrderEditorPage } from './pages/orders/OrderEditorPage';
+import { MenuPage } from './pages/menu/MenuPage';
+import { MenuItemEditorPage } from './pages/menu/MenuItemEditorPage';
+import { CustomersPage } from './pages/customers/CustomersPage';
+import { CampaignsPage } from './pages/customers/CampaignsPage';
+import { SchedulePage } from './pages/schedule/SchedulePage';
+import { RecipesPage } from './pages/recipes/RecipesPage';
+import { RecipeEditorPage } from './pages/recipes/RecipeEditorPage';
+import { RecipeDetailPage } from './pages/recipes/RecipeDetailPage';
+
+function RequireVendor() {
+  const { session, profile, profileLoading, recovering } = useAuth();
+  const location = useLocation();
+  if (session === undefined) return <div className="full-center"><Spinner /></div>;
+  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  if (recovering) return <Navigate to="/reset-password" replace />;
+  if (profileLoading && !profile) return <div className="full-center"><Spinner /></div>;
+  if (!profile || !profile.business_name?.trim()) return <SetupPage />;
+  return <AppShell><Outlet /></AppShell>;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+      <ToastProvider>
+        <AuthProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/auth/callback" element={<AuthCallbackPage />} />
+            <Route element={<RequireVendor />}>
+              <Route index element={<DashboardPage />} />
+              <Route path="orders" element={<OrdersPage />} />
+              <Route path="orders/new" element={<OrderEditorPage />} />
+              <Route path="orders/:id" element={<OrderDetailPage />} />
+              <Route path="orders/:id/edit" element={<OrderEditorPage />} />
+              <Route path="menu" element={<MenuPage />} />
+              <Route path="menu/new" element={<MenuItemEditorPage />} />
+              <Route path="menu/:id" element={<MenuItemEditorPage />} />
+              <Route path="customers" element={<CustomersPage />} />
+              <Route path="campaigns" element={<CampaignsPage />} />
+              <Route path="schedule" element={<SchedulePage />} />
+              <Route path="recipes" element={<RecipesPage />} />
+              <Route path="recipes/new" element={<RecipeEditorPage />} />
+              <Route path="recipes/:id" element={<RecipeDetailPage />} />
+              <Route path="recipes/:id/edit" element={<RecipeEditorPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </AuthProvider>
+      </ToastProvider>
+    </BrowserRouter>
+  );
+}
