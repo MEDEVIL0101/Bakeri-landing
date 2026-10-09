@@ -16,6 +16,7 @@ import { SchedulePage } from './pages/schedule/SchedulePage';
 import { RecipesPage } from './pages/recipes/RecipesPage';
 import { RecipeEditorPage } from './pages/recipes/RecipeEditorPage';
 import { RecipeDetailPage } from './pages/recipes/RecipeDetailPage';
+import { StorefrontPage } from './pages/storefront/StorefrontPage';
 
 function RequireVendor() {
   const { session, profile, profileLoading, recovering } = useAuth();
@@ -41,6 +42,7 @@ export default function App() {
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route element={<RequireVendor />}>
               <Route index element={<DashboardPage />} />
+              <Route path="storefront" element={<StorefrontPage />} />
               <Route path="orders" element={<OrdersPage />} />
               <Route path="orders/new" element={<OrderEditorPage />} />
               <Route path="orders/:id" element={<OrderDetailPage />} />
