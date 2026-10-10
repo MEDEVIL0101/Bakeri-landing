@@ -785,3 +785,12 @@ textarea.pv-input { resize: vertical; }
 /* Auth */
 .auth-page { background: radial-gradient(80% 60% at 50% 0%, #fff 0%, transparent 70%), var(--bg); }
 .auth-card { box-shadow: var(--shadow-lg); }
+.import-cta { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: var(--radius); border: 1px dashed var(--line-strong); background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%); text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.import-cta:hover { border-color: var(--ink); }
+.import-cta .grow { display: flex; flex-direction: column; gap: 2px; }
+.import-spark { width: 40px; height: 40px; border-radius: 12px; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 18px; flex: none; }
+.file-drop.tall { min-height: 170px; justify-content: center; }
+.steps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.steps-list li { display: flex; gap: 12px; align-items: flex-start; line-height: 1.55; }
+.step-num { width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 12.5px; font-weight: 700; display: grid; place-items: center; flex: none; margin-top: 1px; }
+.cost-big { font-size: 28px; font-weight: 750; letter-spacing: -0.02em; }

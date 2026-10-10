@@ -5,6 +5,7 @@ import { Button, Card, ErrorBanner, Field, Input, PageHeader, Select, Spinner, T
 import { getRecipe, recipeImageURL, saveRecipe, type IngredientDraft } from '../../lib/data';
 import { compressImage } from '../../lib/menu';
 import { parseNumber } from '../../lib/format';
+import { densityFor, extractRecipe, type ImportedRecipe } from '../../lib/recipeAI';
 
 // Raw values of VolumeUnit / YieldUnit (Models/Enums.swift).
 const VOLUME_UNITS = ['cup', 'tbsp', 'tsp', 'fl oz', 'pt', 'qt', 'ml', 'L', 'g', 'kg', 'lb', 'pinch', 'none'];
@@ -77,6 +78,16 @@ export function RecipeEditorPage() {
         actions={<Button type="submit" loading={busy}>Save</Button>}
       />
       {error && <ErrorBanner message={error} />}
+      {!id && <ImportPanel onImported={(r) => {
+        setName(r.name || name);
+        if (r.yield_quantity) setYieldQty(String(r.yield_quantity));
+        if (r.yield_unit) setYieldUnit(r.yield_unit);
+        if (r.prep_time_minutes != null) setPrep(String(r.prep_time_minutes));
+        if (r.bake_time_minutes != null) setBake(String(r.bake_time_minutes));
+        setInstructions(r.instructions); setNotes(r.notes); setTags(r.tags.join(', '));
+        setIngs(r.ingredients.map((x) => ({ name: x.name, volume_amount: x.amount, volume_unit: x.unit, grams_per_cup: x.grams_per_cup, notes: '' })));
+        toast('Recipe imported — check it over, then save');
+      }} />}
       <div className="detail-grid">
         <div className="stack-lg">
           <Card title="Recipe">
@@ -100,11 +111,12 @@ export function RecipeEditorPage() {
                   <Select className="w-unit" aria-label="Unit" value={ing.volume_unit} onChange={(e) => updIng(i, { volume_unit: e.target.value })}>
                     {VOLUME_UNITS.map((u) => <option key={u} value={u}>{u === 'none' ? '—' : u}</option>)}
                   </Select>
-                  <Input className="grow" placeholder="Ingredient" value={ing.name} onChange={(e) => updIng(i, { name: e.target.value })} />
+                  <Input className="grow" placeholder="Ingredient" value={ing.name} onChange={(e) => updIng(i, { name: e.target.value })}
+                    onBlur={() => { if (ing.name.trim() && (!ing.grams_per_cup || ing.grams_per_cup === 120)) updIng(i, { grams_per_cup: densityFor(ing.name) }); }} />
                   <button type="button" className="icon-btn" aria-label="Remove" onClick={() => setIngs(ings.filter((_, j) => j !== i))}>×</button>
                 </div>
               ))}
-              <Button type="button" variant="secondary" onClick={() => setIngs([...ings, { name: '', volume_amount: 1, volume_unit: 'cup', grams_per_cup: 0, notes: '' }])}>Add ingredient</Button>
+              <Button type="button" variant="secondary" onClick={() => setIngs([...ings, { name: '', volume_amount: 1, volume_unit: 'cup', grams_per_cup: 120, notes: '' }])}>Add ingredient</Button>
             </div>
           </Card>
           <Card title="Method"><Textarea rows={10} value={instructions} onChange={(e) => setInstructions(e.target.value)} /></Card>
@@ -128,5 +140,46 @@ export function RecipeEditorPage() {
         </div>
       </div>
     </form>
+  );
+}
+
+function ImportPanel({ onImported }: { onImported: (r: ImportedRecipe) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button type="button" className="import-cta" onClick={() => setOpen(true)}>
+        <span className="import-spark" aria-hidden>✦</span>
+        <span className="grow"><strong>Import a recipe</strong><span className="small muted">Paste text or upload a photo of a handwritten or printed recipe — the ingredients and steps fill in automatically.</span></span>
+        <span className="chev">›</span>
+      </button>
+    );
+  }
+  return (
+    <Card title="Import a recipe" actions={<button type="button" className="icon-btn sm" aria-label="Close" onClick={() => setOpen(false)}>×</button>}>
+      <div className="grid-2">
+        <Field label="Recipe text"><Textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste your recipe here — ingredients, steps, everything…" /></Field>
+        <Field label="…or photos">
+          <label className="file-drop tall" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); setPhotos([...e.dataTransfer.files].filter((f) => f.type.startsWith('image/')).slice(0, 4)); }}>
+            <input type="file" accept="image/*" multiple hidden onChange={(e) => setPhotos([...(e.target.files ?? [])].slice(0, 4))} />
+            {photos.length ? <><strong>{photos.length} photo{photos.length === 1 ? '' : 's'} ready</strong><span className="small muted">{photos.map((p) => p.name).join(', ')}</span></>
+              : <><strong>Choose photos</strong><span className="small muted">Handwritten note, printed recipe, or screenshot (up to 4)</span></>}
+          </label>
+        </Field>
+      </div>
+      {err && <ErrorBanner message={err} />}
+      <div className="btn-row">
+        <Button type="button" loading={busy} disabled={!text.trim() && !photos.length} onClick={async () => {
+          setBusy(true); setErr(null);
+          try { onImported(await extractRecipe(photos.length ? { photos } : { text })); setOpen(false); setText(''); setPhotos([]); }
+          catch (e: any) { setErr(e.message); }
+          setBusy(false);
+        }}>{busy ? 'Reading your recipe…' : 'Import'}</Button>
+        {busy && <span className="small muted">This can take up to a minute for longer recipes.</span>}
+      </div>
+    </Card>
   );
 }

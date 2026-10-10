@@ -3,6 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button, Card, ConfirmModal, EmptyState, ErrorBanner, Input, PageHeader, Spinner, useLoad, useToast } from '../../components/ui';
 import { deleteRecipe, getRecipe, recipeImageURL } from '../../lib/data';
 import type { RecipeIngredient } from '../../lib/types';
+import { useUserId } from '../../auth/AuthProvider';
+import { costPerGram, ingredientGrams, listIngredientCosts } from '../../lib/kitchen';
+import { formatMoney } from '../../lib/format';
 
 function amount(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
@@ -65,11 +68,18 @@ export function RecipeDetailPage() {
               </table>
             )}
           </Card>
-          {recipe.instructions && <Card title="Method"><p className="prewrap">{recipe.instructions}</p></Card>}
+          {recipe.instructions && (
+            <Card title="Method">
+              <ol className="steps-list">
+                {recipe.instructions.split('\n').map((l) => l.trim()).filter(Boolean).map((l, i) => <li key={i}><span className="step-num">{i + 1}</span><span>{l}</span></li>)}
+              </ol>
+            </Card>
+          )}
           {recipe.notes && <Card title="Notes"><p className="prewrap">{recipe.notes}</p></Card>}
         </div>
         <div className="stack-lg">
           {img && <Card><img src={img} alt="" className="recipe-img" /></Card>}
+          <CostCard ingredients={ingredients} scale={scale} yieldQty={recipe.yield_quantity * scale} yieldUnit={recipe.yield_unit} />
           {recipe.tags.length > 0 && <Card title="Tags"><div className="chips">{recipe.tags.map((t) => <span key={t} className="chip">{t}</span>)}</div></Card>}
         </div>
       </div>
@@ -79,5 +89,31 @@ export function RecipeDetailPage() {
           onConfirm={async () => { await deleteRecipe(recipe); toast('Recipe deleted'); navigate('/recipes'); }} />
       )}
     </div>
+  );
+}
+
+/** Cost per batch / per piece from the vendor's ingredient prices (IngredientCost.swift). */
+function CostCard({ ingredients, scale, yieldQty, yieldUnit }: { ingredients: RecipeIngredient[]; scale: number; yieldQty: number; yieldUnit: string }) {
+  const userId = useUserId();
+  const costs = useLoad(() => listIngredientCosts(userId), [userId]);
+  if (!costs.data) return null;
+  const byName = new Map(costs.data.map((c) => [c.ingredient_name.toLowerCase(), c]));
+  let total = 0; let priced = 0;
+  for (const i of ingredients) {
+    const c = byName.get(i.name.toLowerCase());
+    if (!c) continue;
+    priced++;
+    total += ingredientGrams(i) * scale * costPerGram(c);
+  }
+  return (
+    <Card title="Ingredient cost" actions={<Link to="/ingredients" className="small">Prices →</Link>}>
+      {!priced ? <p className="small muted">Add what you pay for ingredients to see what this batch costs to make.</p> : (
+        <>
+          <div className="cost-big">{formatMoney(total)}<span className="small muted"> per batch</span></div>
+          {yieldQty > 0 && <div className="small muted">{formatMoney(total / yieldQty)} per {yieldUnit.replace(/s$/, '')}</div>}
+          {priced < ingredients.length && <div className="small muted">{ingredients.length - priced} ingredient{ingredients.length - priced === 1 ? '' : 's'} without a price</div>}
+        </>
+      )}
+    </Card>
   );
 }
