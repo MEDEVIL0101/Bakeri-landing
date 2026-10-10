@@ -2,15 +2,16 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useUserId } from '../../auth/AuthProvider';
 import { EmptyState, ErrorBanner, Input, PageHeader, Spinner, useLoad } from '../../components/ui';
-import { isClosed, isStorefrontOrder, listOrders, needsAction } from '../../lib/orders';
+import { isClosed, isStorefrontOrder, isUnacceptedQuote, listOrders, needsAction } from '../../lib/orders';
 import { OrderRow } from '../Dashboard';
 import type { Order } from '../../lib/types';
 
 const FILTERS = [
   { key: 'open', label: 'Open' },
   { key: 'action', label: 'Needs response' },
+  { key: 'unpaid', label: 'Unpaid' },
   { key: 'storefront', label: 'Storefront' },
-  { key: 'closed', label: 'Completed & closed' },
+  { key: 'closed', label: 'Past orders' },
   { key: 'all', label: 'All' },
 ] as const;
 type FilterKey = (typeof FILTERS)[number]['key'];
@@ -19,6 +20,7 @@ function matches(o: Order, f: FilterKey): boolean {
   switch (f) {
     case 'open': return !isClosed(o);
     case 'action': return needsAction(o);
+    case 'unpaid': return !o.is_paid && !isClosed(o) && !isUnacceptedQuote(o) && o.marketplace_status !== 'pending';
     case 'storefront': return isStorefrontOrder(o) && !isClosed(o);
     case 'closed': return isClosed(o);
     default: return true;

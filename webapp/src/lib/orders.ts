@@ -394,3 +394,24 @@ export async function emailInvoice(o: Order): Promise<void> {
     throw new ApiError(INVOICE_EMAIL_ERRORS[e?.message] ?? 'Couldn’t send the email. Please try again.');
   }
 }
+
+/** Order.revenueReceived(in:end:) — deposits count when paid, the balance when the order is paid. */
+export function revenueReceived(o: Order, start: Date, end: Date): number {
+  if (o.status === 'Cancelled' || o.marketplace_status === 'refunded') return 0;
+  let total = 0;
+  const dep = Number(o.deposit_amount || 0);
+  if (dep > 0 && o.deposit_paid_at) {
+    const d = new Date(o.deposit_paid_at);
+    if (d >= start && d < end) total += dep;
+  }
+  if (o.is_paid) {
+    const d = new Date(o.paid_at ?? o.updated_at);
+    const bal = dep > 0 ? Math.max(0, effectiveTotal(o) - dep) : effectiveTotal(o);
+    if (d >= start && d < end) total += bal;
+  }
+  return total;
+}
+
+export function isUnacceptedQuote(o: Order): boolean {
+  return isStorefrontOrder(o) && (o.marketplace_status === 'pending_quote' || o.marketplace_status === 'quote_provided');
+}

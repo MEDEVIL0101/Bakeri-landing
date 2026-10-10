@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { useToast } from '../components/ui';
 import { cancelPendingDeletion } from '../lib/account';
 import { TimerPill } from '../pages/kitchen/Timers';
+import { STORAGE_PUBLIC_URL, supabase } from '../lib/supabase';
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
 
@@ -35,6 +36,28 @@ const NAV: { heading?: string; items: NavItem[] }[] = [
   ] },
 ];
 
+const TABS = ['/', '/orders', '/menu', '/storefront'].map((to) => {
+  const item = NAV.flatMap((g) => g.items).find((n) => n.to === to)!;
+  return { ...item, label: to === '/menu' ? 'Menu' : item.label };
+});
+
+/** New storefront orders / quote requests waiting on the vendor; refreshed every minute. */
+function usePendingCount(userId?: string): number {
+  const [n, setN] = useState(0);
+  const location = useLocation();
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    const load = () => supabase.from('orders').select('id', { count: 'exact', head: true })
+      .eq('user_id', userId).is('deleted_at', null).eq('order_source', 'marketplace').in('marketplace_status', ['pending', 'pending_quote'])
+      .then(({ count }) => { if (alive) setN(count ?? 0); });
+    load();
+    const i = setInterval(load, 60_000);
+    return () => { alive = false; clearInterval(i); };
+  }, [userId, location.pathname]);
+  return n;
+}
+
 function Icon({ children }: { children: ReactNode }) {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -46,6 +69,8 @@ function Icon({ children }: { children: ReactNode }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const { profile, session, signOut } = useAuth();
   const [open, setOpen] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const pending = usePendingCount(session?.user.id);
   const location = useLocation();
   const toast = useToast();
   useEffect(() => setOpen(false), [location.pathname]);
@@ -74,12 +99,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           <img src={LOGO} alt="Bakeri" />
         </div>
         <div className="sidebar-biz">
-          <div className="biz-name">{profile?.business_name}</div>
-          {storefront && (
-            <a href={storefront} target="_blank" rel="noreferrer" className="biz-link">
-              bakeriapp.com/{profile?.profile_slug} ↗
-            </a>
-          )}
+          <span className="biz-avatar">
+            {!logoFailed && session ? <img src={`${STORAGE_PUBLIC_URL}/business-logos/${session.user.id.toUpperCase()}/logo.jpg`} alt="" onError={() => setLogoFailed(true)} /> : (profile?.business_name ?? 'B')[0]}
+          </span>
+          <span className="biz-text">
+            <span className="biz-name ellipsis">{profile?.business_name}</span>
+            {storefront && (
+              <a href={storefront} target="_blank" rel="noreferrer" className="biz-link ellipsis">
+                bakeriapp.com/{profile?.profile_slug} ↗
+              </a>
+            )}
+          </span>
         </div>
         <nav className="nav">
           {NAV.map((g, gi) => (
@@ -89,6 +119,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                   <Icon>{n.icon}</Icon>
                   <span>{n.label}</span>
+                  {n.to === '/orders' && pending > 0 && <span className="nav-badge">{pending}</span>}
                 </NavLink>
               ))}
             </div>
@@ -107,6 +138,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="main">{children}</main>
+      <nav className="tabbar" aria-label="Quick navigation">
+        {TABS.map((t) => (
+          <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
+            <Icon>{t.icon}</Icon>
+            <span>{t.label}</span>
+            {t.to === '/orders' && pending > 0 && <span className="nav-badge">{pending}</span>}
+          </NavLink>
+        ))}
+        <button className="tab" onClick={() => setOpen(true)}>
+          <Icon><path d="M4 6h16M4 12h16M4 18h16" /></Icon>
+          <span>More</span>
+        </button>
+      </nav>
       <TimerPill />
     </div>
   );

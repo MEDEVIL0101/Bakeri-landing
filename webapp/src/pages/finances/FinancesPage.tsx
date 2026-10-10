@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useUserId } from '../../auth/AuthProvider';
 import { Badge, Button, Card, EmptyState, ErrorBanner, Input, PageHeader, Spinner, useLoad } from '../../components/ui';
-import { listOrders, effectiveTotal, isStorefrontOrder, statusLabel, statusTone } from '../../lib/orders';
+import { listOrders, effectiveTotal, isStorefrontOrder, revenueReceived, statusLabel, statusTone } from '../../lib/orders';
 import { formatDate, formatMoney, toDateInput } from '../../lib/format';
 import {
   formatWeight, ingredientAmounts, ingredientCost, listCostingRecipes, listIngredientCosts, type CostingRecipe, type IngredientCostRow,
@@ -43,23 +43,6 @@ function rangeLabel(period: Period, [s, e]: [Date, Date]): string {
   if (period === 'year') return String(s.getFullYear());
   const end = new Date(e.getTime() - DAY);
   return `${s.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
-}
-
-/** Order.revenueReceived(in:end:) — deposits count when paid, the balance when the order is paid. */
-function revenueReceived(o: Order, s: Date, e: Date): number {
-  if (o.status === 'Cancelled' || o.marketplace_status === 'refunded') return 0;
-  let total = 0;
-  const dep = Number(o.deposit_amount || 0);
-  if (dep > 0 && o.deposit_paid_at) {
-    const d = new Date(o.deposit_paid_at);
-    if (d >= s && d < e) total += dep;
-  }
-  if (o.is_paid) {
-    const d = new Date(o.paid_at ?? o.updated_at);
-    const bal = dep > 0 ? Math.max(0, effectiveTotal(o) - dep) : effectiveTotal(o);
-    if (d >= s && d < e) total += bal;
-  }
-  return total;
 }
 
 function segmentsFor(period: Period, [s, e]: [Date, Date]): { label: string; start: Date; end: Date }[] {
