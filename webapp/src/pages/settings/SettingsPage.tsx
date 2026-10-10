@@ -7,6 +7,7 @@ import {
   FEEDBACK_CATEGORIES, formatCents, referralDashboard, saveUserName, scheduleAccountDeletion, sendFeedback, updatePassword,
 } from '../../lib/account';
 import { HelpContent } from './HelpContent';
+import { useUnitSystem } from '../../lib/prefs';
 
 export function SettingsPage() {
   const userId = useUserId();
@@ -15,6 +16,7 @@ export function SettingsPage() {
   const referral = useLoad(() => referralDashboard(), []);
   const [name, setName] = useState(profile?.user_name ?? '');
   const [savingName, setSavingName] = useState(false);
+  const [units, setUnits] = useUnitSystem();
   const [modal, setModal] = useState<null | 'password' | 'help' | 'feedback' | 'delete'>(null);
 
   const r = referral.data;
@@ -59,6 +61,16 @@ export function SettingsPage() {
         <NavRow title="Direct Deposit" sub={profile?.stripe_connect_onboarding_complete ? 'Stripe connected' : 'Connect to get paid'} to="/payouts" />
         <NavRow title="Shop settings" sub="Your link, pickup address, shipping" to="/shop-settings" />
         <NavRow title="Order forms" sub="Custom order request forms" to="/forms" />
+      </SettingsGroup>
+
+      <SettingsGroup heading="Recipes" footer="Saved in this browser — used by the calculator, recipe weights, and ingredient totals.">
+        <div className="settings-row">
+          <span className="grow settings-title">Units</span>
+          <div className="seg sm">
+            <button className={units === 'us' ? 'active' : ''} onClick={() => setUnits('us')}>US</button>
+            <button className={units === 'metric' ? 'active' : ''} onClick={() => setUnits('metric')}>Metric</button>
+          </div>
+        </div>
       </SettingsGroup>
 
       <SettingsGroup heading="Help & Support">

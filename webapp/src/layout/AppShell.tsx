@@ -4,6 +4,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { useToast } from '../components/ui';
 import { cancelPendingDeletion } from '../lib/account';
+import { TimerPill } from '../pages/kitchen/Timers';
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean };
 
@@ -24,8 +25,11 @@ const NAV: { heading?: string; items: NavItem[] }[] = [
   { heading: 'Kitchen', items: [
     { to: '/schedule', label: 'Schedule', icon: <path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4" /> },
     { to: '/recipes', label: 'Recipes', icon: <path d="M6 3h11a1 1 0 0 1 1 1v17l-6-3-6 3V4a1 1 0 0 1 1-1z" /> },
+    { to: '/ingredients', label: 'Ingredients', icon: <path d="M12 3c3 2.5 4.5 5 4.5 8.5a4.5 4.5 0 0 1-9 0C7.5 8 9 5.5 12 3zM12 16v5M8 21h8" /> },
+    { to: '/calculator', label: 'Calculator', icon: <path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01" /> },
   ] },
   { heading: 'Money', items: [
+    { to: '/finances', label: 'Finances', icon: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /> },
     { to: '/payouts', label: 'Direct Deposit', icon: <path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3z" /> },
   ] },
 ];
@@ -102,6 +106,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="main">{children}</main>
+      <TimerPill />
     </div>
   );
 }

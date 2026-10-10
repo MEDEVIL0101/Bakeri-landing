@@ -23,6 +23,10 @@ import { ShopSettingsPage } from './pages/settings/ShopSettingsPage';
 import { ReferPage } from './pages/settings/ReferPage';
 import { FormsPage } from './pages/forms/FormsPage';
 import { FormBuilderPage } from './pages/forms/FormBuilderPage';
+import { FinancesPage } from './pages/finances/FinancesPage';
+import { IngredientsPage } from './pages/kitchen/IngredientsPage';
+import { CalculatorPage } from './pages/kitchen/CalculatorPage';
+import { TimerProvider } from './pages/kitchen/Timers';
 
 function RequireVendor() {
   const { session, profile, profileLoading, recovering } = useAuth();
@@ -32,7 +36,7 @@ function RequireVendor() {
   if (recovering) return <Navigate to="/reset-password" replace />;
   if (profileLoading && !profile) return <div className="full-center"><Spinner /></div>;
   if (!profile || !profile.business_name?.trim()) return <SetupPage />;
-  return <AppShell><Outlet /></AppShell>;
+  return <TimerProvider><AppShell><Outlet /></AppShell></TimerProvider>;
 }
 
 export default function App() {
@@ -70,6 +74,9 @@ export default function App() {
               <Route path="payouts" element={<PayoutsPage />} />
               <Route path="shop-settings" element={<ShopSettingsPage />} />
               <Route path="refer" element={<ReferPage />} />
+              <Route path="finances" element={<FinancesPage />} />
+              <Route path="ingredients" element={<IngredientsPage />} />
+              <Route path="calculator" element={<CalculatorPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
