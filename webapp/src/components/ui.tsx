@@ -99,8 +99,12 @@ export function EmptyState({ title, body, action }: { title: string; body?: Reac
 }
 
 export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  // Errors often appear at the top of a long form while the user is looking
+  // at the Save button — bring them into view so a failure never looks silent.
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [message]);
   return (
-    <div className="banner banner-error" role="alert">
+    <div className="banner banner-error" role="alert" ref={ref}>
       <span>{message}</span>
       {onRetry && <button className="link-btn" onClick={onRetry}>Try again</button>}
     </div>

@@ -166,7 +166,6 @@ export async function saveMenuItem(
   if (!existing) {
     row.sort_order = Math.max(-1, ...allItems.map((i) => i.sort_order)) + 1;
     row.created_at = ts;
-    row.tax_category = 'sweet_single_serving';
   }
 
   if (!draft.is_assorted_box && !draft.has_variants) {
