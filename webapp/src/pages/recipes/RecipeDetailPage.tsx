@@ -56,7 +56,7 @@ export function RecipeDetailPage() {
             <label className="batch">Batch × <Input className="w-num" type="number" min="0.25" step="0.25" value={batch} onChange={(e) => setBatch(e.target.value)} /></label>
           }>
             {ingredients.length === 0 ? <p className="muted">No ingredients yet.</p> : (
-              <table className="table">
+              <div className="table-scroll"><table className="table">
                 <tbody>
                   {ingredients.map((i) => (
                     <tr key={i.id}>
@@ -65,7 +65,7 @@ export function RecipeDetailPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Card>
           {recipe.instructions && (

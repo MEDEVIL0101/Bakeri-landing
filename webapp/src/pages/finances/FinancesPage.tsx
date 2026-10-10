@@ -218,7 +218,7 @@ function Report({ orders, recipes, costs }: { orders: Order[]; recipes: CostingR
 
         <Card title="Ingredients used" actions={<Link to="/ingredients" className="small">Prices →</Link>}>
           {!ingredients.length ? <p className="small muted">Link recipes to your orders’ items to see ingredient totals and costs here.</p> : (
-            <table className="table compact">
+            <div className="table-scroll"><table className="table compact">
               <thead><tr><th>Ingredient</th><th className="num">Weight</th><th className="num">Cost</th></tr></thead>
               <tbody>
                 {ingredients.slice(0, 40).map((i) => (
@@ -229,7 +229,7 @@ function Report({ orders, recipes, costs }: { orders: Order[]; recipes: CostingR
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
         </Card>
       </div>

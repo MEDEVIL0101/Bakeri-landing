@@ -75,6 +75,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const toast = useToast();
   useEffect(() => setOpen(false), [location.pathname]);
   useEffect(() => {
+    const seg = location.pathname.split('/').filter(Boolean)[0] ?? '';
+    const titles: Record<string, string> = {
+      '': 'Home', storefront: 'Storefront', orders: 'Orders', menu: 'Menu & Listings', promotions: 'Promotions', forms: 'Order Forms',
+      customers: 'Customers', campaigns: 'Email Campaigns', schedule: 'Schedule', recipes: 'Recipes', ingredients: 'Ingredients',
+      calculator: 'Calculator', finances: 'Finances', payouts: 'Direct Deposit', settings: 'Settings', 'shop-settings': 'Shop settings', refer: 'Refer a Baker',
+    };
+    document.title = titles[seg] ? `${titles[seg]} · Bakeri` : 'Bakeri';
+  }, [location.pathname]);
+  useEffect(() => {
     if (!session) return;
     cancelPendingDeletion(session.user.id).then((cancelled) => {
       if (cancelled) toast('Welcome back — your account deletion has been cancelled.');

@@ -117,7 +117,7 @@ function Connected({ onChange }: { onChange: () => void }) {
 
       <Card title="Recent activity">
         {summary.loading && !d ? <Spinner /> : !d?.recent_transactions.length ? <p className="muted small">No activity yet.</p> : (
-          <table className="table">
+          <div className="table-scroll"><table className="table">
             <thead><tr><th>Date</th><th>Type</th><th className="num">Amount</th><th className="num">Net</th><th>Status</th></tr></thead>
             <tbody>
               {d.recent_transactions.map((t) => (
@@ -130,7 +130,7 @@ function Connected({ onChange }: { onChange: () => void }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Card>
 

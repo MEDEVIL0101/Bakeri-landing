@@ -68,7 +68,7 @@ export function IngredientsPage() {
           <EmptyState title={filter === 'priced' ? 'No prices yet' : 'Nothing matches'}
             body={filter === 'priced' ? 'Click “Add a price” or switch to All to price an ingredient you use.' : undefined} />
         ) : (
-          <table className="table hover">
+          <div className="table-scroll"><table className="table hover">
             <thead><tr><th>Ingredient</th><th className="num">g / cup</th><th>You pay</th><th className="num">Per lb</th><th /></tr></thead>
             <tbody>
               {visible.map((e) => (
@@ -83,7 +83,7 @@ export function IngredientsPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Card>
 

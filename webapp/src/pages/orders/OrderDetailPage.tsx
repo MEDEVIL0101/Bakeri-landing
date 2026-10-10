@@ -120,7 +120,7 @@ function ItemsTable({ order }: { order: Order }) {
   if (!items.length) return <p className="muted">No line items.</p>;
   return (
     <>
-      <table className="table">
+      <div className="table-scroll"><table className="table">
         <thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Total</th></tr></thead>
         <tbody>
           {items.map((i) => {
@@ -141,7 +141,7 @@ function ItemsTable({ order }: { order: Order }) {
             );
           })}
         </tbody>
-      </table>
+      </table></div>
     </>
   );
 }

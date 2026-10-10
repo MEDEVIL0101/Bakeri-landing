@@ -58,7 +58,7 @@ export function CustomersPage() {
         {loading ? <Spinner /> : rows.length === 0 ? (
           <EmptyState title={q ? 'No customers match' : 'No customers yet'} body={!q ? 'People who order from you or join your mailing list show up here.' : undefined} />
         ) : (
-          <table className="table table-rows">
+          <div className="table-scroll"><table className="table table-rows">
             <thead><tr><th>Customer</th><th className="hide-sm">Source</th><th className="hide-sm">Added</th><th>Mailing list</th><th /></tr></thead>
             <tbody>
               {rows.map((c) => (
@@ -80,7 +80,7 @@ export function CustomersPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </div>
 

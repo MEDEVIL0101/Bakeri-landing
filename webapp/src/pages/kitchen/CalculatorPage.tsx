@@ -75,14 +75,14 @@ function QuickConvert() {
       </Card>
       {density && (
         <Card title={`Quick reference: ${density.name}`}>
-          <table className="table compact">
+          <div className="table-scroll"><table className="table compact">
             <thead><tr><th>Volume</th><th className="num">Grams</th><th className="num">Ounces</th></tr></thead>
             <tbody>
               {([['1 tsp', 1 / 48], ['1 tbsp', 1 / 16], ['¼ cup', 0.25], ['⅓ cup', 0.333], ['½ cup', 0.5], ['1 cup', 1], ['2 cups', 2]] as [string, number][]).map(([l, f]) => (
                 <tr key={l}><td>{l}</td><td className="num">{short(density.grams_per_cup * f)} g</td><td className="num">{short((density.grams_per_cup * f) / GRAMS_PER.oz)} oz</td></tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Card>
       )}
     </div>
