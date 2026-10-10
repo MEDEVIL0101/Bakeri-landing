@@ -794,3 +794,7 @@ textarea.pv-input { resize: vertical; }
 .steps-list li { display: flex; gap: 12px; align-items: flex-start; line-height: 1.55; }
 .step-num { width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 12.5px; font-weight: 700; display: grid; place-items: center; flex: none; margin-top: 1px; }
 .cost-big { font-size: 28px; font-weight: 750; letter-spacing: -0.02em; }
+.nav { min-height: 0; }
+.sidebar { overflow: hidden; }
+input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--ink); }
+.card > p, .card > .small { margin: 0; }

@@ -207,7 +207,7 @@ export async function saveRecipe(
     const { error } = await supabase.storage
       .from('recipe-images')
       .upload(`${up(userId)}/${up(id)}.jpg`, image, { upsert: true, contentType: 'image/jpeg' });
-    if (error) throw new ApiError(`Saved, but the photo didn’t upload: ${error.message}`);
+    if (error) throw new ApiError(`Saved, but the photo didn’t upload: ${error.message || 'please try again'}`);
   }
   return id;
 }

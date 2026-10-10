@@ -133,6 +133,10 @@ export function MenuItemEditorPage() {
       setError('Upload the file customers will download, or save this as a draft.');
       return;
     }
+    if (d.is_listed && !d.has_variants && (kind === 'ready_now' || kind === 'physical') && d.available_qty_today < 1) {
+      setError(`Add at least 1 in stock to list this as ${kind === 'ready_now' ? 'Ready Now' : 'a shipped item'}, or turn off “List on storefront” to save it as a draft.`);
+      return;
+    }
     if (priced && d.price <= 0 && kind !== 'custom' && d.is_listed) {
       setError('Add a price.');
       return;

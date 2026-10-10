@@ -281,7 +281,7 @@ export async function saveMenuItem(
   for (const v of variantImages) {
     const { error } = await supabase.storage.from('menu-item-images')
       .upload(`${up(userId)}/${up(id)}/variants/${up(v.id)}.jpg`, v.image, { upsert: true, contentType: 'image/jpeg', cacheControl: '60' });
-    if (error) throw new ApiError(`Saved, but an option photo didn’t upload: ${error.message}`);
+    if (error) throw new ApiError(`Saved, but an option photo didn’t upload: ${error.message || 'please try again'}`);
   }
 
   // Custom Order Form as the whole storefront: point the profile at it and
@@ -302,13 +302,13 @@ export async function saveMenuItem(
     const { error } = await supabase.storage
       .from('menu-item-images')
       .upload(`${up(userId)}/${up(id)}.jpg`, image, { upsert: true, contentType: 'image/jpeg', cacheControl: '60' });
-    if (error) throw new ApiError(`Saved, but the photo didn’t upload: ${error.message}`);
+    if (error) throw new ApiError(`Saved, but the photo didn’t upload: ${error.message || 'please try again'}`);
   }
   if (digitalFile && digitalPath) {
     const { error } = await supabase.storage
       .from('digital-products')
       .upload(digitalPath, digitalFile, { upsert: true, contentType: digitalFile.type || 'application/octet-stream' });
-    if (error) throw new ApiError(`Saved, but the file didn’t upload: ${error.message}`);
+    if (error) throw new ApiError(`Saved, but the file didn’t upload: ${error.message || 'please try again'}`);
   }
 
   return { id, unlistedForNoFulfillment, hidOthers };
