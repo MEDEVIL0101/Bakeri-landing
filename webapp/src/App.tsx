@@ -27,6 +27,7 @@ import { FinancesPage } from './pages/finances/FinancesPage';
 import { IngredientsPage } from './pages/kitchen/IngredientsPage';
 import { CalculatorPage } from './pages/kitchen/CalculatorPage';
 import { TimerProvider } from './pages/kitchen/Timers';
+import { PromotionsPage } from './pages/promotions/PromotionsPage';
 
 function RequireVendor() {
   const { session, profile, profileLoading, recovering } = useAuth();
@@ -75,6 +76,7 @@ export default function App() {
               <Route path="shop-settings" element={<ShopSettingsPage />} />
               <Route path="refer" element={<ReferPage />} />
               <Route path="finances" element={<FinancesPage />} />
+              <Route path="promotions" element={<PromotionsPage />} />
               <Route path="ingredients" element={<IngredientsPage />} />
               <Route path="calculator" element={<CalculatorPage />} />
             </Route>

@@ -49,6 +49,7 @@ export interface Order {
   updated_at: string;
   deleted_at: string | null;
   order_source: string;
+  buyer_profile_id: string | null;
   marketplace_status: MarketplaceStatus | null;
   buyer_display_name: string;
   scheduled_pickup_date: string | null;

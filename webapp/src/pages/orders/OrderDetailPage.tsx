@@ -1,3 +1,4 @@
+import { OrderMessages } from './OrderMessages';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Badge, Button, Card, ConfirmModal, EmptyState, ErrorBanner, Field, PageHeader, Select, Spinner, useLoad, useToast } from '../../components/ui';
@@ -72,6 +73,7 @@ export function OrderDetailPage() {
           {order.notes && (
             <Card title="Notes"><p className="prewrap">{order.notes}</p></Card>
           )}
+          {order.buyer_profile_id && <OrderMessages order={order} userId={order.user_id} />}
         </div>
 
         <div className="stack-lg">

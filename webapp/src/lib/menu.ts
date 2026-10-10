@@ -47,6 +47,10 @@ export function menuImageURL(item: Pick<MenuItem, 'id' | 'user_id' | 'updated_at
   return `${STORAGE_PUBLIC_URL}/menu-item-images/${up(item.user_id)}/${up(item.id)}.jpg?v=${Date.parse(item.updated_at) || 0}`;
 }
 
+export function variantImageURL(userId: string, itemId: string, variant: { id: string; updated_at?: string }): string {
+  return `${STORAGE_PUBLIC_URL}/menu-item-images/${up(userId)}/${up(itemId)}/variants/${up(variant.id)}.jpg?v=${Date.parse(variant.updated_at ?? '') || 0}`;
+}
+
 // ── Image prep ────────────────────────────────────────────────────────────
 
 /** Same as the iOS upload settings: longest side 900px, JPEG quality 0.65. */
@@ -69,8 +73,9 @@ export async function compressImage(file: File, maxSide = 900, quality = 0.65): 
 // ── Save (mirrors AddEditMenuItemView.performSave) ────────────────────────
 
 export interface TierDraft { id?: string; label: string; unit_count: number; price: number }
-export interface BoxVariantDraft { id?: string; name: string }
-export interface OptionDraft { id?: string; label: string; price: number; stock_qty: number }
+/** `image` is a newly picked photo (uploaded on save); `has_image` reflects what's stored. */
+export interface BoxVariantDraft { id?: string; name: string; has_image?: boolean; image?: Blob | null }
+export interface OptionDraft { id?: string; label: string; price: number; stock_qty: number; has_image?: boolean; image?: Blob | null }
 
 export interface MenuDraft {
   name: string;
@@ -101,9 +106,15 @@ export interface MenuDraft {
   box_variants: BoxVariantDraft[];
   has_variants: boolean;
   options: OptionDraft[];
+  /** A Custom Order Form listing (iOS isFormListing) — name + intro + form only. */
+  is_storefront_form: boolean;
+  storefront_intro_title: string;
+  storefront_intro_body: string;
+  /** This form IS the whole storefront (profiles.storefront_listing_id). */
+  use_as_site_body: boolean;
 }
 
-export interface SaveResult { id: string; unlistedForNoFulfillment: boolean }
+export interface SaveResult { id: string; unlistedForNoFulfillment: boolean; hidOthers: number }
 
 /** iOS computedWeekdayReadyDate: the first `weekday` (1=Sun) after the cutoff. */
 function weekdayReadyDate(weekday: number, cutoffISO: string): string {
@@ -161,6 +172,9 @@ export async function saveMenuItem(
     is_assorted_box: draft.is_assorted_box,
     has_variants: draft.has_variants,
     has_image: image ? true : (existing?.has_image ?? false),
+    is_storefront_form: kind === 'custom' && draft.is_storefront_form,
+    storefront_intro_title: draft.storefront_intro_title.trim() || null,
+    storefront_intro_body: draft.storefront_intro_body.trim() || null,
     updated_at: ts,
   };
   if (!existing) {
@@ -229,15 +243,17 @@ export async function saveMenuItem(
         .filter((t) => t.label.trim() && t.unit_count > 0 && t.price > 0)
         .map((t, i) => ({ id: t.id ?? newId(), user_id: userId, menu_item_id: id, label: t.label.trim(), unit_count: t.unit_count, price: t.price, sort_order: i, updated_at: ts, deleted_at: null }))
     : [];
+  // Give every new option/flavour its id up front so a freshly picked photo
+  // can be uploaded under the same id the row is saved with.
+  const boxVs = draft.box_variants.filter((v) => v.name.trim()).map((v) => ({ ...v, id: v.id ?? newId() }));
+  const opts = draft.options.filter((o) => o.label.trim() && o.price > 0).map((o) => ({ ...o, id: o.id ?? newId() }));
   const boxVariantRows = draft.is_assorted_box
-    ? draft.box_variants
-        .filter((v) => v.name.trim())
-        .map((v, i) => ({ id: v.id ?? newId(), user_id: userId, menu_item_id: id, name: v.name.trim(), sort_order: i, updated_at: ts, deleted_at: null }))
+    ? boxVs
+        .map((v, i) => ({ id: v.id, user_id: userId, menu_item_id: id, name: v.name.trim(), sort_order: i, has_image: !!(v.image || v.has_image), updated_at: ts, deleted_at: null }))
     : [];
   const optionRows = draft.has_variants
-    ? draft.options
-        .filter((o) => o.label.trim() && o.price > 0)
-        .map((o, i) => ({ id: o.id ?? newId(), user_id: userId, menu_item_id: id, label: o.label.trim(), price: o.price, stock_qty: o.stock_qty, sort_order: i, updated_at: ts, deleted_at: null }))
+    ? opts
+        .map((o, i) => ({ id: o.id, user_id: userId, menu_item_id: id, label: o.label.trim(), price: o.price, stock_qty: o.stock_qty, sort_order: i, has_image: !!(o.image || o.has_image), updated_at: ts, deleted_at: null }))
     : [];
 
   if (tierRows.length) {
@@ -257,6 +273,31 @@ export async function saveMenuItem(
   await syncChildren('menu_item_variants', existing?.boxVariants ?? [], boxVariantRows, ts);
   await syncChildren('listing_variants', existing?.listingVariants ?? [], optionRows, ts);
 
+  // Option / flavour photos: menu-item-images/{USER}/{ITEM}/variants/{VARIANT}.jpg
+  // (iOS SyncService.uploadListingVariantImage / uploadBoxVariantImage).
+  const variantImages: { id: string; image: Blob }[] = [];
+  if (draft.is_assorted_box) for (const v of boxVs) if (v.image) variantImages.push({ id: v.id, image: v.image });
+  if (draft.has_variants) for (const o of opts) if (o.image) variantImages.push({ id: o.id, image: o.image });
+  for (const v of variantImages) {
+    const { error } = await supabase.storage.from('menu-item-images')
+      .upload(`${up(userId)}/${up(id)}/variants/${up(v.id)}.jpg`, v.image, { upsert: true, contentType: 'image/jpeg', cacheControl: '60' });
+    if (error) throw new ApiError(`Saved, but an option photo didn’t upload: ${error.message}`);
+  }
+
+  // Custom Order Form as the whole storefront: point the profile at it and
+  // hide every other listed item (iOS claimSiteBody), or release it.
+  let hidOthers = 0;
+  if (kind === 'custom' && draft.is_storefront_form && draft.use_as_site_body && isListed) {
+    check(await supabase.from('profiles').update({ storefront_listing_id: id, updated_at: ts }).eq('id', userId));
+    const others = allItems.filter((m) => m.id !== id && m.is_listed_in_marketplace);
+    if (others.length) {
+      check(await supabase.from('menu_items').update({ is_listed_in_marketplace: false, updated_at: ts }).in('id', others.map((m) => m.id)));
+      hidOthers = others.length;
+    }
+  } else if (profile?.storefront_listing_id && profile.storefront_listing_id.toLowerCase() === id.toLowerCase()) {
+    check(await supabase.from('profiles').update({ storefront_listing_id: null, updated_at: ts }).eq('id', userId));
+  }
+
   if (image) {
     const { error } = await supabase.storage
       .from('menu-item-images')
@@ -270,7 +311,7 @@ export async function saveMenuItem(
     if (error) throw new ApiError(`Saved, but the file didn’t upload: ${error.message}`);
   }
 
-  return { id, unlistedForNoFulfillment };
+  return { id, unlistedForNoFulfillment, hidOthers };
 }
 
 async function syncChildren(table: string, before: { id: string }[], after: { id: string }[], ts: string) {
