@@ -17,6 +17,12 @@ import { RecipesPage } from './pages/recipes/RecipesPage';
 import { RecipeEditorPage } from './pages/recipes/RecipeEditorPage';
 import { RecipeDetailPage } from './pages/recipes/RecipeDetailPage';
 import { StorefrontPage } from './pages/storefront/StorefrontPage';
+import { SettingsPage } from './pages/settings/SettingsPage';
+import { PayoutsPage } from './pages/settings/PayoutsPage';
+import { ShopSettingsPage } from './pages/settings/ShopSettingsPage';
+import { ReferPage } from './pages/settings/ReferPage';
+import { FormsPage } from './pages/forms/FormsPage';
+import { FormBuilderPage } from './pages/forms/FormBuilderPage';
 
 function RequireVendor() {
   const { session, profile, profileLoading, recovering } = useAuth();
@@ -57,6 +63,13 @@ export default function App() {
               <Route path="recipes/new" element={<RecipeEditorPage />} />
               <Route path="recipes/:id" element={<RecipeDetailPage />} />
               <Route path="recipes/:id/edit" element={<RecipeEditorPage />} />
+              <Route path="forms" element={<FormsPage />} />
+              <Route path="forms/new" element={<FormBuilderPage />} />
+              <Route path="forms/:id" element={<FormBuilderPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="payouts" element={<PayoutsPage />} />
+              <Route path="shop-settings" element={<ShopSettingsPage />} />
+              <Route path="refer" element={<ReferPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -143,7 +143,11 @@ export interface MenuItem {
   preorder_weekday: number | null;
   preorder_order_cutoff_date: string | null;
   shipping_fee: number;
+  shipping_always_full_price: boolean;
   has_variants: boolean;
+  storefront_intro_title: string | null;
+  storefront_intro_body: string | null;
+  unit_weight_grams: number | null;
   is_storefront_form: boolean;
   is_lead_magnet: boolean;
 }
