@@ -2242,9 +2242,8 @@
     }
     if (hasGlow) {
       const rgb = hexRgb(glowColor);
-      // Two layers: a tight bright halo plus a wide soft one, so the glow
-      // reads on any card colour.
-      shadows.push('0 0 6px 2px rgba(' + rgb.join(',') + ',.9)', '0 0 22px 6px rgba(' + rgb.join(',') + ',.6)');
+      // One soft layer only — a tight inner halo read as a border.
+      shadows.push('0 0 20px 5px rgba(' + rgb.join(',') + ',.7)');
     }
     if (shadows.length) css.push('box-shadow:' + shadows.join(','));
     if (fill) css.push('background:' + fill);
