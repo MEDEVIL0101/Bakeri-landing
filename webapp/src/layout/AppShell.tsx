@@ -79,7 +79,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     const titles: Record<string, string> = {
       '': 'Home', storefront: 'Storefront', orders: 'Orders', menu: 'Menu & Listings', promotions: 'Promotions', forms: 'Order Forms',
       customers: 'Customers', campaigns: 'Email Campaigns', schedule: 'Schedule', recipes: 'Recipes', ingredients: 'Ingredients',
-      calculator: 'Calculator', finances: 'Finances', payouts: 'Direct Deposit', settings: 'Settings', 'shop-settings': 'Shop settings', refer: 'Refer a Baker',
+      calculator: 'Calculator', finances: 'Finances', payouts: 'Direct Deposit', settings: 'Settings', 'shop-settings': 'Shop settings', refer: 'Refer a Vendor',
     };
     document.title = titles[seg] ? `${titles[seg]} · Bakeri` : 'Bakeri';
   }, [location.pathname]);
