@@ -131,8 +131,12 @@ serve(async (req) => {
         business_profile: {
           url: storeUrl,
           name: baker.business_name || undefined,
-          mcc: "5462", // Bakeries
-          product_description: "Homemade baked goods, cookies, cakes and treats sold directly to local customers.",
+          // Miscellaneous & Specialty Retail — broad enough for food makers
+          // and creators alike (food, digital downloads, physical goods).
+          // Prefill only: the vendor can pick a more specific category in
+          // Stripe's onboarding.
+          mcc: "5999",
+          product_description: "Food, digital downloads and handmade products sold directly to customers through an online storefront.",
         },
       });
 
