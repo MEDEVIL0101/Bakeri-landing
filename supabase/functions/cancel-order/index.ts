@@ -212,8 +212,8 @@ Deno.serve(async (req: Request) => {
         order_id,
         sender_profile_id: user.id,
         message: isRefund
-          ? "Baker refunded this order. A full refund has been issued to your payment method."
-          : "Baker cancelled this order. A full refund has been issued to your payment method.",
+          ? "The vendor refunded this order. A full refund has been issued to your payment method."
+          : "The vendor cancelled this order. A full refund has been issued to your payment method.",
       });
 
     if (msgErr) console.error("Failed to insert cancel message:", msgErr.message);

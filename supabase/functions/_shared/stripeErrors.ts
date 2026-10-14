@@ -13,5 +13,5 @@ export function friendlyStripeError(err: unknown): string {
     return stripeErr.message || "Your card was declined. Please try a different payment method.";
   }
   console.error("Stripe error (not shown to customer):", err instanceof Error ? err.message : err);
-  return "This baker's payment setup needs attention right now. Please try again later or contact them directly.";
+  return "This vendor's payment setup needs attention right now. Please try again later or contact them directly.";
 }

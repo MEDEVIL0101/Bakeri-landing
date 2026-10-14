@@ -51,5 +51,5 @@ Deno.serve(async (req: Request) => {
     return page("You're unsubscribed", "This link has already been used or is no longer active. You won't receive further emails from this address.");
   }
 
-  return page("You're unsubscribed", "You won't receive further promotional emails from this baker. Transactional emails about orders you've actually placed are unaffected.");
+  return page("You're unsubscribed", "You won't receive further promotional emails from this vendor. Transactional emails about orders you've actually placed are unaffected.");
 });

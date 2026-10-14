@@ -252,7 +252,7 @@ Deno.serve(async (req: Request) => {
         }
         taxInfoByIndex.set(idx, { category: digitalItem.tax_category, unitWeightGrams: digitalItem.unit_weight_grams });
         if (!digitalItem.digital_file_path) {
-          throw new ValidationError(`"${digitalItem.name}" has no file attached yet — contact the baker.`);
+          throw new ValidationError(`"${digitalItem.name}" has no file attached yet — contact the vendor.`);
         }
         if (cartItem.variant_id) {
           const variant = (variantsByItemId.get(cartItem.listing_id) ?? []).find((v) => v.id === cartItem.variant_id);
@@ -420,7 +420,7 @@ Deno.serve(async (req: Request) => {
       // they're mid-checkout on a specific storefront.
       const notReadyNames = (bakerRows ?? [])
         .filter((r) => !(r.stripe_connect_onboarding_complete && r.stripe_connect_account_id))
-        .map((r) => r.business_name?.trim() || r.user_name?.trim() || "This baker");
+        .map((r) => r.business_name?.trim() || r.user_name?.trim() || "This vendor");
       const bakerLabel = notReadyNames.length > 0 ? [...new Set(notReadyNames)].join(" and ") : "This baker";
       return new Response(
         JSON.stringify({ error: `${bakerLabel} hasn't finished setting up payments yet. Check back soon!` }),

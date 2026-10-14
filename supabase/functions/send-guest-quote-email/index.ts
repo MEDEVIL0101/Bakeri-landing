@@ -214,7 +214,7 @@ Deno.serve(async (req: Request) => {
       This quote is provided directly by ${escapeHtml(bakerName)}, who is solely
       responsible for preparing and fulfilling your order. Once your payment is
       confirmed, pickup details will be provided by email — you're responsible
-      for coordinating pickup with the baker.
+      for coordinating pickup with the vendor.
     </p>
   `;
 

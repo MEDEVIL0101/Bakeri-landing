@@ -73,7 +73,7 @@ serve(async (req) => {
       .single();
 
     if (bakerError || !baker) {
-      return new Response(JSON.stringify({ error: "Baker profile not found" }), {
+      return new Response(JSON.stringify({ error: "Vendor profile not found" }), {
         status: 404,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

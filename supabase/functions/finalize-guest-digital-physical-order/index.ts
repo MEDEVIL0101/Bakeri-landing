@@ -178,7 +178,7 @@ Deno.serve(async (req: Request) => {
   }
   const bakerIds = new Set(menuItemRows.map((i) => i.user_id));
   if (bakerIds.size !== 1) {
-    return json({ error: "These items are from different bakers and can't be checked out together." }, 400);
+    return json({ error: "These items are from different vendors and can't be checked out together." }, 400);
   }
   const bakerId = menuItemRows[0].user_id as string;
 
@@ -277,8 +277,8 @@ Deno.serve(async (req: Request) => {
     }
     return json({
       error: refunded
-        ? "We couldn't complete your order, so your payment was automatically refunded. Please try again, or contact the baker if you don't see the refund within a few days."
-        : errorMessage + " Your payment could not be automatically refunded — contact the baker with this reference: " + payment_intent_id,
+        ? "We couldn't complete your order, so your payment was automatically refunded. Please try again, or contact the vendor if you don't see the refund within a few days."
+        : errorMessage + " Your payment could not be automatically refunded — contact the vendor with this reference: " + payment_intent_id,
     }, 400);
   }
 
@@ -552,7 +552,7 @@ Deno.serve(async (req: Request) => {
       // now would leave both in a worse state than just surfacing the
       // reference, same reasoning as finalize-guest-physical-order.
       return json({
-        error: "Payment succeeded but we had trouble recording part of your order — contact the baker with this reference: " + payment_intent_id,
+        error: "Payment succeeded but we had trouble recording part of your order — contact the vendor with this reference: " + payment_intent_id,
       }, 400);
     }
     const physicalOrderItemsPayload = physicalLines.map((line) => ({

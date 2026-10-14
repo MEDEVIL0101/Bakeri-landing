@@ -190,7 +190,7 @@ export const VENDOR_INVITE_EMAIL_TEMPLATE = `<!DOCTYPE html>
         Just hit reply.
       </p>
 
-      <p>We are thrilled to have you as part of this rapidly growing community of talented bakers.</p>
+      <p>We are thrilled to have you as part of this rapidly growing community of talented vendors.</p>
 
       <!-- Sign-off -->
       <p class="signoff-name">Sincerely,</p>

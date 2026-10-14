@@ -87,7 +87,7 @@ Deno.serve(async (req: Request) => {
         .single();
       bakerProfile = baker;
       if (!baker?.stripe_connect_onboarding_complete || !baker?.stripe_connect_account_id) {
-        throw new Error("This baker's Stripe account is no longer connected — cannot charge the balance.");
+        throw new Error("This vendor's Stripe account is no longer connected — cannot charge the balance.");
       }
       connectedAccountId = baker.stripe_connect_account_id;
       currency = currencyForCountry(baker.country);

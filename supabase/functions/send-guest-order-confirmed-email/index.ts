@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
     .join(", ");
   const pickupLine = order.scheduled_pickup_date
     ? `Ready for pickup: ${new Date(order.scheduled_pickup_date as string).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })}`
-    : "Ready for pickup as soon as possible — the baker will let you know.";
+    : "Ready for pickup as soon as possible — the vendor will let you know.";
 
   const html = `
     <div style="font-family:-apple-system,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#241712;">

@@ -113,7 +113,7 @@ export const VENDOR_ACK_EMAIL_TEMPLATE = `<!DOCTYPE html>
     <!-- Header -->
     <div class="header">
       <div class="wordmark">Baker<span>ï</span></div>
-      <div class="tagline">For Bakers</div>
+      <div class="tagline">For Vendors</div>
     </div>
 
     <!-- Hero band -->
@@ -131,8 +131,8 @@ export const VENDOR_ACK_EMAIL_TEMPLATE = `<!DOCTYPE html>
       </p>
 
       <div class="summary">
-        <p><strong>Bakery:</strong> {{bakery_name}}</p>
-        <p><strong>What you bake:</strong> {{bake_types}}</p>
+        <p><strong>Business:</strong> {{bakery_name}}</p>
+        <p><strong>What you make:</strong> {{bake_types}}</p>
       </div>
 
       <!-- Steps -->
@@ -143,7 +143,7 @@ export const VENDOR_ACK_EMAIL_TEMPLATE = `<!DOCTYPE html>
             <td class="step-number-cell"><span class="step-number">1</span></td>
             <td>
               <div class="step-title">We review your application</div>
-              <p class="step-desc">I look at your bakery, your socials, and what you bake to make sure it's a good fit for Bakerï.</p>
+              <p class="step-desc">I look at your business, your socials, and what you make to make sure it's a good fit for Bakerï.</p>
             </td>
           </tr>
         </table>
@@ -173,7 +173,7 @@ export const VENDOR_ACK_EMAIL_TEMPLATE = `<!DOCTYPE html>
       <!-- CTA -->
       <div class="cta-section">
         <h2>While you wait</h2>
-        <p>Follow along for a peek behind the counter at other bakeries on Bakerï.</p>
+        <p>Follow along for a peek behind the counter at other vendors on Bakerï.</p>
         <a class="cta-button" href="https://instagram.com/joinbakeri">Follow @joinbakeri →</a>
         <p class="cta-note">We'll be in your inbox the moment your application is reviewed.</p>
       </div>
@@ -181,8 +181,8 @@ export const VENDOR_ACK_EMAIL_TEMPLATE = `<!DOCTYPE html>
       <hr class="divider"/>
 
       <p>
-        If anything about your application changes in the meantime — your bakery name, contact info,
-        or what you bake — just reply to this email and let me know.
+        If anything about your application changes in the meantime — your business name, contact info,
+        or what you make — just reply to this email and let me know.
       </p>
 
       <p>Thank you so much for applying.</p>

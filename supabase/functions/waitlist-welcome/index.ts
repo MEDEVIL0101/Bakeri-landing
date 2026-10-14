@@ -13,7 +13,7 @@ serve(async (req) => {
     body: JSON.stringify({
       from: "Bakeri <hello@bakeriapp.com>",
       to: email,
-      subject: "You're on the list, Baker! 🎉",
+      subject: "You're on the list! 🎉",
       html: `<!DOCTYPE html>
 <html>
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -28,14 +28,14 @@ serve(async (req) => {
         </tr>
         <tr>
           <td style="background:#6B1212;padding:12px 40px;text-align:center;">
-            <p style="margin:0;color:#E5BB74;font-size:11px;letter-spacing:3px;text-transform:uppercase;font-family:Arial,sans-serif;">First Batch · Founding Baker</p>
+            <p style="margin:0;color:#E5BB74;font-size:11px;letter-spacing:3px;text-transform:uppercase;font-family:Arial,sans-serif;">First Batch · Founding Vendor</p>
           </td>
         </tr>
         <tr>
           <td style="background:#FFFFFF;padding:48px 40px 40px;border-left:1px solid #E9DAC4;border-right:1px solid #E9DAC4;">
             <h1 style="margin:0 0 8px;font-size:32px;font-style:italic;font-weight:400;color:#1A0808;line-height:1.2;">You're in, ${name.trim()}.</h1>
             <p style="margin:0 0 32px;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#C9963A;font-family:Arial,sans-serif;">Welcome to the waitlist</p>
-            <p style="margin:0 0 20px;font-size:16px;line-height:1.7;color:#3A1212;font-family:Arial,sans-serif;">We're saving your spot among the first 2,500 Founding Bakers. That means early access, a free 30-day trial, and a say in shaping what Bakeri becomes.</p>
+            <p style="margin:0 0 20px;font-size:16px;line-height:1.7;color:#3A1212;font-family:Arial,sans-serif;">We're saving your spot among the first 2,500 Founding Vendors. That means early access, a free 30-day trial, and a say in shaping what Bakeri becomes.</p>
             <p style="margin:0 0 36px;font-size:16px;line-height:1.7;color:#3A1212;font-family:Arial,sans-serif;">We'll be in touch the moment the doors open. Until then — keep creating.</p>
             <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:36px;">
               <tr>
@@ -56,13 +56,13 @@ serve(async (req) => {
         </tr>
         <tr>
           <td align="center" style="background:#FAF5EE;padding:36px 40px;border:1px solid #E9DAC4;border-top:none;">
-            <p style="margin:0 0 20px;font-size:15px;color:#8C5858;font-family:Arial,sans-serif;">Know a baker who'd love this?</p>
+            <p style="margin:0 0 20px;font-size:15px;color:#8C5858;font-family:Arial,sans-serif;">Know someone who'd love this?</p>
             <a href="https://bakeriapp.com" style="display:inline-block;background:#8B1A18;color:#FAF5EE;font-family:Arial,sans-serif;font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-decoration:none;padding:14px 32px;border-radius:6px;">Share Bakeri</a>
           </td>
         </tr>
         <tr>
           <td align="center" style="padding:28px 40px;background:#FAF5EE;">
-            <p style="margin:0 0 4px;font-size:12px;color:#8C5858;font-family:Arial,sans-serif;">© 2026 Bakeri App. Built for Home Bakers.</p>
+            <p style="margin:0 0 4px;font-size:12px;color:#8C5858;font-family:Arial,sans-serif;">© 2026 Bakeri App. Built for food makers and creators.</p>
             <p style="margin:0;font-size:12px;color:#C9963A;font-family:Arial,sans-serif;">hello@bakeriapp.com</p>
           </td>
         </tr>
