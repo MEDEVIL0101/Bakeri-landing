@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pay Your Quote — Bakeri</title>
-  <meta name="description" content="Pay a custom-order quote from your baker on Bakeri." />
+  <meta name="description" content="Pay a custom-order quote from a vendor on Bakerï." />
   <link rel="icon" type="image/png" href="../assets/favicon.png" />
   <link rel="apple-touch-icon" href="../assets/favicon.png" />
   <script src="https://js.stripe.com/v3/"></script>
@@ -216,7 +216,7 @@
   // the same store rather than a bare, unbranded payment form.
   function renderHeader(data) {
     const bakerId = data.baker_id;
-    const name = data.business_name || 'Baker';
+    const name = data.business_name || 'Vendor';
     document.getElementById('shop-name').textContent = name;
 
     const link = document.getElementById('profile-link');
@@ -365,7 +365,7 @@
     // amount includes any sales tax (Stripe Tax); the deposit itself is pre-tax.
     const preTax = amount - (taxCents || 0) / 100;
     const balanceNote = isDeposit
-      ? '<div class="pickup-note">This is a deposit of $' + preTax.toFixed(2) + ' toward your total of $' + fullAmount.toFixed(2) + '. The baker will follow up separately to collect the remaining balance.</div>'
+      ? '<div class="pickup-note">This is a deposit of $' + preTax.toFixed(2) + ' toward your total of $' + fullAmount.toFixed(2) + '. The vendor will follow up separately to collect the remaining balance.</div>'
       : '';
     card.innerHTML =
       '<div class="eyebrow">' + (isDeposit ? 'Pay Deposit' : 'Pay Quote') + '</div>' +
@@ -418,7 +418,7 @@
     .then(function (data) {
       if (data.error) {
         const status = document.getElementById('submit-status');
-        if (status) status.textContent = 'Payment succeeded but we had trouble recording it — contact the baker with this reference: ' + paymentIntentId;
+        if (status) status.textContent = 'Payment succeeded but we had trouble recording it — contact the vendor with this reference: ' + paymentIntentId;
         return;
       }
       renderSuccess(isDeposit, amountPaid);
@@ -475,7 +475,7 @@
       '<div class="eyebrow">Receipt from ' + escapeHtml(data.business_name || '') + '</div>' +
       '<div class="success-state" style="padding:16px 0 6px;">' +
         '<h2>Payment confirmed</h2>' +
-        '<p>' + escapeHtml(data.business_name || 'Your baker') + ' has been notified. You\'ll get pickup details by email shortly.</p>' +
+        '<p>' + escapeHtml(data.business_name || 'The vendor') + ' has been notified. You\'ll get pickup details by email shortly.</p>' +
       '</div>' +
       (itemsHtml ? '<div class="receipt-card"><div class="receipt-card-title">In your order</div>' + itemsHtml + '</div>' : '') +
       '<div class="section-title">Billing and Payment</div>' +

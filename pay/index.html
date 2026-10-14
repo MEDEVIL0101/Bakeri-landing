@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pay Invoice — Bakeri</title>
-  <meta name="description" content="Pay your baker's invoice on Bakeri." />
+  <meta name="description" content="Pay a vendor's invoice on Bakeri." />
   <link rel="icon" type="image/png" href="../assets/favicon.png" />
   <link rel="apple-touch-icon" href="../assets/favicon.png" />
   <script src="https://js.stripe.com/v3/"></script>
@@ -229,7 +229,7 @@
     } else if (errCode === 'already_claimed') {
       showMessage('Already claimed', 'This invoice is being paid through the Bakeri app.');
     } else {
-      showMessage('Invoice not found', 'Double-check the link your baker sent you.');
+      showMessage('Invoice not found', 'Double-check the link the vendor sent you.');
     }
   }
 
@@ -241,7 +241,7 @@
   // store rather than a bare, unbranded payment form.
   function renderHeader(data) {
     const bakerId = data.baker_id;
-    const name = data.baker_name || 'Baker';
+    const name = data.baker_name || 'Vendor';
     document.getElementById('shop-name').textContent = name;
 
     const link = document.getElementById('profile-link');
@@ -380,7 +380,7 @@
       if (body.error) {
         const statusEl = document.getElementById('submit-status');
         const submitBtn = document.getElementById('submit-btn');
-        if (statusEl) statusEl.textContent = 'Payment succeeded but we had trouble recording it — contact the baker with this reference: ' + paymentIntentId;
+        if (statusEl) statusEl.textContent = 'Payment succeeded but we had trouble recording it — contact the vendor with this reference: ' + paymentIntentId;
         if (submitBtn) submitBtn.disabled = false;
         return;
       }

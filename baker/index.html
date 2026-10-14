@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bakeri</title>
-  <meta name="description" content="View this baker's storefront on Bakeri." />
+  <meta name="description" content="View this shop's storefront on Bakerï." />
   <!-- Without an explicit theme-color, iOS Safari/SFSafariViewController
        guesses the status-bar/toolbar tint itself — and evidently guesses
        the theme-tinted page background (a baker's pink/lavender/etc, from
@@ -1285,7 +1285,7 @@
   } else {
 
   if (!slug && !bakerID) {
-    showNotFound('No baker specified', 'This link appears to be invalid.');
+    showNotFound('No shop specified', 'This link appears to be invalid.');
     return;
   }
 
@@ -1299,7 +1299,7 @@
   })
   .then(function (r) { return r.json(); })
   .then(function (data) {
-    if (!data || !data.profile) { showNotFound('Baker not found', 'No baker found at this link.'); return; }
+    if (!data || !data.profile) { showNotFound('Shop not found', 'No shop found at this link.'); return; }
     profile = data.profile;
     resolvedBakerId = profile.id;
 
@@ -1376,7 +1376,7 @@
       return l.id === profile.storefront_listing_id && l.intake_form_id;
     })) || null;
     updateAnnouncementBanner(profile, listings);
-    const name = profile.business_name || profile.user_name || 'Baker';
+    const name = profile.business_name || profile.user_name || 'Vendor';
     const location = profile.neighbourhood
       ? [profile.neighbourhood, profile.pickup_province].filter(Boolean).join(', ')
       : [profile.pickup_city, profile.pickup_province].filter(Boolean).join(', ') || profile.location || '';
@@ -1755,7 +1755,7 @@
   function renderAboutAndPolicies(profile, name) {
     if (profile.about_story) {
       document.getElementById('pb-about').classList.remove('hidden');
-      document.getElementById('pb-about-heading').textContent = profile.about_heading || 'About the Baker';
+      document.getElementById('pb-about-heading').textContent = profile.about_heading || 'About';
       document.getElementById('pb-about-text').textContent = profile.about_story;
       const img = document.getElementById('pb-about-portrait');
       img.alt = name;

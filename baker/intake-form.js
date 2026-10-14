@@ -231,7 +231,7 @@
         unavailableRows.forEach(function (row) { if (row && row.date) blockedDateKeys.add(row.date); });
       }
       if (!Array.isArray(fields) || fields.length === 0) {
-        showNotFound('Form not found', 'This baker hasn\'t set up a custom order form for this item yet.');
+        showNotFound('Form not found', 'This vendor hasn\'t set up a custom order form for this item yet.');
         return;
       }
       standardContact = detectStandardContactFields(fields);
@@ -297,7 +297,7 @@
         html +=
           '<div class="bkform-eyebrow">Custom Order Request</div>' +
           '<div class="bkform-item-name">' + escapeHtml(itemName) + '</div>' +
-          '<div class="bkform-lede">Tell the baker what you have in mind. They\'ll follow up with a quote directly.</div>';
+          '<div class="bkform-lede">Tell the vendor what you have in mind. They\'ll follow up with a quote directly.</div>';
       }
 
       html +=
@@ -344,7 +344,7 @@
 
       html += '<button class="btn-submit" id="submit-btn">Send Request</button>' +
               '<div class="submit-status" id="submit-status"></div>' +
-              '<div class="pickup-note">📍 Pickup details are provided once the baker confirms your order.</div>';
+              '<div class="pickup-note">📍 Pickup details are provided once the vendor confirms your order.</div>';
 
       card.innerHTML = html;
 
@@ -633,7 +633,7 @@
       }
       html += '</div>';
       if (hasBlockedDay) {
-        html += '<div class="cal-legend">Crossed-out days — baker unavailable</div>';
+        html += '<div class="cal-legend">Crossed-out days — unavailable</div>';
       }
 
       container.innerHTML = html;
@@ -939,7 +939,7 @@
         '<div class="success-state">' +
           '<div class="icon">✓</div>' +
           '<h2>Request sent!</h2>' +
-          '<p>' + escapeHtml(itemName) + ' — the baker will follow up with you by email or phone with a quote.</p>' +
+          '<p>' + escapeHtml(itemName) + ' — the vendor will follow up with you by email or phone with a quote.</p>' +
         '</div>';
     }
   }

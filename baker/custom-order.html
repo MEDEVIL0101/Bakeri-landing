@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Request a Custom Order — Bakeri</title>
-  <meta name="description" content="Request a custom order from a baker on Bakeri." />
+  <meta name="description" content="Request a custom order from a vendor on Bakerï." />
   <link rel="icon" type="image/png" href="../assets/favicon.png" />
   <link rel="apple-touch-icon" href="../assets/favicon.png" />
   <script src="theme.js"></script>
@@ -154,7 +154,7 @@
   // is reached by clicking through from the storefront, so it should still
   // look like the same store, not a bare, unbranded form.
   function renderHeader(profile) {
-    const name = profile.business_name || profile.user_name || 'Baker';
+    const name = profile.business_name || profile.user_name || 'Vendor';
     document.getElementById('shop-name').textContent = name;
 
     // Cache-bust storefront images with the profile's publish timestamp — see

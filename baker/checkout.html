@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Checkout — Bakeri</title>
-  <meta name="description" content="Buy directly from a baker on Bakeri." />
+  <meta name="description" content="Buy directly from a vendor on Bakerï." />
   <link rel="icon" type="image/png" href="../assets/favicon.png" />
   <link rel="apple-touch-icon" href="../assets/favicon.png" />
   <script src="https://js.stripe.com/v3/"></script>
@@ -342,7 +342,7 @@
   function renderMultiChargeNotice() {
     if (legTotalCount <= 1) return '';
     const steps = [];
-    if (cart.items.length > 0) steps.push('<b>Pickup items</b> — $' + total.toFixed(2) + plusTax + ', ' + (pickupHasReadyNow ? 'authorized now and charged once the baker confirms your order' : 'charged now'));
+    if (cart.items.length > 0) steps.push('<b>Pickup items</b> — $' + total.toFixed(2) + plusTax + ', ' + (pickupHasReadyNow ? 'authorized now and charged once the vendor confirms your order' : 'charged now'));
     if (digitalItems.length > 0 && shipItems.length > 0) {
       steps.push('<b>Digital downloads &amp; shipping items</b> — $' + instantSubtotal.toFixed(2) + plusTax + ', charged right away in one payment — your download link arrives instantly, and shipped items go out separately after you enter a shipping address');
     } else if (digitalItems.length > 0) {
@@ -494,7 +494,7 @@
     .then(function (data) {
       if (data.error) {
         const status = document.getElementById('submit-status');
-        if (status) status.textContent = 'Payment succeeded but we had trouble recording your order — contact the baker with this reference: ' + paymentIntentId;
+        if (status) status.textContent = 'Payment succeeded but we had trouble recording your order — contact the vendor with this reference: ' + paymentIntentId;
         return;
       }
       physicalResult = data;
@@ -608,16 +608,16 @@
     .then(function (r) { return r.json(); })
     .then(function (data) {
       if (data.error || !data.client_secret) {
-        if (digitalItems.length > 0) digitalError = data.error || 'Something went wrong charging for your order. Please contact the baker.';
-        if (shipItems.length > 0) shipError = data.error || 'Something went wrong charging for your order. Please contact the baker.';
+        if (digitalItems.length > 0) digitalError = data.error || 'Something went wrong charging for your order. Please contact the vendor.';
+        if (shipItems.length > 0) shipError = data.error || 'Something went wrong charging for your order. Please contact the vendor.';
         renderSuccess();
         return;
       }
       renderInstantPayment(data.client_secret, data.stripe_connect_account_id, data.amount_cents, data.tax_cents);
     })
     .catch(function () {
-      if (digitalItems.length > 0) digitalError = 'Something went wrong charging for your order. Please contact the baker.';
-      if (shipItems.length > 0) shipError = 'Something went wrong charging for your order. Please contact the baker.';
+      if (digitalItems.length > 0) digitalError = 'Something went wrong charging for your order. Please contact the vendor.';
+      if (shipItems.length > 0) shipError = 'Something went wrong charging for your order. Please contact the vendor.';
       renderSuccess();
     });
   }
@@ -719,7 +719,7 @@
 
     const pickupBlock = physicalResult ? (
       '<h2>Order confirmed</h2>' +
-      '<p>' + escapeHtml(physicalResult.baker_name || 'The baker') + ' is reviewing your order. You\'ll get an email as soon as it\'s confirmed, with your pickup details.</p>' +
+      '<p>' + escapeHtml(physicalResult.baker_name || 'The vendor') + ' is reviewing your order. You\'ll get an email as soon as it\'s confirmed, with your pickup details.</p>' +
       '<div class="section-title">Your Order</div>' +
       '<div class="receipt-card">' +
         (physicalResult.items || []).map(function (i) {

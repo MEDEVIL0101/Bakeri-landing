@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bakeri</title>
-  <meta name="description" content="View this baker's storefront on Bakeri." />
+  <meta name="description" content="View this shop's storefront on Bakerï." />
   <!-- Storefront v2 ("Profile layout") — see STOREFRONT_V2_SPEC.md. Not
        linked from anywhere and not indexed until it replaces index.html at
        launch. DELETE this robots tag at cutover. -->
@@ -675,7 +675,7 @@
 <section id="pb-about" class="sf-card hidden" data-block="about">
   <div id="pb-about-photo" class="hidden"><img id="pb-about-portrait" alt="" /></div>
   <div id="pb-about-body">
-    <span class="sf-kicker" id="pb-about-kicker">About the baker</span>
+    <span class="sf-kicker" id="pb-about-kicker">About</span>
     <h2 id="pb-about-heading"></h2>
     <div id="pb-about-text"></div>
   </div>
@@ -963,7 +963,7 @@
   } else {
 
   if (!slug && !bakerID) {
-    showNotFound('No baker specified', 'This link appears to be invalid.');
+    showNotFound('No shop specified', 'This link appears to be invalid.');
     return;
   }
 
@@ -977,7 +977,7 @@
   })
   .then(function (r) { return r.json(); })
   .then(function (data) {
-    if (!data || !data.profile) { showNotFound('Baker not found', 'No baker found at this link.'); return; }
+    if (!data || !data.profile) { showNotFound('Shop not found', 'No shop found at this link.'); return; }
     profile = data.profile;
     resolvedBakerId = profile.id;
 
@@ -1054,7 +1054,7 @@
     })) || null;
 
     updateAnnouncementBanner(p, listings);
-    const name = p.business_name || p.user_name || 'Baker';
+    const name = p.business_name || p.user_name || 'Vendor';
     const place = p.neighbourhood || p.pickup_city || '';
     // Skip the province when the place already ends with it ("Bay Minette, AL").
     const prov = (p.pickup_province || '').trim();
@@ -2294,7 +2294,7 @@
     card.classList.remove('hidden');
     const heading = cardTitle('about');
     document.getElementById('pb-about-heading').textContent = heading;
-    document.getElementById('pb-about-kicker').classList.toggle('hidden', heading.trim().toLowerCase() === 'about the baker');
+    document.getElementById('pb-about-kicker').classList.toggle('hidden', ['about', 'about the baker'].includes(heading.trim().toLowerCase()));
     document.getElementById('pb-about-text').innerHTML = String(p.about_story).split(/\n\s*\n/).map(function (para) {
       return '<p>' + escapeHtml(para.trim()) + '</p>';
     }).join('');
