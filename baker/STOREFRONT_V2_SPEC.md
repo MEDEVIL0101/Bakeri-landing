@@ -151,9 +151,17 @@ break profile loading on older builds.
 Built behind a developer switch that exists only in Debug builds (the "v2"
 pill in the Storefront toolbar). The canvas loads
 `next.html?preview=1&builder=2` from a local Mac server or bakeriapp.com; the
-page then reports v2 card types on tap. Every card opens card settings: show,
-title, top-menu button and label, card colours (background, titles, buttons),
-parts, and photo focus, plus links to the existing content editors. The
+page then reports one v2 card per tap, wherever in the card the tap lands.
+Every card (profile and order form included) asks one question: **Edit Style**
+or **Edit Content**.
+- **Style**: show/hide, top-menu button (label, colours, border, shake), card
+  colours, parts shown, photo focus (the profile card adds per-button styles;
+  Links points to each link's own colours).
+- **Content**: card title, lead magnet file/heading/body, capture picture,
+  and buttons through to the existing content editors (listings, links, About,
+  policies & FAQ, hours, signup text, profile details, order form).
+
+A tap on the page background opens the Design sheet. The
 Design sheet covers site colours, heading font, corners and background; the
 Cards list handles reorder and hide.
 
