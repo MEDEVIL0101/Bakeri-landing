@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth, useUserId } from '../../auth/AuthProvider';
 import { passwordRules } from '../../auth/AuthPages';
 import { Button, ErrorBanner, Field, Input, Modal, PageHeader, Select, Textarea, useLoad, useToast } from '../../components/ui';
@@ -17,7 +17,14 @@ export function SettingsPage() {
   const [name, setName] = useState(profile?.user_name ?? '');
   const [savingName, setSavingName] = useState(false);
   const [units, setUnits] = useUnitSystem();
+  const [params, setParams] = useSearchParams();
+  // The phone side menu's "Help Center" row links here with ?help=1.
   const [modal, setModal] = useState<null | 'password' | 'help' | 'feedback' | 'delete'>(null);
+  useEffect(() => {
+    if (!params.get('help')) return;
+    setModal('help');
+    setParams({}, { replace: true });
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const r = referral.data;
   const referralSub = !r

@@ -18,7 +18,7 @@ export function ReferPage() {
 
   return (
     <div className="page page-narrow">
-      <PageHeader back={<Link to="/settings" className="back-link">← Settings</Link>} title="Refer a Vendor" />
+      <PageHeader back={<Link to="/settings" className="back-link">Settings</Link>} title="Refer a Vendor" />
       <Card className="hero-card">
         <h2 className="hero-title">Earn 20% of Bakeri’s service fees — about 1% of every sale — from vendors you bring to Bakeri.</h2>
         <p className="muted">Share your code or link. When a new vendor enters it as they apply to join and starts selling, your earnings add up automatically and pay out on the 1st of each month to your Stripe account.</p>
