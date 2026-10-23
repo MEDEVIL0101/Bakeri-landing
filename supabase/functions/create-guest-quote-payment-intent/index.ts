@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getStripeClient } from "../_shared/stripe.ts";
 import { PLATFORM_FEE_RATE } from "../_shared/fees.ts";
+import { vendorFeeRate } from "../_shared/vendorPlan.ts";
 import { friendlyStripeError } from "../_shared/stripeErrors.ts";
 import { currencyForCountry } from "../_shared/currency.ts";
 import { calculateOrderPaymentTax } from "../_shared/tax.ts";
@@ -95,7 +96,7 @@ Deno.serve(async (req: Request) => {
   // effectively quoted full payment through the deposit field.
   const isPartialDeposit = depositCents > 0 && depositCents < fullCents;
   const chargeCents = isPartialDeposit ? depositCents : fullCents;
-  const platformFeeCents = Math.round(chargeCents * PLATFORM_FEE_RATE);
+  const platformFeeCents = Math.round(chargeCents * await vendorFeeRate(db, order.user_id));
   const currency = currencyForCountry(bakerProfile.country);
 
   // Sales tax on this payment (deposit or full) — Stripe Tax on the vendor's

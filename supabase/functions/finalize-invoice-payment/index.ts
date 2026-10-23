@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getStripeClient } from "../_shared/stripe.ts";
 import { PLATFORM_FEE_RATE } from "../_shared/fees.ts";
+import { vendorFeeRate } from "../_shared/vendorPlan.ts";
 import { readDirectChargeSettlement, toDepositSettlementFields } from "../_shared/settlement.ts";
 import { sendGuestPaymentReceiptEmail } from "../_shared/guestReceiptEmail.ts";
 
@@ -104,7 +105,7 @@ Deno.serve(async (req: Request) => {
       const effectiveTotalCents = quotedPrice > 0 ? Math.round(quotedPrice * 100) : itemsTotalCents;
       baseAmountCents = order.invoice_type === "balance" ? effectiveTotalCents - depositCents : effectiveTotalCents;
     }
-    const platformFeeCents = Math.round(baseAmountCents * PLATFORM_FEE_RATE);
+    const platformFeeCents = Math.round(baseAmountCents * await vendorFeeRate(supabase, order.user_id));
 
     // Direct charge already settled instantly — read the real Stripe fee now
     // so this closes the payout loop immediately instead of waiting on

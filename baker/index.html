@@ -1213,6 +1213,8 @@
   // time (submit-custom-order-inquiry lands a pending_quote lead), so those
   // stay open even before onboarding finishes.
   let stripeReady = false;
+  // Plan lapsed (see the profile fetch) — ordering off, worded as paused.
+  let ordersPaused = false;
 
   // ── Cart persistence — keyed per baker so a visitor's cart from one
   // storefront never bleeds into another's. ──
@@ -1299,6 +1301,19 @@
   })
   .then(function (r) { return r.json(); })
   .then(function (data) {
+    // A shop whose Bakeri plan has lapsed stays visible with ordering off
+    // (vendor_plans / effective_plan_tier). Any failure here — including the
+    // function not existing yet — leaves the shop open, never blocks it.
+    if (!data || !data.profile || !data.profile.id) return data;
+    return fetch(SUPABASE_URL + '/rest/v1/rpc/effective_plan_tier', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': ANON_KEY },
+      body: JSON.stringify({ p_user_id: data.profile.id })
+    })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (tier) { data.profile.__plan_paused = tier === 'none'; return data; }, function () { return data; });
+  })
+  .then(function (data) {
     if (!data || !data.profile) { showNotFound('Shop not found', 'No shop found at this link.'); return; }
     profile = data.profile;
     resolvedBakerId = profile.id;
@@ -1384,7 +1399,8 @@
     document.title = name + ' on Bakeri';
     document.querySelector('meta[name="description"]').content = name + ' — handcrafted bakes on Bakeri. ' + (profile.bio || '');
 
-    stripeReady = profile.stripe_connect_onboarding_complete === true;
+    ordersPaused = !!profile.__plan_paused;
+    stripeReady = profile.stripe_connect_onboarding_complete === true && !ordersPaused;
 
     renderAvatar(name);
     renderHeaderImage(name);
@@ -2593,7 +2609,7 @@
       btn.className = 'add-btn' + (qty > 0 ? ' added' : '');
       if (!anyStock || !stripeReady) {
         btn.style.opacity = '.4'; btn.disabled = true; btn.textContent = '—';
-        btn.title = stripeReady ? 'Sold out' : 'Ordering isn\'t live yet';
+        btn.title = stripeReady ? 'Sold out' : (ordersPaused ? 'Not taking orders right now' : 'Ordering isn\'t live yet');
       } else {
         btn.textContent = qty > 0 ? String(qty) : '+';
         btn.setAttribute('aria-label', 'Choose an option');
@@ -2614,7 +2630,7 @@
         btn.className = 'add-btn';
         btn.style.opacity = '.4'; btn.disabled = true;
         btn.textContent = '—';
-        btn.title = stripeReady ? 'Sold out' : 'Ordering isn\'t live yet';
+        btn.title = stripeReady ? 'Sold out' : (ordersPaused ? 'Not taking orders right now' : 'Ordering isn\'t live yet');
         wrap.appendChild(btn);
         return;
       }
@@ -2669,7 +2685,7 @@
       btn.className = 'add-btn';
       if (isSoldOut(item) || !stripeReady) {
         btn.style.opacity = '.4'; btn.disabled = true; btn.textContent = '—';
-        btn.title = stripeReady ? 'Ordering closed' : 'Ordering isn\'t live yet';
+        btn.title = stripeReady ? 'Ordering closed' : (ordersPaused ? 'Not taking orders right now' : 'Ordering isn\'t live yet');
       } else {
         btn.textContent = '+';
         btn.setAttribute('aria-label', 'Choose pickup date');
@@ -2684,7 +2700,7 @@
       btn.className = 'add-btn';
       btn.style.opacity = '.4'; btn.disabled = true;
       btn.textContent = '—';
-      btn.title = stripeReady ? 'Sold out for today' : 'Ordering isn\'t live yet';
+      btn.title = stripeReady ? 'Sold out for today' : (ordersPaused ? 'Not taking orders right now' : 'Ordering isn\'t live yet');
       wrap.appendChild(btn);
       return;
     }
@@ -3118,7 +3134,7 @@
         } : null;
       } else if (item.listing_kind === 'physical') {
         if (isSoldOut(item) || !stripeReady) {
-          cta.textContent = isSoldOut(item) ? 'Sold Out' : 'Ordering Opens Soon';
+          cta.textContent = isSoldOut(item) ? 'Sold Out' : (ordersPaused ? 'Not Taking Orders' : 'Ordering Opens Soon');
           cta.disabled = true;
           cta.style.opacity = '.5';
         } else {
@@ -3136,7 +3152,7 @@
         cta.disabled = true;
         cta.style.opacity = '.5';
       } else if (!stripeReady) {
-        cta.textContent = 'Ordering Opens Soon';
+        cta.textContent = (ordersPaused ? 'Not Taking Orders' : 'Ordering Opens Soon');
         cta.disabled = true;
         cta.style.opacity = '.5';
       } else {
@@ -3517,7 +3533,7 @@
     }
     const soldOut = (variant.stock_qty || 0) <= 0;
     if (soldOut || !stripeReady) {
-      cta.textContent = soldOut ? 'Sold Out' : 'Ordering Opens Soon';
+      cta.textContent = soldOut ? 'Sold Out' : (ordersPaused ? 'Not Taking Orders' : 'Ordering Opens Soon');
       cta.disabled = true;
       cta.style.opacity = '.5';
       cta.onclick = null;
@@ -3623,7 +3639,7 @@
       boxEl.innerHTML = '';
     }
     if (!stripeReady) {
-      cta.textContent = 'Ordering Opens Soon';
+      cta.textContent = (ordersPaused ? 'Not Taking Orders' : 'Ordering Opens Soon');
       cta.disabled = true;
       cta.style.opacity = '.5';
       cta.onclick = null;
@@ -3670,7 +3686,7 @@
       return;
     }
     const canBuy = stripeReady;
-    cta.textContent = canBuy ? 'Add to Order' : 'Ordering Opens Soon';
+    cta.textContent = canBuy ? 'Add to Order' : (ordersPaused ? 'Not Taking Orders' : 'Ordering Opens Soon');
     cta.disabled = !canBuy;
     cta.style.opacity = canBuy ? '1' : '.5';
     cta.onclick = canBuy ? function () { addPreorderToCart(preorderState.item, preorderState.chosenISO); } : null;
