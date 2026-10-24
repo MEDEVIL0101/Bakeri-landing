@@ -68,7 +68,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: order, error: orderErr } = await db
     .from("orders")
-    .select("id, order_name, customer_name, customer_email, baker_display_name, user_id, scheduled_pickup_date")
+    .select("id, order_name, customer_name, customer_email, baker_display_name, user_id, scheduled_pickup_date, due_date, quoted_price, deposit_amount_cents, is_paid")
     .eq("id", orderId)
     .single();
 
@@ -90,6 +90,14 @@ Deno.serve(async (req: Request) => {
     .eq("order_id", orderId)
     .is("deleted_at", null);
 
+  // Also sent when a guest pays a quote (trg_fn_marketplace_order_notify,
+  // 20261024000001): the price is the quote's total, not per-item prices
+  // (quote lines are usually $0), and a deposit may leave a balance to pay.
+  const isQuote = order.quoted_price != null;
+  const quoteTotal = Number(order.quoted_price ?? 0);
+  const depositPaid = (order.deposit_amount_cents ?? 0) / 100;
+  const balance = !order.is_paid && depositPaid > 0 ? Math.max(0, quoteTotal - depositPaid) : 0;
+
   const itemRows = (items ?? [])
     .map((i) => {
       const breakdown = Array.isArray(i.variant_breakdown)
@@ -107,9 +115,15 @@ Deno.serve(async (req: Request) => {
       return `<tr><td style="padding:6px 0;">${i.quantity}× ${escapeHtml(i.custom_name)}` +
         (breakdown ? `<div style="color:#A89B8C;font-size:12px;">${breakdown}</div>` : "") +
         (readyLine ? `<div style="color:#A89B8C;font-size:12px;">${readyLine}</div>` : "") +
-        `</td><td style="padding:6px 0;text-align:right;">$${(i.price_per_unit * i.quantity).toFixed(2)}</td></tr>`;
+        `</td><td style="padding:6px 0;text-align:right;">${isQuote ? "" : `$${(i.price_per_unit * i.quantity).toFixed(2)}`}</td></tr>`;
     })
-    .join("");
+    .join("") + (isQuote
+      ? `<tr><td style="padding:10px 0 4px;border-top:1px solid #E8E4DC;"><strong>Total</strong></td><td style="padding:10px 0 4px;border-top:1px solid #E8E4DC;text-align:right;"><strong>$${quoteTotal.toFixed(2)}</strong></td></tr>` +
+        (balance > 0
+          ? `<tr><td style="padding:4px 0;color:#6B5F54;">Deposit paid</td><td style="padding:4px 0;text-align:right;color:#6B5F54;">$${depositPaid.toFixed(2)}</td></tr>` +
+            `<tr><td style="padding:4px 0;color:#6B5F54;">Balance still to pay</td><td style="padding:4px 0;text-align:right;color:#6B5F54;">$${balance.toFixed(2)}</td></tr>`
+          : `<tr><td style="padding:4px 0;color:#6B5F54;">Paid in full</td><td></td></tr>`)
+      : "");
 
   const qrDataUri = QR_PICKUP_VERIFICATION_ENABLED
     ? await QRCode.toDataURL(orderId, { width: 240, margin: 1 })
@@ -120,14 +134,17 @@ Deno.serve(async (req: Request) => {
     .join(", ");
   const pickupLine = order.scheduled_pickup_date
     ? `Ready for pickup: ${new Date(order.scheduled_pickup_date as string).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })}`
+    : isQuote && order.due_date
+    ? `Pickup on ${new Date(order.due_date as string).toLocaleDateString(undefined, { dateStyle: "long", timeZone: "UTC" })} — the vendor will confirm the time.`
     : "Ready for pickup as soon as possible — the vendor will let you know.";
 
   const html = `
     <div style="font-family:-apple-system,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#241712;">
       <h2 style="margin:0 0 8px;">🎉 Your order is confirmed!</h2>
       <p style="color:#6B5F54;line-height:1.5;">
-        ${escapeHtml(order.baker_display_name || "The baker")} accepted your order for
-        ${escapeHtml(order.order_name || "your order")}.
+        ${isQuote
+          ? `Thanks for your payment — ${escapeHtml(order.baker_display_name || "the vendor")} has your order for ${escapeHtml(order.order_name || "your order")} booked in.`
+          : `${escapeHtml(order.baker_display_name || "The baker")} accepted your order for ${escapeHtml(order.order_name || "your order")}.`}
       </p>
       ${qrDataUri ? `<div style="text-align:center;margin:24px 0;">
         <img src="${qrDataUri}" alt="Pickup QR code" width="200" height="200" />
