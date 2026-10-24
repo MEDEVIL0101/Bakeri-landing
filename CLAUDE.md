@@ -5,9 +5,10 @@ Bakeri is an iOS SwiftUI + SwiftData app for home bakers running a small bakery 
 Owner: Diana. This is a separate project from Tradehire — do not mix contexts.
 
 ## Key Paths
-- iOS source: `/Users/newuser/Desktop/dianas app/bakerly/Bakerly/Bakerly/Bakeri/`
-- Xcode project: `/Users/newuser/Desktop/dianas app/bakerly/Bakerly/Bakerly/Bakerly.xcodeproj`
-- Supabase migrations (SQL files): `/Users/newuser/Desktop/dianas app/bakerly/`
+- iOS source: `~/Developer/Bakeri/Bakerly/Bakerly/Bakerly/Bakeri/` (its own git repo)
+- Xcode project: `~/Developer/Bakeri/Bakerly/Bakerly/Bakerly/Bakeri.xcodeproj` (scheme `Bakerly`)
+- Supabase migrations: `~/Developer/Bakeri/Bakerly/supabase/migrations/`
+- The old iCloud Desktop copy (`~/Desktop/Dianas app`) was removed 2026-10-24 — never build from it.
 - Supabase project ref: `aqhebjxaynvtvurwedrl`
 
 ## Architecture
