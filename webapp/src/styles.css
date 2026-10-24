@@ -331,6 +331,7 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .auth-card h1 { font-size: 24px; }
 .auth-card p { margin: 0; }
 .auth-footer { font-size: 14px; color: var(--muted); }
+.kv .input-inline { width: auto; min-height: 0; padding: 4px 8px; font-size: 14px; }
 .plan-page { justify-content: flex-start; padding-top: 40px; }
 .plan-head { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 560px; }
 .plan-head h1 { font-size: 28px; }
