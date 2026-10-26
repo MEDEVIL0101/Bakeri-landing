@@ -164,6 +164,42 @@ function jotformPrompt(html: string, fieldTypeMap: string | null): string {
 
 // MARK: - Claude
 
+// Claude fills in this tool's input instead of writing free-form JSON text,
+// so the reply always comes back as a parsed object — no stray prose, code
+// fences or escaping slips. A long form (dippedbyjuliannaa's 41-question
+// order form, 2026-10-26) used to fail as "couldn't understand" whenever the
+// text reply wasn't clean JSON.
+const FORM_TOOL = {
+  name: "save_form",
+  description: "Save the converted form: its title and every field, in order.",
+  input_schema: {
+    type: "object",
+    properties: {
+      title: { type: "string" },
+      fields: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            type: {
+              type: "string",
+              enum: ["heading", "short_text", "long_text", "number", "single_choice", "multi_choice", "date", "time", "photo", "notice", "agreement"],
+            },
+            label: { type: "string" },
+            help_text: { type: ["string", "null"] },
+            required: { type: "boolean" },
+            options: { type: "array", items: { type: "string" } },
+            condition_trigger_label: { type: ["string", "null"] },
+            condition_values: { type: "array", items: { type: "string" } },
+          },
+          required: ["type", "label", "required"],
+        },
+      },
+    },
+    required: ["title", "fields"],
+  },
+};
+
 async function runClaude(prompt: string): Promise<unknown> {
   let res: Response;
   try {
@@ -174,8 +210,19 @@ async function runClaude(prompt: string): Promise<unknown> {
         "anthropic-version": "2023-06-01",
         "content-type": "application/json",
       },
-      body: JSON.stringify({ model: MODEL, max_tokens: 8192, messages: [{ role: "user", content: prompt }] }),
-      signal: AbortSignal.timeout(180_000),
+      body: JSON.stringify({
+        model: MODEL,
+        // Long forms (40+ questions, 150+ options, a condition on most
+        // fields) need well over the old 8192.
+        max_tokens: 32000,
+        tools: [FORM_TOOL],
+        tool_choice: { type: "tool", name: FORM_TOOL.name },
+        messages: [{
+          role: "user",
+          content: prompt + "\n\nCall save_form with the result (omit help_text, options, condition_trigger_label and condition_values when they don't apply).",
+        }],
+      }),
+      signal: AbortSignal.timeout(300_000),
     });
   } catch {
     throw new ImportError("This is taking longer than usual to process. Try again — if it keeps happening, this form may just be too large to import automatically.");
@@ -185,13 +232,17 @@ async function runClaude(prompt: string): Promise<unknown> {
     throw new ImportError(`Couldn't reach the import service (code ${res.status}).`);
   }
   const body = await res.json();
-  const text: string = body?.content?.[0]?.text ?? "";
-  const cleaned = text.trim().replaceAll("```json", "").replaceAll("```", "").trim();
-  try {
-    return JSON.parse(cleaned);
-  } catch {
+  if (body?.stop_reason === "max_tokens") {
+    console.error("import-external-form: reply cut off at max_tokens", body?.usage);
+    throw new ImportError("This form is too large to import in one go. Try splitting it, or rebuild the extra sections by hand.");
+  }
+  const call = (body?.content ?? []).find((c: { type?: string }) => c?.type === "tool_use");
+  const input = call?.input;
+  if (!input || !Array.isArray(input.fields)) {
+    console.error("import-external-form: no usable tool call", body?.stop_reason, JSON.stringify(body?.content ?? []).slice(0, 500));
     throw new ImportError("Couldn't understand that form's questions. Try rebuilding it by hand instead.");
   }
+  return input;
 }
 
 Deno.serve(async (req: Request) => {
