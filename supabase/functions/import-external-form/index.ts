@@ -176,6 +176,7 @@ const FORM_TOOL = {
     type: "object",
     properties: {
       title: { type: "string" },
+      description: { type: "string" },
       fields: {
         type: "array",
         items: {
@@ -196,7 +197,7 @@ const FORM_TOOL = {
         },
       },
     },
-    required: ["title", "fields"],
+    required: ["title", "description", "fields"],
   },
 };
 
@@ -219,7 +220,9 @@ async function runClaude(prompt: string): Promise<unknown> {
         tool_choice: { type: "tool", name: FORM_TOOL.name },
         messages: [{
           role: "user",
-          content: prompt + "\n\nCall save_form with the result (omit help_text, options, condition_trigger_label and condition_values when they don't apply).",
+          content: prompt + "\n\nCall save_form with the result (omit help_text, options, condition_trigger_label and condition_values when they don't apply). " +
+            "Put the form's own description — the intro text under the title (Google Forms' form description; on JotForm, the paragraph under the form header) — " +
+            "verbatim in \"description\" (empty string if there is none), and don't repeat it as a notice field.",
         }],
       }),
       signal: AbortSignal.timeout(300_000),
