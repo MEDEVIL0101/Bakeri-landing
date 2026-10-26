@@ -1325,6 +1325,10 @@
   .then(function (data) {
     if (!data || !data.profile) { showNotFound('Shop not found', 'No shop found at this link.'); return; }
     profile = data.profile;
+    // Shops that have switched to the v2 storefront are served by next.html
+    // for good — their v1 page is no longer reachable (see
+    // profiles.storefront_version / 20261022000001).
+    if (profile.storefront_version === 'v2') { location.replace('/baker/next.html' + location.search); return; }
     resolvedBakerId = profile.id;
 
     loadCart();
