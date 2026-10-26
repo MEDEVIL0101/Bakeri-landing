@@ -954,6 +954,7 @@
   let stripeReady = false;
   // Plan lapsed (see the profile fetch) — ordering off, worded as paused.
   let ordersPaused = false;
+  const VENDOR_PLANS_ENABLED = false;
 
   // ── Cart persistence — keyed per baker so a visitor's cart from one
   // storefront never bleeds into another's. ──
@@ -1045,7 +1046,9 @@
     // A shop whose Bakeri plan has lapsed stays visible with ordering off
     // (vendor_plans / effective_plan_tier). Any failure here — including the
     // function not existing yet — leaves the shop open, never blocks it.
-    if (!data || !data.profile || !data.profile.id) return data;
+    // Off until paid plans launch (2026-10-26, Harvey: everyone is on the
+    // free setup) — flip VENDOR_PLANS_ENABLED to bring the check back.
+    if (!VENDOR_PLANS_ENABLED || !data || !data.profile || !data.profile.id) return data;
     return fetch(SUPABASE_URL + '/rest/v1/rpc/effective_plan_tier', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'apikey': ANON_KEY },
