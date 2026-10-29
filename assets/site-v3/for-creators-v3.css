@@ -190,3 +190,126 @@ em.sf{font-family:var(--serif);font-style:italic;font-weight:400;color:var(--pin
 .rv{opacity:0;translate:0 28px;transition:opacity .8s var(--ease),translate .9s var(--ease)}
 .rv.in{opacity:1;translate:0 0}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv,.pop,.hx .w,.hero-sub,.hero-cta,.hero-note{opacity:1!important;translate:none!important;scale:1!important}}
+
+/* ── Logo palette ────────────────────────────────────────────────────────────
+   The wordmark is black + purple + cyan + pink. Pink stays the primary action
+   colour; purple and cyan (and their tints) carry sections, accents and icons
+   so the site reads as the whole logo, not just the pink. purple-deep carries white body text (5.2:1). Deeper "-2" shades
+   are for text on white (purple-2 6.0:1, cyan-2 4.6:1). */
+:root{--purple:#b050e6;--purple-deep:#9a3fd0;--purple-2:#7f2fb3;--purple-wash:#f7effd;--purple-tint:#ecdcfa;
+--cyan:#00bcd6;--cyan-2:#00788a;--cyan-wash:#ebf9fb;--cyan-tint:#cdf1f6}
+/* brand stripe under the header and above the footer */
+.nav::after,.foot::before{content:"";display:block;height:4px;background:linear-gradient(90deg,var(--ink) 0 25%,var(--purple) 25% 50%,var(--cyan) 50% 75%,var(--pink) 75%)}
+.nav::after{position:absolute;left:0;right:0;bottom:-4px;opacity:0;transition:opacity .2s}
+.nav.scrolled::after{opacity:1}
+.foot{border-top:0;padding-top:0}.foot::before{margin-bottom:56px}
+/* section washes rotate through the logo colours */
+.sec-wash.tint-purple{background:var(--purple-wash)}
+.sec-wash.tint-cyan{background:var(--cyan-wash)}
+.tint-purple .kick{color:var(--purple-2)}.tint-purple .h2 em.sf{color:var(--purple)}
+.tint-cyan .kick{color:var(--cyan-2)}.tint-cyan .h2 em.sf{color:var(--cyan-2)}
+.k-purple{color:var(--purple-2)!important}.k-cyan{color:var(--cyan-2)!important}
+em.sf.c-purple{color:var(--purple)}em.sf.c-cyan{color:var(--cyan-2)}
+/* hero: purple glow behind, cyan + purple notification tiles */
+.hero::before{background:radial-gradient(closest-side,var(--purple-wash),rgba(247,239,253,0))}
+.hero::after{content:"";position:absolute;left:-10%;bottom:-25%;width:38%;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,var(--cyan-wash),rgba(235,249,251,0));z-index:-1}
+.note .ic.i-cyan{background:var(--cyan-tint);color:var(--cyan-2)}
+.note .ic.i-purple{background:var(--purple-tint);color:var(--purple-2)}
+/* creators: handles in the three colours */
+.creators .cr:nth-child(4n+2) .tag i{color:var(--purple-2)}
+.creators .cr:nth-child(4n+3) .tag i{color:var(--cyan-2)}
+.creators .cr:nth-child(4n+3){background:var(--cyan-tint)}
+/* reviews: each card gets a logo colour */
+.reviews .rev{background:var(--wash)}
+.reviews .rev:nth-child(3n+2){background:var(--purple-wash)}.reviews .rev:nth-child(3n+2) .stars{color:var(--purple)}
+.reviews .rev:nth-child(3n+3){background:var(--cyan-wash)}.reviews .rev:nth-child(3n+3) .stars{color:var(--cyan)}
+/* storefront panels */
+.stage.st-cyan{background:var(--cyan-tint)}.stage.st-purple{background:var(--purple-tint)}
+.bio span.c-purple{color:var(--purple-2)}
+.kinds .kind:nth-child(3n+1) h4{color:var(--ink)}
+.kinds .kind:nth-child(3n+2) h4{color:var(--purple-2)}
+.kinds .kind:nth-child(3n+3) h4{color:var(--cyan-2)}
+/* comparison: "With Bakerï" in black with cyan ticks */
+.vs-new{background:var(--ink)}
+.vs-new .sub{color:#cdc4c7}
+.vs-new li{border-color:rgba(255,255,255,.14)}
+.vs-new li svg{color:var(--cyan)}
+.vs-new li:nth-child(3n+2) svg{color:var(--purple-tint)}
+.vs-new li:nth-child(3n+3) svg{color:var(--pink)}
+/* steps: one colour per step */
+.steps .step:nth-child(3n+2) .num{background:var(--purple)}
+.steps .step:nth-child(3n+3) .num{background:var(--cyan-2)}
+.steps .step:nth-child(3n+2) .shot{background:var(--purple-tint)}
+.steps .step:nth-child(3n+3) .shot{background:var(--cyan-tint)}
+/* checkout: purple instead of pink */
+.pay{background:var(--purple-deep)}
+.pay .kick{color:#f2e3fd}.pay .lede{color:#f7effd}
+.pay .btn-white{color:var(--purple-2)}.pay .btn-white:hover{color:#5c1f86}
+.pay .note .ic{background:var(--cyan-tint);color:var(--cyan-2)}
+.pay .note.n2 .ic{background:var(--blush);color:var(--pink-2)}
+/* sign-up form: cyan focus, purple + cyan chips */
+.fd input:focus{border-color:var(--purple);box-shadow:0 0 0 4px var(--purple-wash)}
+.chipg .chip:nth-child(3n+2) input:checked+span{background:var(--purple);border-color:var(--purple)}
+.chipg .chip:nth-child(3n+3) input:checked+span{background:var(--cyan-2);border-color:var(--cyan-2)}
+.apply-pts li:nth-child(3n+2) svg{color:var(--purple)}
+.apply-pts li:nth-child(3n+3) svg{color:var(--cyan-2)}
+.att-i.on{background:var(--purple-wash)}.att-i.on .bx{background:var(--purple);border-color:var(--purple)}
+.foot-links a:hover{color:var(--purple-2)}
+/* hero: exploded view of the Sugarland Bakery Co. storefront (layers captured
+   from bakeriapp.com/sugarland). Rotation uses the `rotate` property so the
+   .pop intro (`scale`) and .note float (`transform`) don't fight it. */
+.xp-glow{position:absolute;border-radius:50%;z-index:0}
+.xp-glow.g1{left:12%;top:4%;width:80%;aspect-ratio:1;background:radial-gradient(closest-side,var(--purple-tint),rgba(236,220,250,0))}
+.xp-glow.g2{right:-6%;bottom:-4%;width:56%;aspect-ratio:1;background:radial-gradient(closest-side,var(--cyan-tint),rgba(205,241,246,0))}
+.xp>*{position:absolute}
+/* centre: the storefront as a tall, tilted phone screen (no bezel) */
+.xp-screen{left:29%;top:3%;width:47%;aspect-ratio:1500/2835;border-radius:34px;overflow:hidden;rotate:-9deg;box-shadow:0 2px 4px rgba(26,20,22,.06),0 40px 70px -26px rgba(90,30,140,.45);z-index:2}
+.xp-screen img{width:100%;height:100%;object-fit:cover;object-position:top}
+/* floating pieces around it */
+.xp-form{left:-1%;top:4%;width:33%;background:#fff;border-radius:22px;padding:16px 16px 18px;display:grid;gap:8px;rotate:-9deg;box-shadow:var(--sh-lg);z-index:3;font-size:12.5px}
+.xp-form b{font-family:var(--display);font-size:14px;text-align:center;margin-bottom:2px}
+.xp-form .f{display:block;background:#f4f1f2;border-radius:10px;padding:9px 11px;color:var(--ink-2)}
+.xp-form .f-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.xp-form .sub{display:block;background:var(--cyan);color:#fff;border-radius:999px;padding:10px;text-align:center;font-family:var(--display);font-weight:700}
+.xp-share{left:2%;top:50%;width:25%;aspect-ratio:1/1.1;background:var(--purple-deep);color:#fff;border-radius:24px;padding:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;rotate:-8deg;box-shadow:var(--sh-lg);z-index:3}
+.xp-share .lk{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,.16)}
+.xp-share .lk svg{width:26px;height:26px}
+.xp-share b{font-family:var(--display);font-size:16px;line-height:1.15}
+.xp-share small{font-size:10.5px;color:#f2e3fd;white-space:nowrap}
+.xp-soc{right:3%;top:20%;display:grid;gap:12px;rotate:-9deg;z-index:3}
+.xp-soc span{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#fff;box-shadow:var(--sh);color:var(--purple-2)}
+.xp-soc span:nth-child(2){color:var(--ink);translate:-6px 0}
+.xp-soc span:nth-child(3){color:var(--pink-2);translate:-12px 0}
+.xp-soc svg{width:22px;height:22px}
+.xp-prod{right:-3%;bottom:1%;width:29%;background:#fff;border-radius:22px;padding:8px;rotate:-9deg;box-shadow:var(--sh-lg);z-index:4}
+.xp-prod img{border-radius:15px;width:100%}
+.xp .note.n1{left:3%;top:auto;bottom:4%;z-index:5}
+@media(max-width:560px){.xp-form{font-size:10.5px;padding:10px;gap:5px;border-radius:16px}.xp-form b{font-size:11.5px}.xp-form .f{padding:6px 8px}.xp-share{padding:10px;border-radius:16px}.xp-share .lk{width:34px;height:34px}.xp-share b{font-size:12px}.xp-share small{font-size:9.5px}.xp-soc span{width:38px;height:38px}.xp-screen{border-radius:22px}.xp-prod{border-radius:14px;padding:5px}}
+/* headline: the italic phrase steps through the logo colours */
+.hx em.sf{color:var(--purple)}
+.hx em.sf .w:first-child{color:var(--pink)}
+/* why Bakerï: feature grid + price comparison (replaces the creator photo grid) */
+.whys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+@media(max-width:980px){.whys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.whys{grid-template-columns:1fr}}
+.why{background:#fff;border-radius:22px;padding:26px 24px 28px;box-shadow:0 1px 0 var(--line)}
+.why-ic{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--blush);color:var(--pink-2);margin-bottom:18px}
+.why-ic svg{width:22px;height:22px}
+.whys .why:nth-child(4n+2) .why-ic{background:var(--purple-tint);color:var(--purple-2)}
+.whys .why:nth-child(4n+3) .why-ic{background:var(--cyan-tint);color:var(--cyan-2)}
+.whys .why:nth-child(4n+4) .why-ic{background:#eceaea;color:var(--ink)}
+.why h4{margin:0 0 6px;font-family:var(--display);font-weight:800;font-size:18px;letter-spacing:-.02em}
+.why p{margin:0;font-size:15px;line-height:1.5;color:var(--ink-2)}
+.price-cmp{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:18px;max-width:900px;margin:44px auto 0}
+@media(max-width:720px){.price-cmp{grid-template-columns:1fr}.pc-vs{justify-self:center}}
+.pc{border-radius:24px;padding:26px 28px;display:flex;flex-direction:column;gap:6px}
+.pc-them{background:#fff;border:1px solid var(--line)}
+.pc-us{background:var(--ink);color:#fff;box-shadow:var(--sh-lg)}
+.pc-label{font-family:var(--display);font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
+.pc-us .pc-label{color:var(--cyan)}
+.pc-amt{font-family:var(--display);font-weight:800;font-size:clamp(32px,3.6vw,44px);letter-spacing:-.03em;line-height:1.05}
+.pc-them .pc-amt{color:var(--ink-2);text-decoration:line-through;text-decoration-color:var(--pink);text-decoration-thickness:3px}
+.pc-amt small{display:inline-block;font-family:var(--sans);font-weight:600;font-size:15px;letter-spacing:0;margin-left:6px;color:inherit;opacity:.8}
+.pc-note{font-size:14.5px;color:var(--ink-2)}
+.pc-us .pc-note{color:#cdc4c7}
+.pc-vs{font-family:var(--serif);font-style:italic;font-size:30px;color:var(--purple)}
