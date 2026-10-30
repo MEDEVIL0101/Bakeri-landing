@@ -272,9 +272,9 @@ em.sf.c-purple{color:var(--purple)}em.sf.c-cyan{color:var(--cyan-2)}
    down and to the left. --k is how far each layer travels; the x/y factors
    undo the phone's -9° tilt so the line is 45° on screen. */
 .xp-layer{position:absolute;left:2.6%;width:94.8%;translate:calc(var(--k)*-1.144) calc(var(--k)*.832);filter:drop-shadow(0 18px 22px rgba(60,20,90,.3)) drop-shadow(0 3px 5px rgba(26,20,22,.12))}
-.xp-layer.l-info{top:37.3%;--k:12cqw}
-.xp-layer.l-menu{top:65.3%;--k:24cqw}
-.xp-layer.l-tile{top:87.7%;width:46%;border-radius:20px;--k:38cqw}
+.xp-layer.l-info{top:31.6%;--k:12cqw}
+.xp-layer.l-menu{top:84%;--k:24cqw}
+.xp-layer.l-tile{top:96.2%;width:46%;border-radius:20px;--k:38cqw}
 .xp-layer.t1{left:4.7%}.xp-layer.t2{left:49.2%}
 /* cards a storefront sends back */
 .xp-card{background:#fff;border-radius:18px;padding:14px;box-shadow:var(--sh-lg);z-index:3;font-size:12px;line-height:1.3;display:grid;gap:7px;rotate:-6deg}
@@ -289,8 +289,8 @@ em.sf.c-purple{color:var(--purple)}em.sf.c-cyan{color:var(--cyan-2)}
 .xp-list{left:0;top:39%;width:26%;rotate:-9deg}
 .xp-list .tag{background:var(--purple-tint);color:var(--purple-2)}
 .xp-list .sub{background:var(--purple-deep)}
-.xp .note{z-index:5;font-size:13px}
-.xp .note.x1{right:-5%;top:3%}
+.xp .note{z-index:5;font-size:13px;animation:none}
+.xp .note.x1{right:-5%;top:-6%}
 .xp .note.x2{right:-10%;top:30%;animation-delay:-2s}
 .xp .note.x3{right:-8%;top:74%;animation-delay:-4s}
 .xp .note.x4{left:0;top:auto;bottom:0;animation-delay:-3s}
@@ -336,3 +336,4 @@ em.sf.c-purple{color:var(--purple)}em.sf.c-cyan{color:var(--cyan-2)}
 .whys-head em.sf{font-family:var(--serif);font-weight:400;color:var(--cyan-2)}
 .pc-sale{align-self:flex-start;display:inline-block;margin-top:2px;padding:4px 10px;border-radius:999px;background:var(--pink);color:#fff;font-family:var(--display);font-weight:800;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase}
 .pc-was{font-weight:700;font-size:.55em;color:#cdc4c7;text-decoration:line-through;text-decoration-color:var(--pink);text-decoration-thickness:3px;margin-right:4px;vertical-align:.25em}
+@media(max-width:560px){.hero-art.xp{margin-top:34px}.xp .note.x1{top:-7%}}
