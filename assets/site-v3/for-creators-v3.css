@@ -343,3 +343,12 @@ em.sf.c-purple{color:var(--purple)}em.sf.c-cyan{color:var(--cyan-2)}
 .bio .av.av-tilly{background:#e5175f url(tilly/logo.webp) center/cover no-repeat}
 .bio .av.av-sugarland{background:#fff url(sugarland/logo.webp) center/cover no-repeat}
 .bio.bio-step{left:5%;top:14px;gap:9px;padding:8px 12px 8px 8px;border-radius:14px}.bio-step .av{width:32px;height:32px}.bio-step b{font-size:12.5px}.bio-step span{font-size:11.5px;margin-top:1px}
+/* Laptop + phone device shot (A simpler solution) */
+.devices{position:relative;max-width:1000px;margin:64px auto 0;padding:0 7% 0 3%}
+.mac-screen{background:#1b1b1d;border-radius:20px 20px 0 0;padding:1.6% 1.6% 2.4%;box-shadow:0 30px 60px -20px rgba(60,20,90,.35),inset 0 0 0 1.5px #3a3a3e}
+.mac-screen img{display:block;width:100%;aspect-ratio:1440/900;border-radius:3px}
+.mac-base{position:relative;height:16px;margin:0 -7%;background:linear-gradient(#e4e4e8,#b9b9c0 70%,#8e8e95);border-radius:0 0 18px 18px;box-shadow:0 18px 30px -12px rgba(26,20,22,.35)}
+.mac-base::before{content:"";position:absolute;left:50%;top:0;translate:-50% 0;width:15%;height:7px;background:#a3a3aa;border-radius:0 0 9px 9px}
+.devices .dev-phone{position:absolute;right:0;bottom:-6%;width:22%;border-width:6px;border-radius:30px;box-shadow:0 30px 50px -15px rgba(26,20,22,.45)}
+.devices .dev-phone img{border-radius:24px}
+@media(max-width:720px){.devices{margin-top:40px;padding:0 9% 0 0}.mac-screen{border-radius:12px 12px 0 0}.mac-base{height:9px;border-radius:0 0 10px 10px}.mac-base::before{height:4px}.devices .dev-phone{width:27%;border-width:4px;border-radius:18px}.devices .dev-phone img{border-radius:14px}}
