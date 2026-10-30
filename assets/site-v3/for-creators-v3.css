@@ -339,3 +339,4 @@ em.sf.c-purple{color:var(--purple)}em.sf.c-cyan{color:var(--cyan-2)}
 .whys-sub{text-align:center;margin:0 0 24px;color:var(--ink-2);font-size:15px}
 .pro-tag{display:inline-block;vertical-align:3px;margin-left:6px;padding:3px 8px;border-radius:999px;background:var(--ink);color:#fff;font-family:var(--display);font-weight:800;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
 .bio .av.av-tilly{background:#e5175f url(tilly/logo.webp) center/cover no-repeat}
+.bio .av.av-sugarland{background:#fff url(sugarland/logo.webp) center/cover no-repeat}
