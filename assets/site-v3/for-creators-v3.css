@@ -90,7 +90,9 @@ em.sf{font-family:var(--serif);font-style:italic;font-weight:400;color:var(--pin
 .stage{position:relative;border-radius:32px;background:var(--blush);aspect-ratio:1/1.02;display:grid;place-items:center;overflow:hidden}
 .phone{width:clamp(200px,40%,260px);aspect-ratio:1320/2868;border-radius:36px;border:7px solid var(--ink);background:var(--ink);overflow:hidden;box-shadow:var(--sh-lg)}
 .phone img{width:100%;height:100%;object-fit:cover;border-radius:29px}
-.stage .phone{translate:0 12%}
+/* The whole phone fits its stage: sized from the stage height, not width. */
+.stage{container-type:size}
+.stage .phone{width:auto;height:84cqh;translate:0 3%}
 .bio{position:absolute;left:8%;top:9%;display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:12px 16px 12px 12px;box-shadow:var(--sh);z-index:2}
 .bio .av{width:42px;height:42px;border-radius:50%;background:var(--pink) url(logo.png) center/62% no-repeat;flex:none}
 .bio b{display:block;font-family:var(--display);font-size:14px}
@@ -340,3 +342,4 @@ em.sf.c-purple{color:var(--purple)}em.sf.c-cyan{color:var(--cyan-2)}
 .pro-tag{display:inline-block;vertical-align:3px;margin-left:6px;padding:3px 8px;border-radius:999px;background:var(--ink);color:#fff;font-family:var(--display);font-weight:800;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
 .bio .av.av-tilly{background:#e5175f url(tilly/logo.webp) center/cover no-repeat}
 .bio .av.av-sugarland{background:#fff url(sugarland/logo.webp) center/cover no-repeat}
+.bio.bio-step{left:5%;top:14px;gap:9px;padding:8px 12px 8px 8px;border-radius:14px}.bio-step .av{width:32px;height:32px}.bio-step b{font-size:12.5px}.bio-step span{font-size:11.5px;margin-top:1px}
