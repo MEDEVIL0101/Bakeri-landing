@@ -352,3 +352,4 @@ em.sf.c-purple{color:var(--purple)}em.sf.c-cyan{color:var(--cyan-2)}
 .devices .dev-phone{position:absolute;right:0;bottom:-6%;width:22%;border-width:6px;border-radius:30px;box-shadow:0 30px 50px -15px rgba(26,20,22,.45)}
 .devices .dev-phone img{border-radius:24px}
 @media(max-width:720px){.devices{margin-top:40px;padding:0 9% 0 0}.mac-screen{border-radius:12px 12px 0 0}.mac-base{height:9px;border-radius:0 0 10px 10px}.mac-base::before{height:4px}.devices .dev-phone{width:27%;border-width:4px;border-radius:18px}.devices .dev-phone img{border-radius:14px}}
+.pc-cta{text-align:center;margin:20px 0 0}
