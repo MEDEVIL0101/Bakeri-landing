@@ -88,7 +88,7 @@ em.sf{font-family:var(--serif);font-style:italic;font-weight:400;color:var(--pin
 @media(max-width:980px){.split{grid-template-columns:1fr;gap:48px}}
 .split.rev-order>.media{order:2}@media(max-width:980px){.split.rev-order>.media{order:0}}
 .stage{position:relative;border-radius:32px;background:var(--blush);aspect-ratio:1/1.02;display:grid;place-items:center;overflow:hidden}
-.phone{width:clamp(200px,40%,260px);aspect-ratio:1320/2868;border-radius:36px;border:7px solid var(--ink);background:var(--ink);overflow:hidden;box-shadow:var(--sh-lg)}
+.phone{box-sizing:content-box;width:clamp(200px,40%,260px);aspect-ratio:1320/2868;border-radius:36px;border:7px solid var(--ink);background:var(--ink);overflow:hidden;box-shadow:var(--sh-lg)}
 .phone img{width:100%;height:100%;object-fit:cover;border-radius:29px}
 /* The whole phone fits its stage: sized from the stage height, not width. */
 .stage{container-type:size}
