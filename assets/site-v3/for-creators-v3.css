@@ -337,7 +337,7 @@ em.sf.c-purple{color:var(--purple)}em.sf.c-cyan{color:var(--cyan-2)}
 .whys-head{margin:64px 0 6px;text-align:center;font-family:var(--display);font-weight:800;font-size:clamp(22px,2.2vw,28px);letter-spacing:-.02em}
 .whys-head em.sf{font-family:var(--serif);font-weight:400;color:var(--cyan-2)}
 .pc-sale{align-self:flex-start;display:inline-block;margin-top:2px;padding:4px 10px;border-radius:999px;background:var(--pink);color:#fff;font-family:var(--display);font-weight:800;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase}
-.pc-was{font-weight:700;font-size:.55em;color:#cdc4c7;text-decoration:line-through;text-decoration-color:var(--pink);text-decoration-thickness:3px;margin-right:4px;vertical-align:.25em}
+.pc-was{font-weight:700;font-size:.62em;color:#efe9eb;text-decoration:line-through;text-decoration-color:rgba(229,23,95,.9);text-decoration-thickness:2px;margin-right:6px;vertical-align:.2em}
 .whys-sub{text-align:center;margin:0 0 24px;color:var(--ink-2);font-size:15px}
 .pro-tag{display:inline-block;vertical-align:3px;margin-left:6px;padding:3px 8px;border-radius:999px;background:var(--ink);color:#fff;font-family:var(--display);font-weight:800;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
 .bio .av.av-tilly{background:#e5175f url(tilly/logo.webp) center/cover no-repeat}
