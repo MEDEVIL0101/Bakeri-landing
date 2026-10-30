@@ -192,7 +192,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.get_my_storefront_stats(DATE, DATE, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_my_storefront_stats(DATE, DATE, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_my_storefront_stats(DATE, DATE, TEXT) TO authenticated;
 
 -- Keep 13 months of raw events; salts are only needed for the current day.
