@@ -338,3 +338,4 @@ em.sf.c-purple{color:var(--purple)}em.sf.c-cyan{color:var(--cyan-2)}
 .pc-was{font-weight:700;font-size:.55em;color:#cdc4c7;text-decoration:line-through;text-decoration-color:var(--pink);text-decoration-thickness:3px;margin-right:4px;vertical-align:.25em}
 .whys-sub{text-align:center;margin:0 0 24px;color:var(--ink-2);font-size:15px}
 .pro-tag{display:inline-block;vertical-align:3px;margin-left:6px;padding:3px 8px;border-radius:999px;background:var(--ink);color:#fff;font-family:var(--display);font-weight:800;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
+.bio .av.av-tilly{background:#e5175f url(tilly/logo.webp) center/cover no-repeat}
