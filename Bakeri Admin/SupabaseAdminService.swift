@@ -46,6 +46,26 @@ final class SupabaseAdminService: ObservableObject {
         return req
     }
 
+    // MARK: - Website analytics
+
+    /// bakeriapp.com traffic for [from, to] (calendar days, Toronto time) — admin_site_stats().
+    func fetchSiteStats(from: Date, to: Date) async throws -> SiteStats {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "America/Toronto")
+        let body = try JSONSerialization.data(withJSONObject: [
+            "p_from": f.string(from: from), "p_to": f.string(from: to), "p_tz": "America/Toronto",
+        ])
+        let req = request(path: "/rest/v1/rpc/admin_site_stats", method: "POST", body: body)
+        let (data, response) = try await URLSession.shared.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw NSError(domain: "SiteStats", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"])
+        }
+        return try JSONDecoder().decode(SiteStats.self, from: data)
+    }
+
     // MARK: - Profiles
 
     func fetchProfiles() async throws -> [BakeriProfile] {

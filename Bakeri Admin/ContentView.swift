@@ -43,6 +43,9 @@ struct ContentView: View {
                     Task { await navigateToUser(userId) }
                 })
 
+            case .website:
+                WebsiteAnalyticsView()
+
             case .readyNow:
                 ReadyNowView(onNavigateToUser: { userId in
                     Task { await navigateToUser(userId) }
