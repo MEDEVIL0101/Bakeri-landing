@@ -41,6 +41,7 @@ struct DashboardView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     pageHeader
+                    OnlineNowCard(onOpenUser: onGoToUsers.map { go in { _ in go() } })
                     kpiRibbon
                     Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
                     userSegmentationCard

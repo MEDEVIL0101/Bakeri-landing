@@ -398,6 +398,23 @@ final class SupabaseAdminService: ObservableObject {
 
     // MARK: - Real-time presence
 
+    /// Web app heartbeats (web_presence, ~1/min while a tab is open and
+    /// visible) — user id → last seen. The iPhone app's are fetchPresence().
+    func fetchWebPresence() async throws -> [UUID: Date] {
+        let req = request(path: "/rest/v1/web_presence", query: [
+            "select": "user_id,last_seen_at"
+        ])
+        let (data, _) = try await URLSession.shared.data(for: req)
+        struct Row: Codable { let user_id: UUID; let last_seen_at: String }
+        let rows = (try? JSONDecoder().decode([Row].self, from: data)) ?? []
+        var result: [UUID: Date] = [:]
+        for row in rows {
+            if let d = parsePresenceDate(row.last_seen_at) { result[row.user_id] = d }
+        }
+        return result
+    }
+
+
     func fetchPresence() async throws -> [UUID: PresenceInfo] {
         let req = request(path: "/rest/v1/user_presence", query: [
             "select": "user_id,last_seen_at,app_version"

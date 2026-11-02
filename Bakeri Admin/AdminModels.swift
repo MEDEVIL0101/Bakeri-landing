@@ -331,6 +331,7 @@ struct AdminUser: Identifiable {
     var lastSignInAt: Date?
     var lastSeenAt: Date?       // from user_presence heartbeat (30s cadence)
     var appVersion: String?     // last app version reported by that heartbeat
+    var webLastSeenAt: Date?    // from web_presence (web app, ~1/min while open)
     var plan: VendorPlan?       // nil = no vendor_plans row (no plan)
     var isBanned: Bool
     var bannedUntil: Date?
@@ -353,14 +354,29 @@ struct AdminUser: Identifiable {
     var accountStatus: UserAccountStatus {
         if isBanned { return .banned }
         // Heartbeat < 3 min = in the app right now (30s cadence × 6 = tolerance buffer)
-        if let seen = lastSeenAt, Date().timeIntervalSince(seen) < 180 { return .online }
+        if isOnlineInApp || isOnlineOnWeb { return .online }
         // Fall back to last sign-in for Active/Inactive
         guard let last = lastSignInAt else { return .inactive }
         if Date().timeIntervalSince(last) < 2_592_000 { return .active }  // < 30 days
         return .inactive
     }
 
-    var lastActiveAt: Date? { lastSeenAt ?? lastSignInAt }
+    var lastActiveAt: Date? { [lastSeenAt, webLastSeenAt, lastSignInAt].compactMap { $0 }.max() }
+
+    /// Online now = a heartbeat in the last 3 minutes (iPhone beats every
+    /// 30 s, the web app about once a minute while a tab is visible).
+    static let onlineWindow: TimeInterval = 180
+    var isOnlineInApp: Bool { lastSeenAt.map { Date().timeIntervalSince($0) < Self.onlineWindow } ?? false }
+    var isOnlineOnWeb: Bool { webLastSeenAt.map { Date().timeIntervalSince($0) < Self.onlineWindow } ?? false }
+    /// "iPhone", "Web" or "iPhone + Web" while online, else nil.
+    var onlineWhere: String? {
+        switch (isOnlineInApp, isOnlineOnWeb) {
+        case (true, true):  return "iPhone + Web"
+        case (true, false): return "iPhone"
+        case (false, true): return "Web"
+        default:            return nil
+        }
+    }
 
     // MARK: Table sort surrogates
     // KeyPathComparator requires a non-Optional Comparable value, so these

@@ -79,10 +79,12 @@ struct UsersView: View {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
                 guard !Task.isCancelled, !users.isEmpty else { continue }
                 let presenceMap = (try? await SupabaseAdminService.shared.fetchPresence()) ?? [:]
+                let webMap = (try? await SupabaseAdminService.shared.fetchWebPresence()) ?? [:]
                 users = users.map { user in
                     var u = user
-                    u.lastSeenAt  = presenceMap[user.id]?.lastSeenAt
-                    u.appVersion  = presenceMap[user.id]?.appVersion
+                    u.lastSeenAt    = presenceMap[user.id]?.lastSeenAt
+                    u.appVersion    = presenceMap[user.id]?.appVersion
+                    u.webLastSeenAt = webMap[user.id]
                     return u
                 }
             }
@@ -254,7 +256,13 @@ struct UsersView: View {
             .width(min: 80, ideal: 100, max: 140)
 
             TableColumn("Status", sortUsing: KeyPathComparator(\.statusSortRank)) { user in
-                UserStatusBadge(status: user.accountStatus).fixedSize()
+                HStack(spacing: 5) {
+                    UserStatusBadge(status: user.accountStatus).fixedSize()
+                    // Which app they're in right now.
+                    if let place = user.onlineWhere {
+                        Text(place).font(.system(size: 10.5)).foregroundStyle(DS.textTertiary).lineLimit(1)
+                    }
+                }
             }
             .width(min: 80, ideal: 100, max: 140)
 
@@ -293,10 +301,12 @@ struct UsersView: View {
         async let profileFetch  = SupabaseAdminService.shared.fetchProfiles()
         async let presenceFetch = SupabaseAdminService.shared.fetchPresence()
         async let planFetch     = SupabaseAdminService.shared.fetchVendorPlans()
+        async let webFetch      = SupabaseAdminService.shared.fetchWebPresence()
         let authUsers   = (try? await authFetch)    ?? []
         let profiles    = (try? await profileFetch) ?? []
         let presenceMap = (try? await presenceFetch) ?? [:]
         let planMap     = (try? await planFetch) ?? [:]
+        let webMap      = (try? await webFetch) ?? [:]
         if authUsers.isEmpty {
             users = MockData.users
             return
@@ -314,6 +324,7 @@ struct UsersView: View {
             user.lastSeenAt = presenceMap[auth.id]?.lastSeenAt
             user.appVersion = presenceMap[auth.id]?.appVersion
             user.plan       = planMap[auth.id]
+            user.webLastSeenAt = webMap[auth.id]
             return user
         }
     }
