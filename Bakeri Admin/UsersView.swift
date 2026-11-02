@@ -47,8 +47,12 @@ struct UsersView: View {
             }
         }
         r.sort(using: sortOrder)
-        // Starred users always come first, in the current sort order.
-        return r.filter { starred.contains($0.id) } + r.filter { !starred.contains($0.id) }
+        // Team accounts first (unless collapsed), then starred, then everyone
+        // else — each group in the current sort order.
+        // (A search still finds collapsed team accounts.)
+        let team = starred.teamCollapsed && searchText.isEmpty ? [] : r.filter { starred.isTeam($0.id) }
+        let rest = r.filter { !starred.isTeam($0.id) }
+        return team + rest.filter { starred.contains($0.id) } + rest.filter { !starred.contains($0.id) }
     }
 
     private var selectionBinding: Binding<UUID?> {
@@ -153,6 +157,15 @@ struct UsersView: View {
                 .labelsHidden()
                 .frame(width: 140)
 
+                // Team accounts: show/hide them all at the top of the list.
+                Button {
+                    starred.teamCollapsed.toggle()
+                } label: {
+                    Label("Team (\(starred.teamIDs.count))", systemImage: starred.teamCollapsed ? "chevron.right" : "chevron.down")
+                }
+                .help(starred.teamCollapsed ? "Show team accounts" : "Hide team accounts")
+                .disabled(starred.teamIDs.isEmpty)
+
                 Toggle(isOn: $starredOnly) {
                     Label("Starred (\(starred.ids.count))", systemImage: starredOnly ? "star.fill" : "star")
                 }
@@ -185,10 +198,19 @@ struct UsersView: View {
 
             TableColumn("Email / Bakery / Name", sortUsing: KeyPathComparator(\.email)) { user in
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(user.email)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(DS.textPrimary)
-                        .lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(user.email)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(DS.textPrimary)
+                            .lineLimit(1)
+                        if starred.isTeam(user.id) {
+                            Text("Team")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(DS.textPrimary, in: Capsule())
+                        }
+                    }
                     HStack(spacing: 4) {
                         if let bakery = user.bakeryName, !bakery.isEmpty {
                             Text(bakery)
@@ -294,6 +316,12 @@ struct UsersView: View {
                 }
             }
             .width(min: 80, ideal: 96, max: 120)
+        }
+        .contextMenu(forSelectionType: UUID.self) { ids in
+            if let id = ids.first {
+                Button(starred.isTeam(id) ? "Remove from team accounts" : "Mark as team account") { starred.toggleTeam(id) }
+                Button(starred.contains(id) ? "Unstar" : "Star") { starred.toggle(id) }
+            }
         }
     }
 
