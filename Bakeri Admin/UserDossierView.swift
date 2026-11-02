@@ -224,6 +224,7 @@ struct UserDossierView: View {
                 if let metrics = orderMetrics, metrics.totalOrderValue > 0 { financialsSection(metrics) }
                 if user.isBaker, !orders.isEmpty { performanceSection }
                 if user.isBaker { listingStatsSection }
+                planSection
                 profileDetailsSection
                 if !tickets.isEmpty { recentSupportSection }
             }
@@ -415,6 +416,66 @@ struct UserDossierView: View {
         .background(DS.cardBg)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(DS.cardBorder, lineWidth: 1))
+    }
+
+    private var planSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Plan")
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    PlanBadge(kind: user.planBadgeKind).fixedSize()
+                    if let note = user.planNote {
+                        Text(note).font(.system(size: 12))
+                            .foregroundStyle(user.plan?.status == "past_due" ? DS.danger : DS.textSecondary)
+                    }
+                    Spacer()
+                    if let customer = user.plan?.stripe_customer_id,
+                       let url = URL(string: "https://dashboard.stripe.com/customers/\(customer)") {
+                        Link(destination: url) {
+                            Label("Open in Stripe", systemImage: "arrow.up.right.square")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                ForEach(Array(planRows.enumerated()), id: \.offset) { _, row in
+                    Divider().padding(.leading, 14)
+                    HStack {
+                        Text(row.0).font(.system(size: 12)).foregroundStyle(DS.textSecondary)
+                        Spacer()
+                        Text(row.1).font(.system(size: 12, weight: .medium)).foregroundStyle(DS.textPrimary)
+                            .textSelection(.enabled)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                }
+            }
+            .background(DS.cardBg)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(DS.cardBorder, lineWidth: 1))
+        }
+    }
+
+    private var planRows: [(String, String)] {
+        guard let p = user.plan else {
+            return [("Status", "Never picked a plan")]
+        }
+        let f = DateFormatter(); f.dateFormat = "MMM d, yyyy"
+        let date: (String?) -> String? = { $0.flatMap(parsePlanDate).map { f.string(from: $0) } }
+        var rows: [(String, String)] = []
+        if p.isGrandfathered { rows.append(("Grandfathered", "Free Starter for life")) }
+        if p.isPaidTier || p.status != "none" {
+            rows.append(("Subscription", "\(p.tier.capitalized) · \(p.status.replacingOccurrences(of: "_", with: " "))"))
+        }
+        if let i = p.billing_interval { rows.append(("Billing", i == "year" ? "Yearly" : "Monthly")) }
+        if p.status == "trialing", let d = date(p.trial_end) { rows.append(("Trial ends", d)) }
+        if let d = date(p.current_period_end), p.status != "trialing" {
+            rows.append((p.cancel_at_period_end == true ? "Ends" : "Renews", d))
+        }
+        if let d = date(p.trial_used_at) { rows.append(("Trial used", d)) }
+        if let d = date(p.first_paid_at) { rows.append(("First paid", d)) }
+        if let d = date(p.past_due_since) { rows.append(("Past due since", d)) }
+        rows.append(("Fee on sales", user.effectivePlanTier == "pro" ? "0%" : (user.effectivePlanTier == "starter" ? "5%" : "—")))
+        return rows
     }
 
     private var profileDetailsSection: some View {

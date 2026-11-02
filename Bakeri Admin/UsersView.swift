@@ -13,6 +13,7 @@ struct UsersView: View {
     @State private var users: [AdminUser] = MockData.users
     @State private var searchText = ""
     @State private var roleFilter: RoleFilter = .all
+    @State private var planFilter: PlanFilter = .all
     @State private var sortOrder: [KeyPathComparator<AdminUser>] = [
         KeyPathComparator(\.lastActiveSortDate, order: .reverse)
     ]
@@ -24,6 +25,14 @@ struct UsersView: View {
         case .bakers: r = r.filter { $0.isBaker }
         case .buyers:  r = r.filter { !$0.isBaker }
         case .all:     break
+        }
+        switch planFilter {
+        case .all:         break
+        case .pro:         r = r.filter { $0.planBadgeKind == .pro }
+        case .starter:     r = r.filter { $0.planBadgeKind == .starter }
+        case .freeStarter: r = r.filter { $0.planBadgeKind == .freeStarter }
+        case .trialing:    r = r.filter { $0.plan?.status == "trialing" }
+        case .none:        r = r.filter { $0.planBadgeKind == .none }
         }
         if !searchText.isEmpty {
             r = r.filter {
@@ -89,6 +98,8 @@ struct UsersView: View {
                     Text("All Users").font(.system(size: 18, weight: .bold)).foregroundStyle(DS.textPrimary)
                     Text("\(filtered.count) shown · \(users.filter { $0.isBaker }.count) bakers · \(users.filter { !$0.isBaker }.count) buyers")
                         .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
+                    Text(planSummary)
+                        .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
                 }
                 Spacer()
                 if isLoading { ProgressView().scaleEffect(0.7) }
@@ -121,10 +132,30 @@ struct UsersView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(width: 180)
+
+                Picker("Plan", selection: $planFilter) {
+                    Text("All plans").tag(PlanFilter.all)
+                    Text("Pro").tag(PlanFilter.pro)
+                    Text("Starter (paid)").tag(PlanFilter.starter)
+                    Text("Free Starter").tag(PlanFilter.freeStarter)
+                    Text("On trial").tag(PlanFilter.trialing)
+                    Text("No plan").tag(PlanFilter.none)
+                }
+                .labelsHidden()
+                .frame(width: 140)
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
         }
         .background(DS.cardBg)
+    }
+
+    private var planSummary: String {
+        let pro = users.filter { $0.planBadgeKind == .pro }.count
+        let starter = users.filter { $0.planBadgeKind == .starter }.count
+        let free = users.filter { $0.planBadgeKind == .freeStarter }.count
+        let trial = users.filter { $0.plan?.status == "trialing" }.count
+        let none = users.filter { $0.planBadgeKind == .none }.count
+        return "\(pro) Pro · \(starter) Starter · \(free) Free Starter · \(trial) on trial · \(none) no plan"
     }
 
     // MARK: - Column header
@@ -163,6 +194,19 @@ struct UsersView: View {
                 RoleBadge(isBaker: user.isBaker).fixedSize()
             }
             .width(min: 70, ideal: 84, max: 110)
+
+            TableColumn("Plan", sortUsing: KeyPathComparator(\.planSortRank)) { user in
+                HStack(spacing: 6) {
+                    PlanBadge(kind: user.planBadgeKind).fixedSize()
+                    if let note = user.planNote {
+                        Text(note)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(user.plan?.status == "past_due" ? DS.danger : DS.textTertiary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .width(min: 90, ideal: 170, max: 240)
 
             TableColumn("Stripe", sortUsing: KeyPathComparator(\.stripeSortRank)) { user in
                 if user.isBaker {
@@ -248,9 +292,11 @@ struct UsersView: View {
         async let authFetch     = SupabaseAdminService.shared.fetchAuthUsers()
         async let profileFetch  = SupabaseAdminService.shared.fetchProfiles()
         async let presenceFetch = SupabaseAdminService.shared.fetchPresence()
+        async let planFetch     = SupabaseAdminService.shared.fetchVendorPlans()
         let authUsers   = (try? await authFetch)    ?? []
         let profiles    = (try? await profileFetch) ?? []
         let presenceMap = (try? await presenceFetch) ?? [:]
+        let planMap     = (try? await planFetch) ?? [:]
         if authUsers.isEmpty {
             users = MockData.users
             return
@@ -267,6 +313,7 @@ struct UsersView: View {
             )
             user.lastSeenAt = presenceMap[auth.id]?.lastSeenAt
             user.appVersion = presenceMap[auth.id]?.appVersion
+            user.plan       = planMap[auth.id]
             return user
         }
     }
@@ -294,4 +341,5 @@ struct UsersView: View {
     }
 
     enum RoleFilter { case all, bakers, buyers }
+    enum PlanFilter { case all, pro, starter, freeStarter, trialing, none }
 }

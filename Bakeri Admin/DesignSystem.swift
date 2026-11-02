@@ -180,6 +180,39 @@ struct StripeStatusBadge: View {
     }
 }
 
+// MARK: - Plan badge
+
+struct PlanBadge: View {
+    let kind: PlanBadgeKind
+
+    private var color: Color {
+        switch kind {
+        case .pro:         return DS.brand
+        case .starter:     return DS.success
+        case .freeStarter: return DS.textSecondary
+        case .none:        return DS.textTertiary
+        }
+    }
+    private var label: String {
+        switch kind {
+        case .pro:         return "Pro"
+        case .starter:     return "Starter"
+        case .freeStarter: return "Free Starter"
+        case .none:        return "No Plan"
+        }
+    }
+
+    var body: some View {
+        Text(label)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(color.opacity(0.10))
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(color.opacity(0.25), lineWidth: 0.5))
+    }
+}
+
 // MARK: - Ticket urgency badge
 
 struct UrgencyBadge: View {

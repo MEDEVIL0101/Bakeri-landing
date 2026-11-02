@@ -212,6 +212,66 @@ struct BakeriProfile: Codable, Identifiable {
     var isBaker: Bool { !(business_name ?? "").isEmpty }
 }
 
+// public.vendor_plans — one row per account, written only by the Stripe
+// billing webhook (and the grandfathering migration). Read with the
+// service-role key, so RLS doesn't apply.
+struct VendorPlan: Codable {
+    let user_id: UUID
+    var tier: String                    // none | starter | pro
+    var status: String                  // Stripe subscription status, or none
+    var billing_interval: String?       // month | year
+    var stripe_customer_id: String?
+    var stripe_subscription_id: String?
+    var current_period_end: String?
+    var trial_end: String?
+    var trial_used_at: String?
+    var cancel_at_period_end: Bool?
+    var grandfathered_starter: Bool?
+    var past_due_since: String?
+    var first_paid_at: String?
+
+    var isGrandfathered: Bool { grandfathered_starter ?? false }
+    var isPaidTier: Bool { tier != "none" }
+
+    /// The Stripe subscription's tier while it still counts (past_due gets
+    /// 3 days if never paid, 7 for a renewal), else nil.
+    var liveSubscriptionTier: String? {
+        guard isPaidTier else { return nil }
+        if status == "trialing" || status == "active" { return tier }
+        if status == "past_due" {
+            guard let since = past_due_since.flatMap(parsePlanDate) else { return tier }
+            let grace: TimeInterval = (first_paid_at == nil ? 3 : 7) * 86_400
+            if Date() < since.addingTimeInterval(grace) { return tier }
+        }
+        return nil
+    }
+
+    /// Mirrors public.effective_plan_tier().
+    var effectiveTier: String { liveSubscriptionTier ?? (isGrandfathered ? "starter" : "none") }
+
+    /// True when the plan they have is the grandfathered one, not a Stripe subscription.
+    var onFreeStarter: Bool { liveSubscriptionTier == nil && isGrandfathered }
+
+    var trialEndDate: Date?   { trial_end.flatMap(parsePlanDate) }
+    var periodEndDate: Date?  { current_period_end.flatMap(parsePlanDate) }
+}
+
+/// Plan state boiled down for the Users table badge.
+enum PlanBadgeKind: Int {
+    case none = 0, freeStarter, starter, pro
+}
+
+// PostgREST timestamptz: "2026-11-08T17:55:14.323+00:00" or without fraction.
+func parsePlanDate(_ s: String) -> Date? {
+    let z = s.replacingOccurrences(of: "+00:00", with: "Z")
+    let withFrac = ISO8601DateFormatter()
+    withFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let d = withFrac.date(from: z) { return d }
+    let noFrac = ISO8601DateFormatter()
+    noFrac.formatOptions = [.withInternetDateTime]
+    return noFrac.date(from: z)
+}
+
 struct PresenceInfo {
     let lastSeenAt: Date
     let appVersion: String?
@@ -269,6 +329,7 @@ struct AdminUser: Identifiable {
     var lastSignInAt: Date?
     var lastSeenAt: Date?       // from user_presence heartbeat (30s cadence)
     var appVersion: String?     // last app version reported by that heartbeat
+    var plan: VendorPlan?       // nil = no vendor_plans row (no plan)
     var isBanned: Bool
     var bannedUntil: Date?
     // Simulated activity for dossier view (populated from mock or future RPC)
@@ -308,6 +369,43 @@ struct AdminUser: Identifiable {
     var statusSortRank: Int      { accountStatus.sortPriority }
     var roleSortKey: Int         { isBaker ? 0 : 1 }
     var appVersionSortKey: String { appVersion ?? "" }
+    var planSortRank: Int {
+        planBadgeKind.rawValue * 10 + (plan?.status == "trialing" ? 0 : 1)
+    }
+
+    var effectivePlanTier: String { plan?.effectiveTier ?? "none" }
+    var planBadgeKind: PlanBadgeKind {
+        switch effectivePlanTier {
+        case "pro":     return .pro
+        case "starter": return (plan?.onFreeStarter ?? false) ? .freeStarter : .starter
+        default:        return .none
+        }
+    }
+    /// Short note under the badge: trial end, billing interval, cancellation, payment trouble.
+    var planNote: String? {
+        guard let p = plan else { return nil }
+        let f = DateFormatter(); f.dateFormat = "MMM d"
+        if p.isPaidTier {
+            switch p.status {
+            case "trialing":
+                return p.trialEndDate.map { "Trial ends \(f.string(from: $0))" } ?? "Trial"
+            case "past_due":
+                return planBadgeKind == .none || planBadgeKind == .freeStarter ? "Payment failed, lapsed" : "Payment failed"
+            case "active":
+                if p.cancel_at_period_end == true {
+                    return p.periodEndDate.map { "Cancels \(f.string(from: $0))" } ?? "Cancelling"
+                }
+                return p.billing_interval == "year" ? "Yearly" : "Monthly"
+            default:
+                break
+            }
+        }
+        if ["canceled", "unpaid", "incomplete_expired"].contains(p.status) {
+            return p.isGrandfathered ? "Paid plan ended" : "Plan ended"
+        }
+        if p.status == "incomplete" { return "Checkout unfinished" }
+        return nil
+    }
     var avatarColor: Color {
         let colors: [Color] = [DS.brand, DS.info, DS.success, DS.gold, DS.warning, Color.purple]
         let index = abs(id.uuidString.hashValue) % colors.count

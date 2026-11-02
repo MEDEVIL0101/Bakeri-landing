@@ -385,6 +385,17 @@ final class SupabaseAdminService: ObservableObject {
         else { throw AdminError.updateFailed }
     }
 
+    // MARK: - Vendor plans
+
+    func fetchVendorPlans() async throws -> [UUID: VendorPlan] {
+        let req = request(path: "/rest/v1/vendor_plans", query: [
+            "select": "user_id,tier,status,billing_interval,stripe_customer_id,stripe_subscription_id,current_period_end,trial_end,trial_used_at,cancel_at_period_end,grandfathered_starter,past_due_since,first_paid_at"
+        ])
+        let (data, _) = try await URLSession.shared.data(for: req)
+        let rows = try JSONDecoder().decode([VendorPlan].self, from: data)
+        return Dictionary(uniqueKeysWithValues: rows.map { ($0.user_id, $0) })
+    }
+
     // MARK: - Real-time presence
 
     func fetchPresence() async throws -> [UUID: PresenceInfo] {
