@@ -462,6 +462,7 @@ struct UserDossierView: View {
         let f = DateFormatter(); f.dateFormat = "MMM d, yyyy"
         let date: (String?) -> String? = { $0.flatMap(parsePlanDate).map { f.string(from: $0) } }
         var rows: [(String, String)] = []
+        if p.isLifetimePro { rows.append(("Lifetime Pro", "Free Pro for life, set by hand")) }
         if p.isGrandfathered { rows.append(("Grandfathered", "Free Starter for life")) }
         if !p.isPaidTier, p.stripe_subscription_id == nil, p.stripe_customer_id != nil {
             rows.append(("Checkout", "Picked a plan, didn't finish paying"))

@@ -229,6 +229,7 @@ struct VendorPlan: Codable {
     var grandfathered_starter: Bool?
     var past_due_since: String?
     var first_paid_at: String?
+    var lifetime_pro: Bool?           // complimentary Pro, set by hand
 
     var isGrandfathered: Bool { grandfathered_starter ?? false }
     var isPaidTier: Bool { tier != "none" }
@@ -247,7 +248,8 @@ struct VendorPlan: Codable {
     }
 
     /// Mirrors public.effective_plan_tier().
-    var effectiveTier: String { liveSubscriptionTier ?? (isGrandfathered ? "starter" : "none") }
+    var isLifetimePro: Bool { lifetime_pro ?? false }
+    var effectiveTier: String { isLifetimePro ? "pro" : liveSubscriptionTier ?? (isGrandfathered ? "starter" : "none") }
 
     /// True when the plan they have is the grandfathered one, not a Stripe subscription.
     var onFreeStarter: Bool { liveSubscriptionTier == nil && isGrandfathered }
@@ -384,6 +386,7 @@ struct AdminUser: Identifiable {
     /// Short note under the badge: trial end, billing interval, cancellation, payment trouble.
     var planNote: String? {
         guard let p = plan else { return nil }
+        if p.isLifetimePro { return "Lifetime" }
         let f = DateFormatter(); f.dateFormat = "MMM d"
         if p.isPaidTier {
             switch p.status {
