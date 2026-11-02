@@ -9,6 +9,8 @@ import SwiftUI
 
 struct UsersView: View {
     @Binding var selectedUser: AdminUser?
+    /// Clicking a slug: show that storefront in the detail pane.
+    var onOpenStorefront: ((AdminUser) -> Void)? = nil
 
     @State private var users: [AdminUser] = MockData.users
     @State private var searchText = ""
@@ -18,8 +20,6 @@ struct UsersView: View {
         KeyPathComparator(\.lastActiveSortDate, order: .reverse)
     ]
     @State private var isLoading = false
-    /// The vendor whose storefront is open in the preview pane.
-    @State private var previewing: AdminUser?
 
     private var filtered: [AdminUser] {
         var r = users
@@ -74,9 +74,7 @@ struct UsersView: View {
             }
         }
         .task { await loadUsers() }
-        .sheet(item: $previewing) { user in
-            StorefrontPreviewSheet(title: user.bakeryName ?? user.displayName, slug: user.webSlug ?? "")
-        }
+
         .task {
             // Refresh only presence data every 30 seconds — keeps Online badge live
             // without the expense of re-fetching all auth users
@@ -228,7 +226,7 @@ struct UsersView: View {
                 if let slug = user.webSlug {
                     if user.storefrontURL != nil {
                         // Opens the storefront in a pane here (not the browser).
-                        Button { previewing = user } label: {
+                        Button { onOpenStorefront?(user) } label: {
                             Text(slug)
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundStyle(DS.brand)

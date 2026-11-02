@@ -2,18 +2,18 @@
 //  StorefrontPreviewSheet.swift
 //  Bakeri Admin
 //
-//  A vendor's live storefront in a pane, opened from their slug in Users
-//  (Harvey 2026-11-02). Phone / Desktop width, reload, open in browser.
+//  A vendor's live storefront in the Users detail pane, opened from their
+//  slug (Harvey 2026-11-02). Phone / Desktop width, reload, open in browser.
 //  Loads with ?self=1 so admin looks don't count in the vendor's Insights.
 //
 
 import SwiftUI
 import WebKit
 
-struct StorefrontPreviewSheet: View {
+struct StorefrontPreviewPane: View {
     let title: String
     let slug: String
-    @Environment(\.dismiss) private var dismiss
+    let onClose: () -> Void
 
     enum Width: String, CaseIterable { case phone = "Phone", desktop = "Desktop" }
     @State private var width: Width = .phone
@@ -41,7 +41,7 @@ struct StorefrontPreviewSheet: View {
                     .help("Reload")
                 Link(destination: publicURL) { Image(systemName: "safari") }
                     .help("Open in browser")
-                Button("Done") { dismiss() }
+                Button { onClose() } label: { Label("Back to profile", systemImage: "chevron.left") }
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
@@ -51,7 +51,7 @@ struct StorefrontPreviewSheet: View {
             ZStack {
                 DS.pageBg
                 StorefrontWebView(url: viewURL)
-                    .id(reloadToken)
+                    .id("\(slug)-\(reloadToken)")
                     .frame(width: width == .phone ? 400 : nil)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: width == .phone ? 14 : 0))
@@ -60,7 +60,6 @@ struct StorefrontPreviewSheet: View {
                     .padding(width == .phone ? 16 : 0)
             }
         }
-        .frame(minWidth: 820, idealWidth: 1100, minHeight: 700, idealHeight: 860)
     }
 }
 

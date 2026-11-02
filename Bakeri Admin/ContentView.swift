@@ -12,6 +12,8 @@ import SwiftUI
 struct ContentView: View {
     @State private var sidebarSelection: SidebarItem? = .dashboard
     @State private var selectedUser: AdminUser?
+    /// A vendor's storefront shown in the Users detail pane (from their slug).
+    @State private var storefrontUser: AdminUser?
     @State private var selectedTicket: FeedbackTicket?
     @State private var selectedOrder: AdminOrder?
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -111,9 +113,18 @@ struct ContentView: View {
 
     private var usersLayout: some View {
         HSplitView {
-            UsersView(selectedUser: $selectedUser)
+            UsersView(selectedUser: $selectedUser, onOpenStorefront: { storefrontUser = $0 })
                 .frame(minWidth: 460, idealWidth: 620, maxWidth: 900)
-            if let user = selectedUser {
+                // Picking another user goes back to profiles.
+                .onChange(of: selectedUser?.id) { _, id in
+                    if let s = storefrontUser, s.id != id { storefrontUser = nil }
+                }
+            if let shop = storefrontUser, let slug = shop.webSlug {
+                StorefrontPreviewPane(title: shop.bakeryName ?? shop.displayName, slug: slug) {
+                    storefrontUser = nil
+                }
+                .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+            } else if let user = selectedUser {
                 UserDossierView(
                     user: user,
                     onUpdated: { updated in
