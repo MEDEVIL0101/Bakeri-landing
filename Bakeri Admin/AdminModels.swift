@@ -404,6 +404,9 @@ struct AdminUser: Identifiable {
             return p.isGrandfathered ? "Paid plan ended" : "Plan ended"
         }
         if p.status == "incomplete" { return "Checkout unfinished" }
+        // Picked a plan on the site (that creates the Stripe customer) but never
+        // finished Stripe Checkout, so there's no subscription.
+        if !p.isPaidTier, p.stripe_subscription_id == nil, p.stripe_customer_id != nil { return "Didn't finish checkout" }
         return nil
     }
     var avatarColor: Color {

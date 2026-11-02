@@ -463,6 +463,9 @@ struct UserDossierView: View {
         let date: (String?) -> String? = { $0.flatMap(parsePlanDate).map { f.string(from: $0) } }
         var rows: [(String, String)] = []
         if p.isGrandfathered { rows.append(("Grandfathered", "Free Starter for life")) }
+        if !p.isPaidTier, p.stripe_subscription_id == nil, p.stripe_customer_id != nil {
+            rows.append(("Checkout", "Picked a plan, didn't finish paying"))
+        }
         if p.isPaidTier || p.status != "none" {
             rows.append(("Subscription", "\(p.tier.capitalized) · \(p.status.replacingOccurrences(of: "_", with: " "))"))
         }
