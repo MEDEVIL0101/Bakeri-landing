@@ -20,6 +20,8 @@ struct UsersView: View {
         KeyPathComparator(\.lastActiveSortDate, order: .reverse)
     ]
     @State private var isLoading = false
+    @ObservedObject private var starred = StarredUsers.shared
+    @State private var starredOnly = false
 
     private var filtered: [AdminUser] {
         var r = users
@@ -36,6 +38,7 @@ struct UsersView: View {
         case .trialing:    r = r.filter { $0.plan?.status == "trialing" }
         case .none:        r = r.filter { $0.planBadgeKind == .none }
         }
+        if starredOnly { r = r.filter { starred.contains($0.id) } }
         if !searchText.isEmpty {
             r = r.filter {
                 $0.displayName.localizedCaseInsensitiveContains(searchText) ||
@@ -44,7 +47,8 @@ struct UsersView: View {
             }
         }
         r.sort(using: sortOrder)
-        return r
+        // Starred users always come first, in the current sort order.
+        return r.filter { starred.contains($0.id) } + r.filter { !starred.contains($0.id) }
     }
 
     private var selectionBinding: Binding<UUID?> {
@@ -148,6 +152,11 @@ struct UsersView: View {
                 }
                 .labelsHidden()
                 .frame(width: 140)
+
+                Toggle(isOn: $starredOnly) {
+                    Label("Starred (\(starred.ids.count))", systemImage: starredOnly ? "star.fill" : "star")
+                }
+                .toggleStyle(.button)
             }
             .padding(.horizontal, 20).padding(.bottom, 12)
         }
@@ -169,6 +178,11 @@ struct UsersView: View {
 
     private var usersTable: some View {
         Table(filtered, selection: selectionBinding, sortOrder: $sortOrder) {
+            TableColumn("★") { user in
+                StarButton(userID: user.id)
+            }
+            .width(28)
+
             TableColumn("Email / Bakery / Name", sortUsing: KeyPathComparator(\.email)) { user in
                 VStack(alignment: .leading, spacing: 3) {
                     Text(user.email)

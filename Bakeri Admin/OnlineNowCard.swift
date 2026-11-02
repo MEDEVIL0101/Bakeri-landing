@@ -69,6 +69,9 @@ struct OnlineNowCard: View {
                         Button { onOpenUser?(p.id) } label: {
                             HStack(spacing: 8) {
                                 Circle().fill(DS.success).frame(width: 7, height: 7)
+                                if StarredUsers.shared.contains(p.id) {
+                                    Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(DS.gold)
+                                }
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(p.name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(DS.textPrimary).lineLimit(1)
                                     Text(p.detail).font(.system(size: 11)).foregroundStyle(DS.textTertiary).lineLimit(1)
@@ -125,7 +128,11 @@ struct OnlineNowCard: View {
         }
         func people(_ seen: [UUID: Date]) -> [Person] {
             seen.map { Person(id: $0.key, name: names[$0.key]?.name ?? "Unknown user", detail: names[$0.key]?.detail ?? "", lastSeen: $0.value) }
-                .sorted { $0.lastSeen > $1.lastSeen }
+                // Starred people first, then most recently active.
+                .sorted { a, b in
+                    let sa = StarredUsers.shared.contains(a.id), sb = StarredUsers.shared.contains(b.id)
+                    return sa != sb ? sa : a.lastSeen > b.lastSeen
+                }
         }
         web = people(webOnline)
         app = people(appOnline.mapValues { $0.lastSeenAt })
