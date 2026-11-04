@@ -27,6 +27,9 @@ struct DashboardView: View {
     @State private var metrics:     [DailyMetric]       = []
     @State private var tickets:     [FeedbackTicket]    = []
     @State private var summary:     [BakerOrderSummary] = []
+    @State private var revenue:     PlatformRevenue?
+    @State private var prevRevenue: PlatformRevenue?
+    @State private var revenueError: String?
     @State private var isLoadingRangeData = false
     @State private var reloadCount = 0
 
@@ -56,7 +59,10 @@ struct DashboardView: View {
     private var rangeNewUsers:  Int    { filteredMetrics.map(\.newUsers).reduce(0, +) }
     private var rangeNewBakers: Int    { filteredMetrics.map(\.newBakers).reduce(0, +) }
     private var rangeAOV:       Double { rangeOrders > 0 ? rangeGTV / Double(rangeOrders) : 0 }
-    private var capturedRevenue: Double { summary.map(\.paidGTV).reduce(0, +) * SupabaseConfig.takeRatePct }
+    private var revenueTrend: Double? {
+        guard let now = revenue?.totals.revenue, let before = prevRevenue?.totals.revenue, before > 0 else { return nil }
+        return (now - before) / before * 100
+    }
 
     // All time: whole network. Otherwise: who joined in the range.
     private var segUsers:  Int { range == .allTime ? stats.totalUsers  : rangeNewUsers }
@@ -103,6 +109,8 @@ struct DashboardView: View {
                     pageHeader
                     OnlineNowCard(onOpenUser: onGoToUsers.map { go in { _ in go() } })
                     kpiRibbon
+                    PlatformRevenueCard(revenue: revenue, isLoading: isLoadingRangeData,
+                                        error: revenueError, rangePhrase: range.phrase)
                     Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
                     userSegmentationCard
                     Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
@@ -124,9 +132,23 @@ struct DashboardView: View {
         .task(id: SummaryKey(start: bounds.start, end: bounds.end, reload: reloadCount)) {
             isLoadingRangeData = true
             let b = bounds
-            let rows = (try? await SupabaseAdminService.shared.fetchPlatformSummary(from: b.start, to: b.end)) ?? []
+            let p = range.previousBounds(customStart: customStart, customEnd: customEnd)
+            async let rows = SupabaseAdminService.shared.fetchPlatformSummary(from: b.start, to: b.end)
+            async let rev  = SupabaseAdminService.shared.fetchPlatformRevenue(from: b.start, to: b.end)
+            async let prev: PlatformRevenue? = {
+                guard let p else { return nil }
+                return try? await SupabaseAdminService.shared.fetchPlatformRevenue(from: p.start, to: p.end)
+            }()
+            let summaryRows = (try? await rows) ?? []
+            var revResult: PlatformRevenue?
+            var revError: String?
+            do { revResult = try await rev } catch { revError = error.localizedDescription }
+            let prevResult = await prev
             guard !Task.isCancelled else { return }
-            summary = rows
+            summary      = summaryRows
+            revenue      = revResult
+            revenueError = revError
+            prevRevenue  = prevResult
             isLoadingRangeData = false
         }
     }
@@ -206,12 +228,13 @@ struct DashboardView: View {
                 action: onGoToAnalytics
             )
             KPICard(
-                title: "Platform Revenue",
-                value: formatCurrency(capturedRevenue),
-                subtitle: "5% of paid orders · \(range.phrase)",
-                icon: "percent",
+                title: "Bakerï Revenue",
+                value: revenue.map { formatCurrency($0.totals.revenue, decimals: 2) } ?? "—",
+                subtitle: revenue.map { "Fees \(formatCurrency($0.totals.netFees, decimals: 2)) · Plans \(formatCurrency($0.totals.netSubscriptions, decimals: 2))" }
+                    ?? "Actual, from Stripe",
+                icon: "dollarsign.circle.fill",
                 iconColor: DS.gold,
-                trend: nil,
+                trend: revenueTrend,
                 action: onGoToAnalytics
             )
             KPICard(
@@ -674,11 +697,11 @@ struct DashboardView: View {
 
     // MARK: - Helpers
 
-    private func formatCurrency(_ v: Double) -> String {
+    private func formatCurrency(_ v: Double, decimals: Int = 0) -> String {
         let f = NumberFormatter()
         f.numberStyle = .currency
         f.currencyCode = "CAD"
-        f.maximumFractionDigits = 0
+        f.maximumFractionDigits = decimals
         return f.string(from: NSNumber(value: v)) ?? "$0"
     }
 }

@@ -15,6 +15,8 @@ struct AnalyticsView: View {
     @State private var bakerSummary:  [BakerOrderSummary] = []
     @State private var isLoading      = true
     @State private var isLoadingSummary = false
+    @State private var revenue:      PlatformRevenue?
+    @State private var revenueError: String?
     @State private var selectedRange: AdminDateRange = .thirtyDay
     @State private var customStart:   Date = Calendar.current.date(byAdding: .day, value: -30, to: Date())!
     @State private var customEnd:     Date = Date()
@@ -44,7 +46,6 @@ struct AnalyticsView: View {
     }
 
     private var totalGTV:      Double { filtered.map(\.gtv).reduce(0, +) }
-    private var totalRevenue:  Double { filtered.map(\.revenue).reduce(0, +) }
     private var totalOrders:   Int    { filtered.map(\.orders).reduce(0, +) }
     private var totalNewUsers: Int    { filtered.map(\.newUsers).reduce(0, +) }
     private var avgDailyGTV:   Double { filtered.isEmpty ? 0 : totalGTV / Double(filtered.count) }
@@ -67,6 +68,9 @@ struct AnalyticsView: View {
                         Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
                         summaryStrip
                         Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
+                        PlatformRevenueCard(revenue: revenue, isLoading: isLoadingSummary,
+                                            error: revenueError, rangePhrase: selectedRange.phrase)
+                        Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
                         gtvSection
                         Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
                         revenueAndOrdersRow
@@ -84,9 +88,16 @@ struct AnalyticsView: View {
         .task(id: rangeBounds) {
             isLoadingSummary = true
             let b = rangeBounds
-            let rows = (try? await SupabaseAdminService.shared.fetchPlatformSummary(from: b.start, to: b.end)) ?? []
+            async let rows = SupabaseAdminService.shared.fetchPlatformSummary(from: b.start, to: b.end)
+            async let rev  = SupabaseAdminService.shared.fetchPlatformRevenue(from: b.start, to: b.end)
+            let summaryRows = (try? await rows) ?? []
+            var revResult: PlatformRevenue?
+            var revError: String?
+            do { revResult = try await rev } catch { revError = error.localizedDescription }
             guard !Task.isCancelled else { return }
-            bakerSummary     = rows
+            bakerSummary     = summaryRows
+            revenue          = revResult
+            revenueError     = revError
             isLoadingSummary = false
         }
     }
@@ -113,7 +124,7 @@ struct AnalyticsView: View {
             HStack(spacing: 14) {
                 summaryTile("Order Value",       value: fmt(allTimeGTV),           sub: "total order value",        color: DS.brand)
                 summaryTile("Potential Revenue", value: fmt(allTimeGTV * 0.05),    sub: "5% if all paid via Bakeri", color: DS.gold)
-                summaryTile("Captured Revenue",  value: fmt(allTimePaid * 0.05),   sub: "from payment-flow orders",  color: DS.success)
+                summaryTile("Fees Earned",       value: revenue.map { fmt($0.totals.netFees, decimals: 2) } ?? "—", sub: "actual, from Stripe", color: DS.success)
                 summaryTile("Total Orders",      value: "\(allTimeOrders)",         sub: "across all bakers",        color: DS.info)
             }
 
@@ -229,7 +240,7 @@ struct AnalyticsView: View {
     private var summaryStrip: some View {
         HStack(spacing: 14) {
             summaryTile("GTV", value: fmt(totalGTV), sub: "gross transaction volume", color: DS.brand)
-            summaryTile("Revenue", value: fmt(totalRevenue), sub: "5% platform fee", color: DS.gold)
+            summaryTile("Bakerï Revenue", value: revenue.map { fmt($0.totals.revenue, decimals: 2) } ?? "—", sub: "actual, from Stripe", color: DS.gold)
             summaryTile("Orders", value: "\(totalOrders)", sub: "marketplace transactions", color: DS.info)
             summaryTile("New Users", value: "\(totalNewUsers)", sub: "registrations", color: DS.gold)
             summaryTile("Avg Daily GTV", value: fmt(avgDailyGTV), sub: "per day", color: DS.brand.opacity(0.7))
@@ -294,37 +305,8 @@ struct AnalyticsView: View {
     // MARK: - Revenue + orders row
 
     private var revenueAndOrdersRow: some View {
+        // Revenue lives in PlatformRevenueCard (actual Stripe figures), not 5% of order value.
         HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 12) {
-                SectionLabel(text: "Platform Revenue (5% Fee)")
-                Chart(filtered) { m in
-                    BarMark(x: .value("Date", m.date, unit: .day), y: .value("Revenue", m.revenue))
-                        .foregroundStyle(LinearGradient(
-                            colors: [DS.gold, DS.gold.opacity(0.5)],
-                            startPoint: .top, endPoint: .bottom))
-                        .cornerRadius(3)
-                }
-                .chartXAxis {
-                    AxisMarks(values: .stride(by: .day, count: xAxisStrideDays)) {
-                        AxisGridLine().foregroundStyle(DS.cardBorder.opacity(0.5))
-                        AxisValueLabel(format: .dateTime.month().day())
-                            .font(.system(size: 10)).foregroundStyle(DS.textTertiary)
-                    }
-                }
-                .chartYAxis {
-                    AxisMarks(position: .leading) { v in
-                        AxisGridLine().foregroundStyle(DS.cardBorder.opacity(0.5))
-                        AxisValueLabel {
-                            if let d = v.as(Double.self) {
-                                Text("$\(Int(d))").font(.system(size: 10)).foregroundStyle(DS.textTertiary)
-                            }
-                        }
-                    }
-                }
-                .frame(height: 200)
-            }
-            .cardStyle()
-
             VStack(alignment: .leading, spacing: 12) {
                 SectionLabel(text: "Daily Order Count")
                 Chart(filtered) { m in
@@ -386,9 +368,9 @@ struct AnalyticsView: View {
 
     // MARK: - Helpers
 
-    private func fmt(_ v: Double) -> String {
+    private func fmt(_ v: Double, decimals: Int = 0) -> String {
         let f = NumberFormatter()
-        f.numberStyle = .currency; f.currencyCode = "CAD"; f.maximumFractionDigits = 0
+        f.numberStyle = .currency; f.currencyCode = "CAD"; f.maximumFractionDigits = decimals
         return f.string(from: NSNumber(value: v)) ?? "$0"
     }
 

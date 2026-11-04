@@ -270,6 +270,26 @@ final class SupabaseAdminService: ObservableObject {
         }
     }
 
+    // MARK: - Actual platform revenue (Stripe)
+
+    /// Bakerï's real revenue for [from, to) — application fees + subscriptions, from Stripe.
+    func fetchPlatformRevenue(from: Date? = nil, to: Date? = nil) async throws -> PlatformRevenue {
+        let iso = ISO8601DateFormatter()
+        let params: [String: Any] = [
+            "from": from.map { iso.string(from: $0) } ?? NSNull(),
+            "to":   to.map   { iso.string(from: $0) } ?? NSNull(),
+            "tz":   TimeZone.current.identifier
+        ]
+        let body = try JSONSerialization.data(withJSONObject: params)
+        let req  = authRequest(path: "/functions/v1/admin-platform-revenue", method: "POST", body: body)
+        let (data, response) = try await URLSession.shared.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw NSError(domain: "PlatformRevenue", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"])
+        }
+        return try JSONDecoder().decode(PlatformRevenue.self, from: data)
+    }
+
     // MARK: - Pre-order batches
 
     func fetchPreOrderBatches() async throws -> [PreOrderBatch] {

@@ -778,3 +778,35 @@ struct DailyMetric: Identifiable {
     var newUsers: Int
     var newBakers: Int
 }
+
+// MARK: - Actual platform revenue (admin-platform-revenue edge function → Stripe)
+
+/// What Bakerï actually earned, from the platform Stripe account's balance
+/// transactions: application fees on storefront payments + plan subscriptions.
+/// Amounts are in `currency` (the platform's settlement currency), major units.
+struct PlatformRevenue: Decodable {
+    struct Totals: Decodable {
+        var application_fees: Double
+        var application_fee_refunds: Double
+        var subscriptions: Double
+        var subscription_refunds: Double
+        var revenue: Double
+        var stripe_costs: Double
+        var referral_payouts: Double
+        var adjustments: Double
+        var net: Double
+
+        var netFees: Double          { application_fees + application_fee_refunds }
+        var netSubscriptions: Double { subscriptions + subscription_refunds }
+    }
+    struct Day: Decodable {
+        var day: String      // yyyy-MM-dd in the requested time zone
+        var fees: Double
+        var subscriptions: Double
+        var costs: Double
+    }
+    var currency: String
+    var transactions: Int
+    var totals: Totals
+    var daily: [Day]
+}
