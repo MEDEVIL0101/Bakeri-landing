@@ -14,30 +14,23 @@ struct AnalyticsView: View {
     @State private var metrics:       [DailyMetric]       = []
     @State private var bakerSummary:  [BakerOrderSummary] = []
     @State private var isLoading      = true
-    @State private var selectedRange: RangeOption = .thirtyDay
+    @State private var isLoadingSummary = false
+    @State private var selectedRange: AdminDateRange = .thirtyDay
     @State private var customStart:   Date = Calendar.current.date(byAdding: .day, value: -30, to: Date())!
     @State private var customEnd:     Date = Date()
 
-    // Fetched once, wide enough to cover every preset (including 1 Year) —
-    // ranges below just slice this client-side instead of re-hitting the RPC.
-    private static let fetchWindowDays = 400
+    // Daily metrics are fetched once, wide enough to cover every preset (including
+    // All) — ranges just slice this client-side. The per-baker table is re-queried
+    // for the selected window (see .task(id: rangeBounds)).
+    private static let fetchWindowDays = 1100
+
+    private var rangeBounds: RangeKey {
+        let b = selectedRange.bounds(customStart: customStart, customEnd: customEnd)
+        return RangeKey(start: b.start, end: b.end)
+    }
 
     private var filtered: [DailyMetric] {
-        let calendar = Calendar.current
-        switch selectedRange {
-        case .sevenDay:    return Array(metrics.suffix(7))
-        case .thirtyDay:   return Array(metrics.suffix(30))
-        case .ninetyDay:   return Array(metrics.suffix(90))
-        case .yearToDate:
-            let startOfYear = calendar.date(from: calendar.dateComponents([.year], from: Date())) ?? Date()
-            return metrics.filter { $0.date >= startOfYear }
-        case .oneYear:
-            return Array(metrics.suffix(365))
-        case .custom:
-            let start = calendar.startOfDay(for: min(customStart, customEnd))
-            let end   = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: max(customStart, customEnd))) ?? customEnd
-            return metrics.filter { $0.date >= start && $0.date < end }
-        }
+        metrics.within(rangeBounds.start, rangeBounds.end)
     }
 
     // Wider ranges need sparser axis gridlines or labels overlap.
@@ -85,15 +78,20 @@ struct AnalyticsView: View {
             }
         }
         .task {
-            async let m = SupabaseAdminService.shared.fetchDailyMetrics(days: Self.fetchWindowDays)
-            async let b = SupabaseAdminService.shared.fetchPlatformSummary()
-            metrics      = (try? await m) ?? []
-            bakerSummary = (try? await b) ?? []
-            isLoading    = false
+            metrics   = (try? await SupabaseAdminService.shared.fetchDailyMetrics(days: Self.fetchWindowDays)) ?? []
+            isLoading = false
+        }
+        .task(id: rangeBounds) {
+            isLoadingSummary = true
+            let b = rangeBounds
+            let rows = (try? await SupabaseAdminService.shared.fetchPlatformSummary(from: b.start, to: b.end)) ?? []
+            guard !Task.isCancelled else { return }
+            bakerSummary     = rows
+            isLoadingSummary = false
         }
     }
 
-    // MARK: - Platform potential (all-time, all orders)
+    // MARK: - Platform potential (selected range, all orders)
 
     private var allTimeGTV:     Double { bakerSummary.map(\.totalGTV).reduce(0, +) }
     private var allTimePaid:    Double { bakerSummary.map(\.paidGTV).reduce(0, +)  }
@@ -102,22 +100,29 @@ struct AnalyticsView: View {
     private var platformPotentialSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                SectionLabel(text: "Platform Potential — All Time")
-                Text("Every order bakers have run through the app, regardless of how payment was collected. The 5% column shows what platform revenue would have been if all went through Bakeri Payments.")
+                HStack(spacing: 8) {
+                    SectionLabel(text: "Platform Potential — \(selectedRange.phrase.capitalized)")
+                    if isLoadingSummary { ProgressView().scaleEffect(0.5).frame(width: 12, height: 12) }
+                }
+                Text("Every order bakers have run through the app in this range, regardless of how payment was collected. The 5% column shows what platform revenue would have been if all went through Bakeri Payments.")
                     .font(.system(size: 12)).foregroundStyle(DS.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             // Top-line tiles
             HStack(spacing: 14) {
-                summaryTile("All-Time GTV",      value: fmt(allTimeGTV),           sub: "total order value",        color: DS.brand)
+                summaryTile("Order Value",       value: fmt(allTimeGTV),           sub: "total order value",        color: DS.brand)
                 summaryTile("Potential Revenue", value: fmt(allTimeGTV * 0.05),    sub: "5% if all paid via Bakeri", color: DS.gold)
                 summaryTile("Captured Revenue",  value: fmt(allTimePaid * 0.05),   sub: "from payment-flow orders",  color: DS.success)
                 summaryTile("Total Orders",      value: "\(allTimeOrders)",         sub: "across all bakers",        color: DS.info)
             }
 
             // Per-baker breakdown table
-            if !bakerSummary.isEmpty {
+            if bakerSummary.isEmpty {
+                Text(isLoadingSummary ? "Loading…" : "No orders in this range")
+                    .font(.system(size: 12)).foregroundStyle(DS.textTertiary)
+                    .cardStyle()
+            } else {
                 VStack(spacing: 0) {
                     // Header row
                     HStack(spacing: 0) {
@@ -209,37 +214,13 @@ struct AnalyticsView: View {
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .trailing, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Analytics").font(.system(size: 30, weight: .bold)).foregroundStyle(DS.textPrimary)
-                    Text("Financial telemetry and growth metrics").font(.system(size: 13)).foregroundStyle(DS.textSecondary)
-                }
-                Spacer()
-                Picker("Range", selection: $selectedRange) {
-                    Text("7D").tag(RangeOption.sevenDay)
-                    Text("30D").tag(RangeOption.thirtyDay)
-                    Text("90D").tag(RangeOption.ninetyDay)
-                    Text("YTD").tag(RangeOption.yearToDate)
-                    Text("1Y").tag(RangeOption.oneYear)
-                    Text("Custom").tag(RangeOption.custom)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 380)
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Analytics").font(.system(size: 30, weight: .bold)).foregroundStyle(DS.textPrimary)
+                Text("Financial telemetry and growth metrics").font(.system(size: 13)).foregroundStyle(DS.textSecondary)
             }
-
-            if selectedRange == .custom {
-                HStack(spacing: 10) {
-                    DatePicker("From", selection: $customStart, in: ...customEnd, displayedComponents: .date)
-                        .labelsHidden()
-                    Text("–").foregroundStyle(DS.textTertiary)
-                    DatePicker("To", selection: $customEnd, in: customStart...Date(), displayedComponents: .date)
-                        .labelsHidden()
-                    Text("\(filtered.count) day\(filtered.count == 1 ? "" : "s") selected")
-                        .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
-                }
-            }
+            Spacer()
+            AdminRangePicker(range: $selectedRange, customStart: $customStart, customEnd: $customEnd)
         }
     }
 
@@ -416,5 +397,5 @@ struct AnalyticsView: View {
         return f.string(from: d)
     }
 
-    enum RangeOption { case sevenDay, thirtyDay, ninetyDay, yearToDate, oneYear, custom }
+    struct RangeKey: Equatable { let start: Date?; let end: Date }
 }

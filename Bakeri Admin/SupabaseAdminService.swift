@@ -217,7 +217,7 @@ final class SupabaseAdminService: ObservableObject {
         let now      = Date()
         let dayFmt   = DateFormatter(); dayFmt.dateFormat = "yyyy-MM-dd"
 
-        struct Bucket { var gtv = 0.0; var orders = 0; var newUsers = 0 }
+        struct Bucket { var gtv = 0.0; var orders = 0; var newUsers = 0; var newBakers = 0 }
         var buckets: [String: Bucket] = Dictionary(
             uniqueKeysWithValues: (0..<days).map { i in
                 let d = calendar.date(byAdding: .day, value: -(days - 1 - i), to: now)!
@@ -237,9 +237,12 @@ final class SupabaseAdminService: ObservableObject {
 
         async let rpcFetch  = URLSession.shared.data(for: rpcReq)
         async let authFetch = fetchAuthUsers(page: 1, perPage: 1000)
+        async let profFetch = fetchProfiles()
 
         let (rpcData, _) = try await rpcFetch
         let authUsers    = (try? await authFetch) ?? []
+        // Same baker test as the dashboard segmentation (has a business name)
+        let bakerIds     = Set(((try? await profFetch) ?? []).filter(\.isBaker).map(\.id))
         let rpcRows      = (try? JSONDecoder().decode([RPCRow].self, from: rpcData)) ?? []
 
         for row in rpcRows {
@@ -255,6 +258,7 @@ final class SupabaseAdminService: ObservableObject {
             let key = dayFmt.string(from: date)
             guard buckets[key] != nil else { continue }
             buckets[key]!.newUsers += 1
+            if bakerIds.contains(user.id) { buckets[key]!.newBakers += 1 }
         }
 
         return (0..<days).map { i in
@@ -262,7 +266,7 @@ final class SupabaseAdminService: ObservableObject {
             let key  = dayFmt.string(from: date)
             let b    = buckets[key] ?? Bucket()
             return DailyMetric(date: date, gtv: b.gtv, revenue: b.gtv * 0.05,
-                               orders: b.orders, newUsers: b.newUsers, newBakers: 0)
+                               orders: b.orders, newUsers: b.newUsers, newBakers: b.newBakers)
         }
     }
 
@@ -306,11 +310,18 @@ final class SupabaseAdminService: ObservableObject {
         }
     }
 
-    // MARK: - All-time platform GTV (potential revenue if all orders used payment flow)
+    // MARK: - Per-baker platform GTV (potential revenue if all orders used payment flow)
 
-    func fetchPlatformSummary() async throws -> [BakerOrderSummary] {
+    /// Orders created in [from, to); nil bounds are unbounded (both nil = all time).
+    func fetchPlatformSummary(from: Date? = nil, to: Date? = nil) async throws -> [BakerOrderSummary] {
         // RPC does the JOIN in Postgres — avoids all client-side URL and decode size limits
-        let rpcReq = request(path: "/rest/v1/rpc/admin_platform_summary", method: "POST")
+        let iso = ISO8601DateFormatter()
+        let params: [String: Any] = [
+            "p_from": from.map { iso.string(from: $0) } ?? NSNull(),
+            "p_to":   to.map   { iso.string(from: $0) } ?? NSNull()
+        ]
+        let rpcBody = try? JSONSerialization.data(withJSONObject: params)
+        let rpcReq  = request(path: "/rest/v1/rpc/admin_platform_summary_range", method: "POST", body: rpcBody)
         let (data, _) = try await URLSession.shared.data(for: rpcReq)
 
         struct RPCRow: Codable {

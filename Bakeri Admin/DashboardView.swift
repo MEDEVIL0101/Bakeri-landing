@@ -3,7 +3,8 @@
 //  Bakeri Admin
 //
 //  Module 1 — Network Telemetry & Analytics (The Pulse).
-//  KPI ribbons, user segmentation, 30-day sparkline, quick-action tiles.
+//  KPI ribbons, user segmentation, support health and activity charts — all
+//  following the page's range picker. Online Now and Quick Access stay live.
 //
 
 import SwiftUI
@@ -19,7 +20,18 @@ struct DashboardView: View {
     var onGoToAnalytics:   (() -> Void)? = nil
     var onGoToCommissions: (() -> Void)? = nil
 
-    @State private var chartRange: ChartRange = .thirtyDay
+    @State private var range:       AdminDateRange = .thirtyDay
+    @State private var customStart: Date = Calendar.current.date(byAdding: .day, value: -30, to: Date())!
+    @State private var customEnd:   Date = Date()
+
+    @State private var metrics:     [DailyMetric]       = []
+    @State private var tickets:     [FeedbackTicket]    = []
+    @State private var summary:     [BakerOrderSummary] = []
+    @State private var isLoadingRangeData = false
+    @State private var reloadCount = 0
+
+    // Wide enough for every preset plus its previous period (trend arrows), and All.
+    private static let fetchWindowDays = 1100
 
     private var dateString: String {
         let f = DateFormatter()
@@ -27,12 +39,60 @@ struct DashboardView: View {
         return f.string(from: Date())
     }
 
-    private var filteredMetrics: [DailyMetric] {
-        let all = MockData.dailyMetrics
-        switch chartRange {
-        case .sevenDay:   return Array(all.suffix(7))
-        case .thirtyDay:  return all
+    private var bounds: (start: Date?, end: Date) {
+        range.bounds(customStart: customStart, customEnd: customEnd)
+    }
+
+    private var filteredMetrics: [DailyMetric] { metrics.within(bounds.start, bounds.end) }
+
+    private var previousMetrics: [DailyMetric]? {
+        guard let p = range.previousBounds(customStart: customStart, customEnd: customEnd) else { return nil }
+        return metrics.within(p.start, p.end)
+    }
+
+    // Range totals
+    private var rangeGTV:       Double { filteredMetrics.map(\.gtv).reduce(0, +) }
+    private var rangeOrders:    Int    { filteredMetrics.map(\.orders).reduce(0, +) }
+    private var rangeNewUsers:  Int    { filteredMetrics.map(\.newUsers).reduce(0, +) }
+    private var rangeNewBakers: Int    { filteredMetrics.map(\.newBakers).reduce(0, +) }
+    private var rangeAOV:       Double { rangeOrders > 0 ? rangeGTV / Double(rangeOrders) : 0 }
+    private var capturedRevenue: Double { summary.map(\.paidGTV).reduce(0, +) * SupabaseConfig.takeRatePct }
+
+    // All time: whole network. Otherwise: who joined in the range.
+    private var segUsers:  Int { range == .allTime ? stats.totalUsers  : rangeNewUsers }
+    private var segBakers: Int { range == .allTime ? stats.totalBakers : rangeNewBakers }
+    private var segBuyers: Int { max(0, segUsers - segBakers) }
+
+    private var rangeTickets: [FeedbackTicket] {
+        let b = bounds
+        return tickets.filter { t in
+            guard let d = Self.parseISO(t.created_at) else { return false }
+            if let start = b.start, d < start { return false }
+            return d < b.end
         }
+    }
+    private var openTickets:      Int { rangeTickets.filter { $0.admin_status == nil || $0.admin_status == "open" }.count }
+    private var resolvedTickets:  Int { rangeTickets.filter { $0.admin_status == "resolved" || $0.admin_status == "archived" }.count }
+    private var escalatedTickets: Int { rangeTickets.filter { $0.admin_status == "escalated" }.count }
+    private var ticketsByCategory: [String: Int] {
+        rangeTickets.reduce(into: [:]) { $0[$1.category, default: 0] += 1 }
+    }
+
+    /// % change vs the previous equally long period; nil for all time or when there's nothing to compare.
+    private func trend(_ value: ([DailyMetric]) -> Double) -> Double? {
+        guard let prev = previousMetrics else { return nil }
+        let before = value(prev)
+        guard before > 0 else { return nil }
+        return (value(filteredMetrics) - before) / before * 100
+    }
+
+    private var xAxisStrideDays: Int {
+        let n = filteredMetrics.count
+        if n <= 10  { return 1 }
+        if n <= 45  { return 5 }
+        if n <= 100 { return 14 }
+        if n <= 200 { return 30 }
+        return 60
     }
 
     var body: some View {
@@ -55,12 +115,33 @@ struct DashboardView: View {
                 .padding(32)
             }
         }
+        .task(id: reloadCount) {
+            async let m = SupabaseAdminService.shared.fetchDailyMetrics(days: Self.fetchWindowDays)
+            async let t = SupabaseAdminService.shared.fetchFeedback()
+            metrics = (try? await m) ?? []
+            tickets = (try? await t) ?? []
+        }
+        .task(id: SummaryKey(start: bounds.start, end: bounds.end, reload: reloadCount)) {
+            isLoadingRangeData = true
+            let b = bounds
+            let rows = (try? await SupabaseAdminService.shared.fetchPlatformSummary(from: b.start, to: b.end)) ?? []
+            guard !Task.isCancelled else { return }
+            summary = rows
+            isLoadingRangeData = false
+        }
+    }
+
+    private struct SummaryKey: Equatable { let start: Date?; let end: Date; let reload: Int }
+
+    private static func parseISO(_ s: String) -> Date? {
+        let full = ISO8601DateFormatter(); full.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return full.date(from: s) ?? ISO8601DateFormatter().date(from: s)
     }
 
     // MARK: - Page header
 
     private var pageHeader: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {
                     Text("Command Centre")
@@ -78,9 +159,10 @@ struct DashboardView: View {
                 }
             }
             Spacer()
-            Button { onRefresh() } label: {
+            AdminRangePicker(range: $range, customStart: $customStart, customEnd: $customEnd)
+            Button { onRefresh(); reloadCount += 1 } label: {
                 HStack(spacing: 6) {
-                    if isLoading {
+                    if isLoading || isLoadingRangeData {
                         ProgressView().scaleEffect(0.65).frame(width: 12, height: 12)
                     } else {
                         Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .medium))
@@ -104,47 +186,52 @@ struct DashboardView: View {
     private var kpiRibbon: some View {
         HStack(spacing: 14) {
             KPICard(
-                title: "Network Users",
-                value: "\(stats.totalUsers)",
-                subtitle: "+\(stats.newUsersToday) today · +\(stats.newUsersThisWeek) this week",
+                title: range == .allTime ? "Network Users" : "New Users",
+                value: "\(segUsers)",
+                subtitle: range == .allTime
+                    ? "+\(metrics.suffix(1).map(\.newUsers).reduce(0, +)) today · +\(metrics.suffix(7).map(\.newUsers).reduce(0, +)) this week"
+                    : "\(range.phrase) · \(stats.totalUsers) total",
                 icon: "person.2.fill",
                 iconColor: DS.brand,
-                trend: 12.4,
+                trend: trend { Double($0.map(\.newUsers).reduce(0, +)) },
                 action: onGoToUsers
             )
             KPICard(
-                title: "30-Day GTV",
-                value: formatCurrency(stats.gtv30d),
-                subtitle: "Gross transaction volume",
+                title: "GTV",
+                value: formatCurrency(rangeGTV),
+                subtitle: "Order value · \(range.phrase)",
                 icon: "arrow.left.arrow.right.circle.fill",
                 iconColor: DS.success,
-                trend: 8.2,
+                trend: trend { $0.map(\.gtv).reduce(0, +) },
                 action: onGoToAnalytics
             )
             KPICard(
                 title: "Platform Revenue",
-                value: formatCurrency(stats.revenue30d),
-                subtitle: "5% fee · 30-day",
+                value: formatCurrency(capturedRevenue),
+                subtitle: "5% of paid orders · \(range.phrase)",
                 icon: "percent",
                 iconColor: DS.gold,
-                trend: 8.2,
+                trend: nil,
                 action: onGoToAnalytics
             )
             KPICard(
                 title: "Avg. Order Value",
-                value: formatCurrency(stats.aov),
-                subtitle: "Per marketplace transaction",
+                value: formatCurrency(rangeAOV),
+                subtitle: "\(rangeOrders) orders · \(range.phrase)",
                 icon: "cart.fill",
                 iconColor: DS.info,
-                trend: 3.1,
+                trend: trend { ms in
+                    let o = ms.map(\.orders).reduce(0, +)
+                    return o > 0 ? ms.map(\.gtv).reduce(0, +) / Double(o) : 0
+                },
                 action: onGoToAnalytics
             )
             KPICard(
-                title: "Open Support",
-                value: "\(stats.openTickets)",
-                subtitle: "\(stats.resolvedTickets) resolved all-time",
+                title: "Support Tickets",
+                value: "\(rangeTickets.count)",
+                subtitle: "\(openTickets) open · \(resolvedTickets) resolved · \(range.phrase)",
                 icon: "bubble.left.and.bubble.right.fill",
-                iconColor: stats.openTickets > 5 ? DS.danger : DS.warning,
+                iconColor: openTickets > 5 ? DS.danger : DS.warning,
                 trend: nil,
                 action: onGoToSupport
             )
@@ -160,10 +247,10 @@ struct DashboardView: View {
             HStack(spacing: 32) {
                 // Total users hero
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(stats.totalUsers)")
+                    Text("\(segUsers)")
                         .font(.system(size: 52, weight: .bold, design: .rounded))
                         .foregroundStyle(DS.textPrimary)
-                    Text("Total Network Users")
+                    Text(range == .allTime ? "Total Network Users" : "New users · \(range.phrase)")
                         .font(.system(size: 13))
                         .foregroundStyle(DS.textSecondary)
                 }
@@ -172,15 +259,15 @@ struct DashboardView: View {
 
                 // Baker segment
                 segmentBlock(
-                    label: "Bakers", count: stats.totalBakers,
-                    pct: stats.totalUsers > 0 ? Double(stats.totalBakers) / Double(stats.totalUsers) : 0,
+                    label: "Bakers", count: segBakers,
+                    pct: segUsers > 0 ? Double(segBakers) / Double(segUsers) : 0,
                     color: DS.brand, icon: "oven.fill", action: onGoToUsers
                 )
 
                 // Buyer segment
                 segmentBlock(
-                    label: "Buyers", count: stats.totalBuyers,
-                    pct: stats.totalUsers > 0 ? Double(stats.totalBuyers) / Double(stats.totalUsers) : 0,
+                    label: "Buyers", count: segBuyers,
+                    pct: segUsers > 0 ? Double(segBuyers) / Double(segUsers) : 0,
                     color: DS.info, icon: "cart.fill", action: onGoToUsers
                 )
 
@@ -195,14 +282,14 @@ struct DashboardView: View {
                             RoundedRectangle(cornerRadius: 4)
                                 .fill(LinearGradient(colors: [DS.brand, DS.brand.opacity(0.7)],
                                                      startPoint: .leading, endPoint: .trailing))
-                                .frame(width: stats.totalUsers > 0 ? geo.size.width * CGFloat(stats.totalBakers) / CGFloat(stats.totalUsers) : 0,
+                                .frame(width: segUsers > 0 ? geo.size.width * CGFloat(segBakers) / CGFloat(segUsers) : 0,
                                        height: 12)
                         }
                     }
                     .frame(height: 12)
                     .frame(maxWidth: 240)
-                    Text(stats.totalBakers > 0
-                         ? "1:\(String(format: "%.1f", Double(stats.totalBuyers) / Double(max(stats.totalBakers, 1)))) baker-to-buyer"
+                    Text(segBakers > 0
+                         ? "1:\(String(format: "%.1f", Double(segBuyers) / Double(max(segBakers, 1)))) baker-to-buyer"
                          : "—")
                     .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
                 }
@@ -223,7 +310,7 @@ struct DashboardView: View {
             Text("\(count)")
                 .font(.system(size: 32, weight: .bold, design: .rounded))
                 .foregroundStyle(DS.textPrimary)
-            Text(String(format: "%.1f%% of network", pct * 100))
+            Text(String(format: range == .allTime ? "%.1f%% of network" : "%.1f%% of new users", pct * 100))
                 .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
         }
         return Group {
@@ -247,11 +334,11 @@ struct DashboardView: View {
                     Text("Ticket Status")
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
 
-                    let total = max(1, stats.openTickets + stats.resolvedTickets + stats.escalatedTickets)
+                    let total = max(1, openTickets + resolvedTickets + escalatedTickets)
                     let statusItems: [(String, Int, Color)] = [
-                        ("Open",      stats.openTickets,      DS.danger),
-                        ("Escalated", stats.escalatedTickets, Color(red: 180/255, green: 80/255, blue: 220/255)),
-                        ("Resolved",  stats.resolvedTickets,  DS.success),
+                        ("Open",      openTickets,      DS.danger),
+                        ("Escalated", escalatedTickets, Color(red: 180/255, green: 80/255, blue: 220/255)),
+                        ("Resolved",  resolvedTickets,  DS.success),
                     ]
                     VStack(spacing: 8) {
                         ForEach(statusItems, id: \.0) { label, count, color in
@@ -284,10 +371,10 @@ struct DashboardView: View {
                     Text("By Category")
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
 
-                    if stats.ticketsByCategory.isEmpty {
-                        Text("No tickets yet").font(.system(size: 12)).foregroundStyle(DS.textTertiary)
+                    if ticketsByCategory.isEmpty {
+                        Text("No tickets in this range").font(.system(size: 12)).foregroundStyle(DS.textTertiary)
                     } else {
-                        let sorted = stats.ticketsByCategory.sorted { $0.value > $1.value }
+                        let sorted = ticketsByCategory.sorted { $0.value > $1.value }
                         let catTotal = max(1, sorted.map(\.value).reduce(0, +))
                         VStack(spacing: 8) {
                             ForEach(sorted.prefix(5), id: \.key) { cat, count in
@@ -321,12 +408,12 @@ struct DashboardView: View {
                     Text("Queue Health")
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
 
-                    let total2 = stats.openTickets + stats.resolvedTickets + stats.escalatedTickets
-                    let resolvedPct = total2 > 0 ? Double(stats.resolvedTickets) / Double(total2) : 1.0
-                    let healthColor: Color = stats.escalatedTickets > 0 ? DS.danger
-                                          : stats.openTickets > 5       ? DS.warning : DS.success
-                    let healthLabel = stats.escalatedTickets > 0 ? "Needs Attention"
-                                    : stats.openTickets > 5      ? "Busy"           : "Healthy"
+                    let total2 = openTickets + resolvedTickets + escalatedTickets
+                    let resolvedPct = total2 > 0 ? Double(resolvedTickets) / Double(total2) : 1.0
+                    let healthColor: Color = escalatedTickets > 0 ? DS.danger
+                                          : openTickets > 5       ? DS.warning : DS.success
+                    let healthLabel = escalatedTickets > 0 ? "Needs Attention"
+                                    : openTickets > 5      ? "Busy"           : "Healthy"
 
                     VStack(spacing: 12) {
                         HStack(spacing: 12) {
@@ -345,8 +432,8 @@ struct DashboardView: View {
                                 Text(healthLabel)
                                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(healthColor)
                                 Text("resolution rate").font(.system(size: 11)).foregroundStyle(DS.textTertiary)
-                                if stats.escalatedTickets > 0 {
-                                    Text("\(stats.escalatedTickets) escalated")
+                                if escalatedTickets > 0 {
+                                    Text("\(escalatedTickets) escalated")
                                         .font(.system(size: 11, weight: .medium)).foregroundStyle(DS.danger)
                                 }
                             }
@@ -375,17 +462,7 @@ struct DashboardView: View {
 
     private var networkChartSection: some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack {
-                SectionLabel(text: "Network Activity")
-                Spacer()
-                Picker("Range", selection: $chartRange) {
-                    Text("7D").tag(ChartRange.sevenDay)
-                    Text("30D").tag(ChartRange.thirtyDay)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 120)
-            }
+            SectionLabel(text: "Network Activity — \(range.phrase.capitalized)")
 
             HStack(alignment: .top, spacing: 14) {
                 // GTV line chart
@@ -413,7 +490,7 @@ struct DashboardView: View {
                         )
                     }
                     .chartXAxis {
-                        AxisMarks(values: .stride(by: .day, count: chartRange == .sevenDay ? 1 : 5)) { _ in
+                        AxisMarks(values: .stride(by: .day, count: xAxisStrideDays)) { _ in
                             AxisGridLine().foregroundStyle(DS.cardBorder.opacity(0.5))
                             AxisValueLabel(format: .dateTime.month().day(), centered: false)
                                 .font(.system(size: 10)).foregroundStyle(DS.textTertiary)
@@ -454,7 +531,7 @@ struct DashboardView: View {
                         .cornerRadius(3)
                     }
                     .chartXAxis {
-                        AxisMarks(values: .stride(by: .day, count: chartRange == .sevenDay ? 1 : 5)) { _ in
+                        AxisMarks(values: .stride(by: .day, count: xAxisStrideDays)) { _ in
                             AxisGridLine().foregroundStyle(DS.cardBorder.opacity(0.5))
                             AxisValueLabel(format: .dateTime.month().day(), centered: false)
                                 .font(.system(size: 10)).foregroundStyle(DS.textTertiary)
@@ -506,7 +583,7 @@ struct DashboardView: View {
                         .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     }
                     .chartXAxis {
-                        AxisMarks(values: .stride(by: .day, count: chartRange == .sevenDay ? 1 : 7)) { _ in
+                        AxisMarks(values: .stride(by: .day, count: xAxisStrideDays)) { _ in
                             AxisGridLine().foregroundStyle(DS.cardBorder.opacity(0.5))
                             AxisValueLabel(format: .dateTime.month().day(), centered: false)
                                 .font(.system(size: 10)).foregroundStyle(DS.textTertiary)
@@ -604,8 +681,4 @@ struct DashboardView: View {
         f.maximumFractionDigits = 0
         return f.string(from: NSNumber(value: v)) ?? "$0"
     }
-
-    // MARK: - Types
-
-    enum ChartRange { case sevenDay, thirtyDay }
 }
