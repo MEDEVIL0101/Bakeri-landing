@@ -45,6 +45,12 @@ struct ContentView: View {
                     Task { await navigateToUser(userId) }
                 })
 
+            case .intelligence:
+                IntelligenceView(
+                    onNavigateToUser: { userId in Task { await navigateToUser(userId) } },
+                    onOpenPipeline: { sidebarSelection = .crm }
+                )
+
             case .website:
                 WebsiteAnalyticsView()
 

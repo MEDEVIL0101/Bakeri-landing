@@ -11,6 +11,7 @@ import SwiftUI
 enum SidebarItem: String, CaseIterable, Hashable {
     case dashboard
     case analytics
+    case intelligence
     case website
     case readyNow
     case preOrders

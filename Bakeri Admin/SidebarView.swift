@@ -20,6 +20,7 @@ struct SidebarView: View {
                     navSection("Overview") {
                         navItem(.dashboard, icon: "square.grid.2x2",              label: "Command Centre")
                         navItem(.analytics, icon: "chart.line.uptrend.xyaxis",    label: "Analytics")
+                        navItem(.intelligence, icon: "brain.head.profile",        label: "Intelligence")
                         navItem(.website,   icon: "globe",                        label: "Website")
                     }
                     navSection("Marketplace") {

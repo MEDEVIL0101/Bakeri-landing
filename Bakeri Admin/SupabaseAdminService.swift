@@ -427,6 +427,12 @@ final class SupabaseAdminService: ObservableObject {
         return data
     }
 
+    /// Every vendor's joined-up signals + the 26-week platform series (admin_intelligence RPC).
+    func fetchIntelligence() async throws -> IntelSnapshot {
+        let req = request(path: "/rest/v1/rpc/admin_intelligence", method: "POST", body: Data("{}".utf8))
+        return try JSONDecoder().decode(IntelSnapshot.self, from: try await checked(req))
+    }
+
     func fetchProspects() async throws -> [CRMProspect] {
         let req = request(path: "/rest/v1/crm_prospects", query: ["select": "*", "order": "updated_at.desc"])
         return try JSONDecoder().decode([CRMProspect].self, from: try await checked(req))

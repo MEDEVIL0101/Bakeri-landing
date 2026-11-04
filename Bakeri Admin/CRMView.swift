@@ -155,7 +155,7 @@ struct CRMView: View {
 
     private func column(_ stage: CRMStage) -> some View {
         let items = visible.filter { $0.crmStage == stage }
-            .sorted { ($0.isNextStepDue ? 0 : 1, $1.updated_at) < ($1.isNextStepDue ? 0 : 1, $0.updated_at) }
+            .sorted { ($0.isNextStepDue ? 0 : 1, -$0.leadScore, $1.updated_at) < ($1.isNextStepDue ? 0 : 1, -$1.leadScore, $0.updated_at) }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Circle().fill(stage.color).frame(width: 8, height: 8)
@@ -280,6 +280,9 @@ private struct CRMCard: View {
                 }
                 Text(prospect.email).font(.system(size: 10)).foregroundStyle(DS.textTertiary).lineLimit(1)
                 HStack(spacing: 4) {
+                    if prospect.crmStage.isOpen {
+                        chip("\(prospect.leadTier.label) \(prospect.leadScore)", prospect.leadTier.color)
+                    }
                     if prospect.platform == "android" { chip("Android", DS.success) }
                     if prospect.platform == "ios" { chip("iPhone", DS.brand) }
                     if prospect.hasAccount { chip("Has account", DS.warning) }
