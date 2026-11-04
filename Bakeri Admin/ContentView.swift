@@ -72,6 +72,9 @@ struct ContentView: View {
 
             case .support:
                 supportLayout
+
+            case .crm:
+                CRMView()
             }
         }
         .task {

@@ -28,6 +28,9 @@ struct SidebarView: View {
                         navItem(.commissions, icon: "paintbrush.pointed",      label: "Custom Orders")
                         navItem(.orders,      icon: "bag.fill",                label: "All Orders")
                     }
+                    navSection("Growth") {
+                        navItem(.crm, icon: "person.crop.rectangle.stack",       label: "Pipeline")
+                    }
                     navSection("Users") {
                         navItem(.users, icon: "person.2",                         label: "All Users",
                                 badge: stats.totalUsers, badgeColor: DS.brand)

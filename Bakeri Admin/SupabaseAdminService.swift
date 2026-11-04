@@ -416,6 +416,68 @@ final class SupabaseAdminService: ObservableObject {
         else { throw AdminError.updateFailed }
     }
 
+    // MARK: - CRM pipeline
+
+    private func checked(_ req: URLRequest) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw NSError(domain: "Admin", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"])
+        }
+        return data
+    }
+
+    func fetchProspects() async throws -> [CRMProspect] {
+        let req = request(path: "/rest/v1/crm_prospects", query: ["select": "*", "order": "updated_at.desc"])
+        return try JSONDecoder().decode([CRMProspect].self, from: try await checked(req))
+    }
+
+    /// Patches the given columns (NSNull clears one) and returns the saved row.
+    func updateProspect(id: UUID, _ fields: [String: Any]) async throws -> CRMProspect {
+        let body = try JSONSerialization.data(withJSONObject: fields)
+        let req = request(path: "/rest/v1/crm_prospects", method: "PATCH",
+                          query: ["id": "eq.\(id.uuidString)"], body: body)
+        guard let row = try JSONDecoder().decode([CRMProspect].self, from: try await checked(req)).first
+        else { throw AdminError.notFound }
+        return row
+    }
+
+    func fetchActivities(prospectId: UUID) async throws -> [CRMActivity] {
+        let req = request(path: "/rest/v1/crm_activities", query: [
+            "select": "*", "prospect_id": "eq.\(prospectId.uuidString)", "order": "created_at.desc"
+        ])
+        return try JSONDecoder().decode([CRMActivity].self, from: try await checked(req))
+    }
+
+    func addActivity(prospectId: UUID, kind: String, subject: String? = nil, body: String?, author: String) async throws {
+        var row: [String: Any] = ["prospect_id": prospectId.uuidString, "kind": kind, "author": author]
+        if let subject { row["subject"] = subject }
+        if let body { row["body"] = body }
+        let req = request(path: "/rest/v1/crm_activities", method: "POST",
+                          body: try JSONSerialization.data(withJSONObject: row))
+        _ = try await checked(req)
+    }
+
+    /// Pulls new sign-ups in and moves people forward (account → onboarding, app → won).
+    func syncProspects() async throws -> CRMSyncResult {
+        let req = request(path: "/rest/v1/rpc/crm_sync_prospects", method: "POST", body: Data("{}".utf8))
+        return try JSONDecoder().decode(CRMSyncResult.self, from: try await checked(req))
+    }
+
+    /// One email through send-team-email (Resend, from hello@bakeriapp.com).
+    func sendTeamEmail(to: String, subject: String, html: String, sender: String, replyTo: String) async throws {
+        let payload: [String: Any] = ["to": [to], "subject": subject, "html": html,
+                                      "sender": sender, "reply_to": replyTo]
+        let req = authRequest(path: "/functions/v1/send-team-email", method: "POST",
+                              body: try JSONSerialization.data(withJSONObject: payload))
+        struct Reply: Decodable { let ok: Bool; let results: [R]?; struct R: Decodable { let error: String? } }
+        let reply = try JSONDecoder().decode(Reply.self, from: try await checked(req))
+        if !reply.ok {
+            throw NSError(domain: "Email", code: 0, userInfo: [NSLocalizedDescriptionKey:
+                reply.results?.compactMap(\.error).first ?? "Email wasn't sent"])
+        }
+    }
+
     // MARK: - Vendor plans
 
     func fetchVendorPlans() async throws -> [UUID: VendorPlan] {
