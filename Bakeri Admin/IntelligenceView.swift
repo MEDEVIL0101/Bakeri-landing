@@ -88,7 +88,7 @@ struct IntelligenceView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Intelligence").font(.system(size: 24, weight: .bold)).foregroundStyle(DS.textPrimary)
+                Text("Intelligence").font(DS.display(30)).tracking(-0.7).foregroundStyle(DS.textPrimary)
                 Text("Every vendor, order, visit and prospect in one place, scored and forecast. Updated \(CRMDate.relative(CRMDate.parse(snapshot?.generated_at))).")
                     .font(.system(size: 12)).foregroundStyle(DS.textSecondary)
             }
@@ -121,7 +121,7 @@ struct IntelligenceView: View {
     private func kpi(_ label: String, _ value: String, sub: String, subColor: Color = DS.textSecondary, accent: Color) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(DS.textTertiary)
-            Text(value).font(.system(size: 24, weight: .bold, design: .rounded)).foregroundStyle(DS.textPrimary)
+            Text(value).font(.system(size: 24, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
             Text(sub).font(.system(size: 11)).foregroundStyle(subColor).lineLimit(2)
             Rectangle().fill(accent).frame(height: 3).clipShape(Capsule())
         }
@@ -202,7 +202,7 @@ struct IntelligenceView: View {
             Divider()
             VStack(alignment: .leading, spacing: 4) {
                 Text("Monthly order value").font(.system(size: 11)).foregroundStyle(DS.textSecondary)
-                Text(Intel.money(grown)).font(.system(size: 26, weight: .bold, design: .rounded)).foregroundStyle(DS.textPrimary)
+                Text(Intel.money(grown)).font(.system(size: 26, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
                 Text("Bakerï fees ≈ \(Intel.money(fees)) / month, plus plan subscriptions")
                     .font(.system(size: 11)).foregroundStyle(DS.success)
             }
@@ -341,7 +341,7 @@ struct IntelligenceView: View {
                         .frame(minWidth: 220, alignment: .leading)
                         .help(h.reasons.joined(separator: "\n"))
                         HStack(spacing: 6) {
-                            Text("\(h.score)").font(.system(size: 12, weight: .bold, design: .rounded))
+                            Text("\(h.score)").font(.system(size: 12, weight: .bold, design: .default))
                             Text(h.status.rawValue).font(.system(size: 10, weight: .semibold))
                                 .padding(.horizontal, 6).padding(.vertical, 2)
                                 .background(h.status.color.opacity(0.14)).foregroundStyle(h.status.color).clipShape(Capsule())

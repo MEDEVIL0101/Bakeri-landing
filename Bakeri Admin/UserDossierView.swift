@@ -284,7 +284,7 @@ struct UserDossierView: View {
                         .font(.system(size: 9)).foregroundStyle(DS.textTertiary.opacity(0.5))
                 }
                 Text(value)
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .font(.system(size: 26, weight: .bold, design: .default))
                     .foregroundStyle(DS.textPrimary)
                 if let h = hint {
                     Text(h).font(.system(size: 10)).foregroundStyle(DS.textTertiary)
@@ -389,7 +389,7 @@ struct UserDossierView: View {
                 Image(systemName: icon).font(.system(size: 16)).foregroundStyle(color)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(value)")
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.system(size: 22, weight: .bold, design: .default))
                         .foregroundStyle(DS.textPrimary)
                     Text(label).font(.system(size: 10)).foregroundStyle(DS.textTertiary)
                 }
@@ -1107,7 +1107,7 @@ struct UserDossierView: View {
         HStack {
             Text(label).font(.system(size: bold ? 14 : 12, weight: bold ? .semibold : .regular)).foregroundStyle(DS.textPrimary)
             Spacer()
-            Text(value).font(.system(size: bold ? 16 : 12, weight: bold ? .bold : .regular, design: .rounded)).foregroundStyle(DS.textPrimary)
+            Text(value).font(.system(size: bold ? 16 : 12, weight: bold ? .bold : .regular, design: .default)).foregroundStyle(DS.textPrimary)
         }
     }
 

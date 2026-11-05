@@ -42,7 +42,7 @@ enum UserAccountStatus: String, Codable, CaseIterable {
     var color: Color {
         switch self {
         case .online:    return DS.success
-        case .active:    return Color(hex: "#3B82F6")
+        case .active:    return DS.brand
         case .inactive:  return DS.textTertiary
         case .suspended: return DS.warning
         case .banned:    return DS.danger
@@ -431,7 +431,7 @@ struct AdminUser: Identifiable {
         return nil
     }
     var avatarColor: Color {
-        let colors: [Color] = [DS.brand, DS.info, DS.success, DS.gold, DS.warning, Color.purple]
+        let colors: [Color] = [DS.brand, DS.info, DS.success, DS.gold, DS.warning, DS.berry]
         let index = abs(id.uuidString.hashValue) % colors.count
         return colors[index]
     }
@@ -472,7 +472,7 @@ enum ActivityEventType: String {
         case .messageSent:      return DS.info
         case .profileUpdated:   return DS.textSecondary
         case .accountAction:    return DS.danger
-        case .communityPost:    return Color.purple
+        case .communityPost:    return DS.berry
         }
     }
 }

@@ -145,7 +145,7 @@ struct UserMapView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("User Map").font(.system(size: 30, weight: .bold)).foregroundStyle(DS.textPrimary)
+                Text("User Map").font(DS.display(30)).tracking(-0.7).foregroundStyle(DS.textPrimary)
                 Text("Profile location, then vendor-application city/state, then IP-derived country as a last resort. IP-derived pins aren't yet covered by a privacy policy disclosure — treat as internal-only until that's addressed.")
                     .font(.system(size: 12)).foregroundStyle(DS.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

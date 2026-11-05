@@ -426,7 +426,7 @@ private extension TicketCategory {
         case .fulfillment: return DS.gold
         case .technical:   return DS.info
         case .account:     return DS.brand
-        case .listing:     return Color.purple
+        case .listing:     return DS.berry
         case .refund:      return DS.danger
         case .other:       return DS.textSecondary
         }

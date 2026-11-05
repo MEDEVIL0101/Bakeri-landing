@@ -57,7 +57,7 @@ struct OnlineNowCard: View {
                 Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(DS.textSecondary)
                 Spacer()
                 Text("\(people.count)")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .font(.system(size: 28, weight: .bold, design: .default))
                     .foregroundStyle(DS.textPrimary)
             }
             if people.isEmpty {

@@ -106,7 +106,7 @@ struct PlatformRevenueCard: View {
             Text(label.uppercased())
                 .font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(DS.textTertiary)
             Text(value.map(fmt) ?? "—")
-                .font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(DS.textPrimary)
+                .font(.system(size: 22, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
             Text(sub).font(.system(size: 11)).foregroundStyle(DS.textSecondary).lineLimit(1)
             Rectangle().fill(color).frame(height: 3).clipShape(Capsule())
         }

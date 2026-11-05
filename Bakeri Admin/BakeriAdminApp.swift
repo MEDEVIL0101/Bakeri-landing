@@ -10,6 +10,9 @@ struct BakeriAdminApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .tint(DS.ink)
+                .preferredColorScheme(.light)
+                .toolbarBackground(DS.pageBg, for: .windowToolbar)
         }
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unified)

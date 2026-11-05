@@ -39,7 +39,7 @@ enum CRMStage: String, CaseIterable, Identifiable {
         switch self {
         case .new:        return DS.textTertiary
         case .contacted:  return DS.info
-        case .replied:    return DS.brand
+        case .replied:    return DS.berry
         case .onboarding: return DS.warning
         case .won:        return DS.success
         case .lost:       return DS.danger

@@ -85,7 +85,7 @@ struct CRMView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Pipeline").font(.system(size: 18, weight: .bold)).foregroundStyle(DS.textPrimary)
+                    Text("Pipeline").font(DS.display(22)).tracking(-0.5).foregroundStyle(DS.textPrimary)
                     let open = prospects.filter { $0.crmStage.isOpen }.count
                     let won = prospects.filter { $0.crmStage == .won }.count
                     let due = prospects.filter { $0.crmStage.isOpen && $0.isNextStepDue }.count

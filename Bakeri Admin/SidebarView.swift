@@ -2,7 +2,7 @@
 //  SidebarView.swift
 //  Bakeri Admin
 //
-//  Quiver-style light sidebar: light grey panel, dark text, blue accent on selection.
+//  Bakeri Classic sidebar: parchment panel, BAKERÏ wordmark, black pill on selection.
 //
 
 import SwiftUI
@@ -14,7 +14,7 @@ struct SidebarView: View {
     var body: some View {
         VStack(spacing: 0) {
             logoHeader
-            Divider().background(DS.sidebarBorder)
+            Rectangle().fill(DS.sidebarBorder).frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     navSection("Overview") {
@@ -34,7 +34,7 @@ struct SidebarView: View {
                     }
                     navSection("Users") {
                         navItem(.users, icon: "person.2",                         label: "All Users",
-                                badge: stats.totalUsers, badgeColor: DS.brand)
+                                badge: stats.totalUsers, badgeColor: DS.textSecondary)
                         navItem(.userMap, icon: "map",                            label: "User Map")
                     }
                     navSection("Support") {
@@ -60,46 +60,38 @@ struct SidebarView: View {
     // MARK: - Logo header
 
     private var logoHeader: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(DS.brand)
-                    .frame(width: 30, height: 30)
-                Text("🥐").font(.system(size: 16))
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Bakeri")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(DS.sidebarTextHi)
-                    .lineLimit(1)
-                Text("Admin Panel")
-                    .font(.system(size: 10))
+        VStack(alignment: .leading, spacing: 8) {
+            Image("Wordmark")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(height: 22)
+                .accessibilityLabel("Bakerï")
+            HStack(spacing: 6) {
+                Text("ADMIN")
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(1.6)
                     .foregroundStyle(DS.sidebarText)
-                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
-            .layoutPriority(1)
-            Spacer(minLength: 6)
-            Circle()
-                .fill(DS.success)
-                .frame(width: 6, height: 6)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 16)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 18)
+        .padding(.top, 22)
+        .padding(.bottom, 16)
     }
 
     // MARK: - Section wrapper
 
     @ViewBuilder
     private func navSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(title.uppercased())
-                .font(.system(size: 9, weight: .semibold))
-                .tracking(0.8)
-                .foregroundStyle(DS.sidebarText.opacity(0.6))
-                .padding(.horizontal, 14)
+                .font(.system(size: 9, weight: .bold))
+                .tracking(1.2)
+                .foregroundStyle(DS.tan)
+                .padding(.horizontal, 20)
                 .padding(.top, 18)
-                .padding(.bottom, 3)
+                .padding(.bottom, 4)
             content()
         }
     }
@@ -112,56 +104,54 @@ struct SidebarView: View {
     ) -> some View {
         let isSelected = selection == item
         return Button { selection = item } label: {
-            HStack(spacing: 0) {
-                // left accent bar
-                Rectangle()
-                    .fill(isSelected ? DS.brand : Color.clear)
-                    .frame(width: 2.5)
-                    .padding(.vertical, 4)
-
-                HStack(spacing: 8) {
-                    Image(systemName: icon)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(isSelected ? DS.brand : DS.sidebarText)
-                        .frame(width: 14)
-                    Text(label)
-                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
-                        .foregroundStyle(isSelected ? DS.sidebarTextHi : DS.sidebarText)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    Spacer(minLength: 4)
-                    if badge > 0 {
-                        Text("\(badge)")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(isSelected ? .white : badgeColor)
-                            .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(isSelected ? badgeColor : badgeColor.opacity(0.15))
-                            .clipShape(Capsule())
-                    }
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(isSelected ? .white : DS.sidebarText)
+                    .frame(width: 16)
+                Text(label)
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? .white : DS.sidebarTextHi.opacity(0.82))
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Spacer(minLength: 4)
+                if badge > 0 {
+                    Text("\(badge)")
+                        .font(.system(size: 9, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(isSelected ? DS.ink : badgeColor)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(isSelected ? Color.white : badgeColor.opacity(0.14))
+                        .clipShape(Capsule())
                 }
-                .padding(.vertical, 7)
-                .padding(.leading, 10)
-                .padding(.trailing, 12)
-                .background(isSelected ? DS.brand.opacity(0.08) : Color.clear)
             }
+            .padding(.vertical, 7)
+            .padding(.horizontal, 10)
+            .background {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isSelected ? DS.ink : Color.clear)
+                    .shadow(color: DS.ink.opacity(isSelected ? 0.18 : 0), radius: 4, y: 2)
+            }
+            .padding(.horizontal, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .animation(.easeOut(duration: 0.15), value: isSelected)
     }
 
     // MARK: - Footer
 
     private var footerBar: some View {
         VStack(spacing: 0) {
-            Divider().background(DS.sidebarBorder)
+            Rectangle().fill(DS.sidebarBorder).frame(height: 1)
             HStack(spacing: 8) {
                 ZStack {
                     Circle()
-                        .fill(DS.brand.opacity(0.12))
+                        .fill(DS.ink)
                         .frame(width: 28, height: 28)
-                    Text("A")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(DS.brand)
+                    Text("B")
+                        .font(.system(size: 12, weight: .heavy))
+                        .foregroundStyle(.white)
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Administrator")
@@ -182,8 +172,8 @@ struct SidebarView: View {
                 }
                 .fixedSize()
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
         }
     }
 }

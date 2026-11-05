@@ -227,7 +227,7 @@ struct AnalyticsView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Analytics").font(.system(size: 30, weight: .bold)).foregroundStyle(DS.textPrimary)
+                Text("Analytics").font(DS.display(30)).tracking(-0.7).foregroundStyle(DS.textPrimary)
                 Text("Financial telemetry and growth metrics").font(.system(size: 13)).foregroundStyle(DS.textSecondary)
             }
             Spacer()
@@ -252,7 +252,7 @@ struct AnalyticsView: View {
             Text(label.uppercased())
                 .font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(DS.textTertiary)
             Text(value)
-                .font(.system(size: 24, weight: .bold, design: .rounded)).foregroundStyle(DS.textPrimary)
+                .font(.system(size: 24, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
             Text(sub).font(.system(size: 11)).foregroundStyle(DS.textSecondary)
             Rectangle().fill(color).frame(height: 3).clipShape(Capsule())
         }

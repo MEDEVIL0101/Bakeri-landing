@@ -189,7 +189,7 @@ struct WebsiteAnalyticsView: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
-                    Text("Website").font(.system(size: 24, weight: .bold)).foregroundStyle(DS.textPrimary)
+                    Text("Website").font(DS.display(30)).tracking(-0.7).foregroundStyle(DS.textPrimary)
                     LiveIndicator()
                     Text("\(stats.liveVisitors) on the site now")
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(DS.textSecondary)
@@ -323,7 +323,7 @@ struct WebsiteAnalyticsView: View {
                             .frame(width: max(4, g.size.width * CGFloat(step.1) / CGFloat(top)))
                     }
                     .frame(height: 18)
-                    Text("\(step.1)").font(.system(size: 12, weight: .bold, design: .rounded))
+                    Text("\(step.1)").font(.system(size: 12, weight: .bold, design: .default))
                         .frame(width: 54, alignment: .trailing)
                     Text(i == 0 ? "" : pct(100.0 * Double(step.1) / Double(top)))
                         .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
@@ -355,7 +355,7 @@ struct WebsiteAnalyticsView: View {
                             ForEach(["25", "50", "75", "100"], id: \.self) { d in
                                 let n = byPage[path]?.first { $0.depth == d }?.visitors ?? 0
                                 VStack(spacing: 2) {
-                                    Text(pct(100.0 * Double(n) / Double(total))).font(.system(size: 11, weight: .semibold, design: .rounded))
+                                    Text(pct(100.0 * Double(n) / Double(total))).font(.system(size: 11, weight: .semibold, design: .default))
                                     Text("\(d)%").font(.system(size: 9)).foregroundStyle(DS.textTertiary)
                                 }
                                 .frame(maxWidth: .infinity)
@@ -422,7 +422,7 @@ struct WebsiteAnalyticsView: View {
                             .font(.system(size: 12, weight: .medium)).lineLimit(1)
                         Spacer()
                         Text(pct(100.0 * Double(item.visitors) / Double(total)))
-                            .font(.system(size: 11, design: .rounded)).foregroundStyle(DS.textSecondary)
+                            .font(.system(size: 11, design: .default)).foregroundStyle(DS.textSecondary)
                     }
                     GeometryReader { g in
                         ZStack(alignment: .leading) {

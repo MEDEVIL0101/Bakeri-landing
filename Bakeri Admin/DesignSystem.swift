@@ -2,7 +2,8 @@
 //  DesignSystem.swift
 //  Bakeri Admin
 //
-//  Design tokens — Bakeri Classic: black, cream, blue, tan-grey.
+//  Design tokens — Bakeri Classic: ink, cream, tan-grey, ice, gold,
+//  with the BAKERÏ wordmark accents for charts and categories.
 //
 
 import SwiftUI
@@ -27,33 +28,52 @@ extension Color {
 // MARK: - Tokens
 
 enum DS {
-    // ── Sidebar — Quiver-style light panel ───────────────────
-    static let sidebarBg        = Color(hex: "#F4F4F6")   // light grey panel
-    static let sidebarBorder    = Color(hex: "#DCDCE0")   // right-edge divider
-    static let sidebarText      = Color(hex: "#6B6B73")   // mid grey
-    static let sidebarTextHi    = Color(hex: "#1C1C1E")   // near-black (selected / title)
+    // ── Bakeri Classic swatches ──────────────────────────────
+    static let ink              = Color(hex: "#1A130F")   // primary buttons, selection, headings
+    static let inkPressed       = Color(hex: "#000000")
+    static let cream            = Color(hex: "#FAF6EE")   // parchment
+    static let tan              = Color(hex: "#A89B8C")   // Classic tan-grey
+    static let ice              = Color(hex: "#D9E3E2")   // pale sage ice
+    static let chip             = Color(hex: "#F1E9DD")   // chip fills, search fields
 
-    // ── Page & cards — white canvas ──────────────────────────
-    static let pageBg           = Color(hex: "#F8F9FA")   // near-white canvas
-    static let cardBg           = Color(hex: "#FFFFFF")   // pure white cards
-    static let cardBorder       = Color(hex: "#E0E0E4")   // 1 px card border
+    // ── Wordmark accents (BAKERÏ) ────────────────────────────
+    static let berry            = Color(hex: "#BC7ABD")   // E
+    static let mint             = Color(hex: "#3FB8AF")   // R (deepened for legibility)
+    static let pink             = Color(hex: "#FF6B8B")   // Ï
 
-    // ── Brand — blue ─────────────────────────────────────────
-    static let brand            = Color(hex: "#3B7EED")   // bakeriBlue CTA
-    static let brandLight       = Color(hex: "#3B7EED").opacity(0.08)
-    static let brandDark        = Color(hex: "#2563C4")   // deep press state
+    // ── Sidebar — warm parchment panel ───────────────────────
+    static let sidebarBg        = Color(hex: "#F3EDE2")
+    static let sidebarBorder    = Color(hex: "#E4DACB")
+    static let sidebarText      = Color(hex: "#6B5F54")
+    static let sidebarTextHi    = Color(hex: "#1A130F")
+
+    // ── Page & cards ─────────────────────────────────────────
+    static let pageBg           = Color(hex: "#FAF6EE")   // cream canvas
+    static let cardBg           = Color(hex: "#FFFFFF")
+    static let cardBorder       = Color(hex: "#ECE3D5")   // warm hairline
+    static let cardBorderStrong = Color(hex: "#DCD0BD")
+
+    // ── Brand accent — Bakeri blue ───────────────────────────
+    static let brand            = Color(hex: "#5F92E6")   // bakeriBlue: links, charts, highlights
+    static let brandLight       = Color(hex: "#5F92E6").opacity(0.10)
+    static let brandDark        = Color(hex: "#3F72C6")
 
     // ── Semantic ─────────────────────────────────────────────
-    static let success          = Color(hex: "#22C55E")   // green
-    static let warning          = Color(hex: "#F59E0B")   // amber
-    static let danger           = Color(hex: "#EF4444")   // red
-    static let info             = Color(hex: "#60A5FA")   // sky blue
-    static let gold             = Color(hex: "#EAB308")   // golden yellow
+    static let success          = Color(hex: "#3F9F6B")
+    static let warning          = Color(hex: "#C97A18")
+    static let danger           = Color(hex: "#D06767")
+    static let info             = Color(hex: "#3FB8AF")
+    static let gold             = Color(hex: "#C49A6C")   // Classic gold
 
     // ── Text ─────────────────────────────────────────────────
-    static let textPrimary      = Color(hex: "#1C1C1E")   // near-black
-    static let textSecondary    = Color(hex: "#48484A")   // dark grey
-    static let textTertiary     = Color(hex: "#8E8E93")   // mid grey
+    static let textPrimary      = Color(hex: "#1A130F")
+    static let textSecondary    = Color(hex: "#6B5F54")
+    static let textTertiary     = Color(hex: "#948577")
+
+    // ── Type ─────────────────────────────────────────────────
+    static func display(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
+        .system(size: size, weight: weight, design: .default)
+    }
 }
 
 // MARK: - Card modifier
@@ -64,15 +84,65 @@ struct CardStyle: ViewModifier {
         content
             .padding(padding)
             .background(DS.cardBg)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(DS.cardBorder, lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.03), radius: 3, x: 0, y: 1)
+            .shadow(color: DS.ink.opacity(0.04), radius: 1, x: 0, y: 1)
+            .shadow(color: DS.ink.opacity(0.05), radius: 10, x: 0, y: 4)
     }
 }
 
 extension View {
     func cardStyle(padding: CGFloat = 20) -> some View { modifier(CardStyle(padding: padding)) }
+}
+
+// MARK: - Buttons
+
+/// Solid black pill — the Bakeri primary button.
+struct InkButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .background(configuration.isPressed ? DS.inkPressed : DS.ink, in: Capsule())
+    }
+}
+
+/// White pill with a warm hairline — the Bakeri secondary button.
+struct OutlineButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(DS.textPrimary)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .background(configuration.isPressed ? DS.chip : DS.cardBg, in: Capsule())
+            .overlay(Capsule().strokeBorder(DS.cardBorderStrong, lineWidth: 1))
+    }
+}
+
+extension ButtonStyle where Self == InkButtonStyle { static var ink: InkButtonStyle { .init() } }
+extension ButtonStyle where Self == OutlineButtonStyle { static var outline: OutlineButtonStyle { .init() } }
+
+// MARK: - Page header
+
+/// Large page title with an optional subtitle, used at the top of each screen.
+struct PageTitle: View {
+    let title: String
+    var subtitle: String? = nil
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(DS.display(28, .bold))
+                .tracking(-0.6)
+                .foregroundStyle(DS.textPrimary)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.system(size: 13))
+                    .foregroundStyle(DS.textSecondary)
+            }
+        }
+    }
 }
 
 // MARK: - Section label
@@ -315,9 +385,9 @@ struct KPICard: View {
             HStack {
                 HStack(spacing: 7) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        Circle()
                             .fill(iconColor.opacity(0.12))
-                            .frame(width: 26, height: 26)
+                            .frame(width: 28, height: 28)
                         Image(systemName: icon)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(iconColor)
@@ -339,13 +409,15 @@ struct KPICard: View {
                 } else if action != nil {
                     Image(systemName: "arrow.right")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(isHovering ? DS.brand : DS.textTertiary)
+                        .foregroundStyle(isHovering ? DS.ink : DS.textTertiary)
                 }
             }
             .padding(.bottom, 14)
 
             Text(value)
-                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .font(DS.display(28, .bold))
+                .tracking(-0.5)
+                .monospacedDigit()
                 .foregroundStyle(DS.textPrimary)
 
             if let sub = subtitle {
@@ -356,8 +428,8 @@ struct KPICard: View {
             }
         }
         .cardStyle()
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(isHovering ? DS.brand.opacity(0.35) : Color.clear, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .strokeBorder(isHovering ? DS.ink.opacity(0.35) : Color.clear, lineWidth: 1.5))
     }
 }
 

@@ -167,7 +167,7 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {
                     Text("Command Centre")
-                        .font(.system(size: 30, weight: .bold))
+                        .font(DS.display(30)).tracking(-0.7)
                         .foregroundStyle(DS.textPrimary)
                     LiveIndicator()
                 }
@@ -271,7 +271,7 @@ struct DashboardView: View {
                 // Total users hero
                 VStack(alignment: .leading, spacing: 4) {
                     Text("\(segUsers)")
-                        .font(.system(size: 52, weight: .bold, design: .rounded))
+                        .font(.system(size: 52, weight: .bold, design: .default))
                         .foregroundStyle(DS.textPrimary)
                     Text(range == .allTime ? "Total Network Users" : "New users · \(range.phrase)")
                         .font(.system(size: 13))
@@ -331,7 +331,7 @@ struct DashboardView: View {
                 }
             }
             Text("\(count)")
-                .font(.system(size: 32, weight: .bold, design: .rounded))
+                .font(.system(size: 32, weight: .bold, design: .default))
                 .foregroundStyle(DS.textPrimary)
             Text(String(format: range == .allTime ? "%.1f%% of network" : "%.1f%% of new users", pct * 100))
                 .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
@@ -448,7 +448,7 @@ struct DashboardView: View {
                                     .rotationEffect(.degrees(-90))
                                     .frame(width: 64, height: 64)
                                 Text("\(Int(resolvedPct * 100))%")
-                                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                                    .font(.system(size: 14, weight: .bold, design: .default))
                                     .foregroundStyle(DS.textPrimary)
                             }
                             VStack(alignment: .leading, spacing: 4) {
@@ -494,7 +494,7 @@ struct DashboardView: View {
                         Text("Gross Transaction Volume")
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
                         Text(formatCurrency(filteredMetrics.map(\.gtv).reduce(0, +)))
-                            .font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(DS.textPrimary)
+                            .font(.system(size: 22, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
                     }
                     Chart(filteredMetrics) { m in
                         LineMark(
@@ -540,7 +540,7 @@ struct DashboardView: View {
                         Text("Order Volume")
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
                         Text("\(filteredMetrics.map(\.orders).reduce(0, +)) orders")
-                            .font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(DS.textPrimary)
+                            .font(.system(size: 22, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
                     }
                     Chart(filteredMetrics) { m in
                         BarMark(
@@ -581,7 +581,7 @@ struct DashboardView: View {
                         Text("New Registrations")
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
                         Text("\(filteredMetrics.map(\.newUsers).reduce(0, +)) users")
-                            .font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(DS.textPrimary)
+                            .font(.system(size: 22, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
                     }
                     Chart(filteredMetrics) { m in
                         AreaMark(
