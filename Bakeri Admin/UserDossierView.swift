@@ -156,7 +156,7 @@ struct UserDossierView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     Text(user.displayName).font(.system(size: 20, weight: .bold)).foregroundStyle(DS.textPrimary)
-                    RoleBadge(isBaker: user.isBaker).fixedSize()
+                    RoleBadge(isBaker: user.isBaker, setupUnfinished: user.setupUnfinished).fixedSize()
                     UserStatusBadge(status: user.accountStatus).fixedSize()
                 }
                 if let bakery = user.bakeryName {

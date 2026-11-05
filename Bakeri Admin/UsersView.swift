@@ -27,7 +27,8 @@ struct UsersView: View {
         var r = users
         switch roleFilter {
         case .bakers: r = r.filter { $0.isBaker }
-        case .buyers:  r = r.filter { !$0.isBaker }
+        case .buyers:  r = r.filter { !$0.isBaker && !$0.setupUnfinished }
+        case .unfinished: r = r.filter { $0.setupUnfinished }
         case .all:     break
         }
         switch planFilter {
@@ -109,7 +110,7 @@ struct UsersView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("All Users").font(.system(size: 18, weight: .bold)).foregroundStyle(DS.textPrimary)
-                    Text("\(filtered.count) shown · \(users.filter { $0.isBaker }.count) bakers · \(users.filter { !$0.isBaker }.count) buyers")
+                    Text("\(filtered.count) shown · \(users.filter { $0.isBaker }.count) bakers · \(users.filter(\.setupUnfinished).count) didn't finish setup · \(users.filter { !$0.isBaker && !$0.setupUnfinished }.count) buyers")
                         .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
                     Text(planSummary)
                         .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
@@ -140,11 +141,12 @@ struct UsersView: View {
                 Picker("Role", selection: $roleFilter) {
                     Text("All").tag(RoleFilter.all)
                     Text("Bakers").tag(RoleFilter.bakers)
+                    Text("Setup unfinished").tag(RoleFilter.unfinished)
                     Text("Buyers").tag(RoleFilter.buyers)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 180)
+                .frame(width: 330)
 
                 Picker("Plan", selection: $planFilter) {
                     Text("All plans").tag(PlanFilter.all)
@@ -232,9 +234,9 @@ struct UsersView: View {
             .width(min: 220, ideal: 300)
 
             TableColumn("Role", sortUsing: KeyPathComparator(\.roleSortKey)) { user in
-                RoleBadge(isBaker: user.isBaker).fixedSize()
+                RoleBadge(isBaker: user.isBaker, setupUnfinished: user.setupUnfinished).fixedSize()
             }
-            .width(min: 70, ideal: 84, max: 110)
+            .width(min: 70, ideal: 110, max: 140)
 
             TableColumn("Plan", sortUsing: KeyPathComparator(\.planSortRank)) { user in
                 HStack(spacing: 6) {
@@ -399,6 +401,6 @@ struct UsersView: View {
         return nil
     }
 
-    enum RoleFilter { case all, bakers, buyers }
+    enum RoleFilter { case all, bakers, unfinished, buyers }
     enum PlanFilter { case all, pro, starter, freeStarter, trialing, none }
 }

@@ -349,6 +349,9 @@ struct AdminUser: Identifiable {
     var displayName: String { profile?.user_name ?? String(email.split(separator: "@").first ?? "Unknown") }
     var bakeryName: String?  { profile?.business_name }
     var isBaker: Bool        { !(profile?.business_name ?? "").isEmpty }
+    /// Signed up on the web but never finished setup, so there's no profile row
+    /// yet. Web sign-ups are vendor-only, so these are vendors, not buyers.
+    var setupUnfinished: Bool { profile == nil }
     var location: String     { profile?.location ?? "Unknown" }
     var stripeConnected: Bool { profile?.stripe_connect_onboarding_complete ?? false }
     var stripeStarted: Bool  { profile?.stripe_connect_account_id != nil }

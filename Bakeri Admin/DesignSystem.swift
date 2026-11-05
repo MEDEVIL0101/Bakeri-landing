@@ -204,7 +204,25 @@ struct UserStatusBadge: View {
 
 struct RoleBadge: View {
     let isBaker: Bool
+    var setupUnfinished: Bool = false
     var body: some View {
+        if setupUnfinished {
+            HStack(spacing: 4) {
+                Image(systemName: "hourglass").font(.system(size: 9, weight: .bold))
+                Text("Setup unfinished").font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(DS.warning)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(DS.warning.opacity(0.10))
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(DS.warning.opacity(0.25), lineWidth: 0.5))
+            .help("Signed up but never finished setting up their shop")
+        } else {
+            badge
+        }
+    }
+
+    private var badge: some View {
         HStack(spacing: 4) {
             Image(systemName: isBaker ? "oven.fill" : "cart.fill")
                 .font(.system(size: 9, weight: .bold))
