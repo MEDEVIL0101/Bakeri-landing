@@ -10,6 +10,8 @@ import SwiftUI
 struct SidebarView: View {
     @Binding var selection: SidebarItem?
     let stats: BakeriDashboardStats
+    /// Called on every click, including the screen already open, so it can go back to its top level.
+    var onSelect: (SidebarItem) -> Void = { _ in }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -106,7 +108,7 @@ struct SidebarView: View {
         badge: Int = 0, badgeColor: Color = DS.warning
     ) -> some View {
         let isSelected = selection == item
-        return Button { selection = item } label: {
+        return Button { selection = item; onSelect(item) } label: {
             HStack(spacing: 9) {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .medium))

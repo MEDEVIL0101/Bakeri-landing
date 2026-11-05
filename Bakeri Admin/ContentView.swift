@@ -17,16 +17,26 @@ struct ContentView: View {
     @State private var selectedTicket: FeedbackTicket?
     @State private var selectedOrder: AdminOrder?
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    /// Bumped on every sidebar click so the screen rebuilds at its top level,
+    /// however deep it was (drill-downs, open dossiers, detail panes).
+    @State private var navReset = 0
 
     @State private var stats = MockData.stats
     @State private var isLoadingStats = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            SidebarView(selection: $sidebarSelection, stats: stats)
+            SidebarView(selection: $sidebarSelection, stats: stats, onSelect: { _ in
+                selectedUser = nil
+                storefrontUser = nil
+                selectedTicket = nil
+                selectedOrder = nil
+                navReset += 1
+            })
                 .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 240)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
+            Group {
             switch sidebarSelection {
             case .dashboard, .none:
                 DashboardView(
@@ -92,6 +102,8 @@ struct ContentView: View {
             case .crm:
                 CRMView()
             }
+            }
+            .id(navReset)
         }
         .task {
             await loadStats()
