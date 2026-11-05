@@ -22,6 +22,8 @@ enum SidebarItem: String, CaseIterable, Hashable {
     case userMap
     case support
     case crm
+    case acquisition
+    case customers
 }
 
 // MARK: - Enums with display helpers

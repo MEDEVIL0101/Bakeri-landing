@@ -433,6 +433,48 @@ final class SupabaseAdminService: ObservableObject {
         return try JSONDecoder().decode(IntelSnapshot.self, from: try await checked(req))
     }
 
+    // MARK: - Acquisition + Customer Picture
+
+    func fetchCustomerProfiles() async throws -> [CustomerProfile] {
+        let req = request(path: "/rest/v1/rpc/admin_customer_profiles", method: "POST", body: Data("{}".utf8))
+        return try JSONDecoder().decode([CustomerProfile].self, from: try await checked(req))
+    }
+
+    func fetchAcquisitionWeekly(weeks: Int = 12) async throws -> [AcqWeek] {
+        let body = try JSONSerialization.data(withJSONObject: ["p_weeks": weeks])
+        let req = request(path: "/rest/v1/rpc/admin_acquisition_weekly", method: "POST", body: body)
+        return try JSONDecoder().decode([AcqWeek].self, from: try await checked(req))
+    }
+
+    /// Rows of an acq_* table, in the given PostgREST order.
+    func acqFetch<T: Decodable>(_ table: String, order: String) async throws -> [T] {
+        let req = request(path: "/rest/v1/\(table)", query: ["select": "*", "order": order])
+        return try JSONDecoder().decode([T].self, from: try await checked(req))
+    }
+
+    func acqInsert<T: Decodable>(_ table: String, _ fields: [String: Any]) async throws -> T {
+        let req = request(path: "/rest/v1/\(table)", method: "POST",
+                          body: try JSONSerialization.data(withJSONObject: fields))
+        guard let row = try JSONDecoder().decode([T].self, from: try await checked(req)).first
+        else { throw AdminError.notFound }
+        return row
+    }
+
+    /// Patches one row (matched on `key`, "id" by default) and returns it. NSNull clears a column.
+    func acqUpdate<T: Decodable>(_ table: String, match value: String, key: String = "id",
+                                 _ fields: [String: Any]) async throws -> T {
+        let req = request(path: "/rest/v1/\(table)", method: "PATCH", query: [key: "eq.\(value)"],
+                          body: try JSONSerialization.data(withJSONObject: fields))
+        guard let row = try JSONDecoder().decode([T].self, from: try await checked(req)).first
+        else { throw AdminError.notFound }
+        return row
+    }
+
+    func acqDelete(_ table: String, id: UUID) async throws {
+        let req = request(path: "/rest/v1/\(table)", method: "DELETE", query: ["id": "eq.\(id.uuidString)"])
+        _ = try await checked(req)
+    }
+
     func fetchFeatureUsage() async throws -> UsageSnapshot {
         let req = request(path: "/rest/v1/rpc/admin_feature_usage", method: "POST", body: Data("{}".utf8))
         return try JSONDecoder().decode(UsageSnapshot.self, from: try await checked(req))

@@ -51,6 +51,13 @@ struct ContentView: View {
                     onOpenPipeline: { sidebarSelection = .crm }
                 )
 
+            case .acquisition:
+                AcquisitionView(onOpenPipeline: { sidebarSelection = .crm },
+                                onOpenCustomers: { sidebarSelection = .customers })
+
+            case .customers:
+                CustomerPictureView(onNavigateToUser: { userId in Task { await navigateToUser(userId) } })
+
             case .usage:
                 UsageView(onNavigateToUser: { userId in Task { await navigateToUser(userId) } })
 
