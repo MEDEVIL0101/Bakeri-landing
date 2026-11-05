@@ -4,7 +4,9 @@
 //
 //  Who our customers really are. Every vendor sorted into a customer type by
 //  behaviour, the types compared trait by trait, every vendor scored against
-//  the ICP, the written ICP, and customer interviews.
+//  the ICP, the written ICP, and customer interviews. Everything drills
+//  down: a type opens its own page, any breakdown value narrows further, any
+//  vendor opens their profile (CustomerExploreViews.swift).
 //
 
 import SwiftUI
@@ -20,18 +22,46 @@ struct CustomerPictureView: View {
     @State private var icpDirty = false
     @State private var isLoading = false
     @State private var errorText: String?
-    @State private var segmentFilter: CustomerSegment?
-    @State private var sort: FitSort = .fit
+    @State private var path: [CPRoute] = []
     @State private var editingInterview: AcqInterview?
     @State private var addingInterview = false
-
-    enum FitSort: String, CaseIterable { case fit = "ICP fit", value = "Order value", checkout = "Checkout share", recent = "Last order" }
 
     private var me: CRMTeammate { CRMTeammate(rawValue: meRaw) ?? .harvey }
     private var stats: [SegmentStats] { SegmentStats.all(profiles) }
     private var icpStats: SegmentStats? { stats.first { $0.segment == .creatorSeller } }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if !path.isEmpty { CPBreadcrumbs(path: $path, profiles: profiles) }
+            NavigationStack(path: $path) {
+                overview
+                    .navigationDestination(for: CPRoute.self) { route in destination(route) }
+            }
+        }
+        .task { await load() }
+        .sheet(item: $editingInterview) { iv in
+            InterviewSheet(interview: iv, me: me) { saved in replaceInterview(saved) }
+        }
+        .sheet(isPresented: $addingInterview) {
+            InterviewSheet(interview: nil, me: me) { saved in interviews.insert(saved, at: 0) }
+        }
+    }
+
+    @ViewBuilder
+    private func destination(_ route: CPRoute) -> some View {
+        switch route {
+        case .cohort(let q):
+            CPCohortView(query: q, profiles: profiles, path: $path)
+        case .vendor(let id):
+            if let v = profiles.first(where: { $0.id == id }) {
+                CPVendorView(vendor: v, profiles: profiles, path: $path, onOpenDossier: onNavigateToUser)
+            } else {
+                EmptyDetailView(icon: "person.crop.circle.badge.questionmark", message: "Vendor not found.")
+            }
+        }
+    }
+
+    private var overview: some View {
         ZStack {
             DS.pageBg.ignoresSafeArea()
             ScrollView {
@@ -55,13 +85,6 @@ struct CustomerPictureView: View {
                 }
                 .padding(28)
             }
-        }
-        .task { await load() }
-        .sheet(item: $editingInterview) { iv in
-            InterviewSheet(interview: iv, me: me) { saved in replaceInterview(saved) }
-        }
-        .sheet(isPresented: $addingInterview) {
-            InterviewSheet(interview: nil, me: me) { saved in interviews.insert(saved, at: 0) }
         }
     }
 
@@ -128,7 +151,12 @@ struct CustomerPictureView: View {
     /// Live traits of the creator sellers: the measured version of the ICP.
     private var benchmarkCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: "What the ICP looks like in the data")
+            HStack {
+                SectionLabel(text: "What the ICP looks like in the data")
+                Spacer()
+                Button("Explore") { path.append(.cohort(CPQuery(segment: .creatorSeller))) }
+                    .buttonStyle(.link).font(.system(size: 11))
+            }
             if let s = icpStats, s.count > 0 {
                 Text("\(s.count) creator seller\(s.count == 1 ? "" : "s"): \(s.members.prefix(3).map(\.displayName).joined(separator: ", "))")
                     .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
@@ -180,7 +208,7 @@ struct CustomerPictureView: View {
             HStack {
                 SectionLabel(text: "Customer types")
                 Spacer()
-                Text("Sorted by behaviour: how they get paid, what they sell, how often. Click a type to filter the table.")
+                Text("Sorted by behaviour: how they get paid, what they sell, how often. Click a type to explore it.")
                     .font(.system(size: 10)).foregroundStyle(DS.textTertiary)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
@@ -190,8 +218,7 @@ struct CustomerPictureView: View {
     }
 
     private func segmentCard(_ s: SegmentStats) -> some View {
-        let selected = segmentFilter == s.segment
-        return Button { segmentFilter = selected ? nil : s.segment } label: {
+        return Button { path.append(.cohort(CPQuery(segment: s.segment))) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Image(systemName: s.segment.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
@@ -202,6 +229,7 @@ struct CustomerPictureView: View {
                     }
                     Spacer()
                     Text("\(s.count)").font(DS.display(26)).monospacedDigit().foregroundStyle(DS.textPrimary)
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.textTertiary)
                 }
                 Text(s.segment.summary).font(.system(size: 11)).foregroundStyle(DS.textSecondary)
                     .fixedSize(horizontal: false, vertical: true).lineLimit(3)
@@ -217,7 +245,7 @@ struct CustomerPictureView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardStyle(padding: 16)
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? DS.ink : .clear, lineWidth: 2))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -256,11 +284,14 @@ struct CustomerPictureView: View {
                     GridRow {
                         Text("").frame(width: 170, alignment: .leading)
                         ForEach(cols) { c in
-                            HStack(spacing: 5) {
-                                Circle().fill(c.segment.color).frame(width: 7, height: 7)
-                                Text(c.segment.label).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                            Button { path.append(.cohort(CPQuery(segment: c.segment))) } label: {
+                                HStack(spacing: 5) {
+                                    Circle().fill(c.segment.color).frame(width: 7, height: 7)
+                                    Text(c.segment.label).font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.brand).lineLimit(1)
+                                }
+                                .frame(width: 150, alignment: .leading).padding(.vertical, 6)
                             }
-                            .frame(width: 150, alignment: .leading).padding(.vertical, 6)
+                            .buttonStyle(.plain)
                         }
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
@@ -284,84 +315,18 @@ struct CustomerPictureView: View {
 
     // MARK: - Vendor table
 
-    private var tableRows: [CustomerProfile] {
-        let base = segmentFilter.map { seg in profiles.filter { $0.segment == seg } } ?? profiles
-        switch sort {
-        case .fit:      return base.sorted { $0.icpFit.score > $1.icpFit.score }
-        case .value:    return base.sorted { $0.value_total > $1.value_total }
-        case .checkout: return base.sorted { $0.checkoutShare > $1.checkoutShare }
-        case .recent:   return base.sorted { ($0.lastOrder ?? .distantPast) > ($1.lastOrder ?? .distantPast) }
-        }
-    }
-
     private var vendorTable: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                SectionLabel(text: segmentFilter.map { "\($0.label) · ICP fit" } ?? "Every vendor · ICP fit")
-                if segmentFilter != nil {
-                    Button("Show all") { segmentFilter = nil }.buttonStyle(.link).font(.system(size: 11))
-                }
+                SectionLabel(text: "Every vendor · ICP fit")
                 Spacer()
-                Picker("Sort", selection: $sort) {
-                    ForEach(FitSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .frame(width: 180)
+                Button("Explore all vendors") { path.append(.cohort(CPQuery())) }
+                    .buttonStyle(.link).font(.system(size: 11))
             }
-            HStack(spacing: 0) {
-                head("Vendor", 220); head("Type", 150); head("ICP fit", 70); head("Order value", 90)
-                head("Checkout", 70); head("Avg order", 80); head("Top source", 80); head("Why", nil)
-            }
-            Divider()
-            ForEach(tableRows) { p in
-                let fit = p.icpFit
-                Button { onNavigateToUser(p.id) } label: {
-                    HStack(spacing: 0) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(p.displayName).font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textPrimary).lineLimit(1)
-                            Text(p.location ?? "—").font(.system(size: 10)).foregroundStyle(DS.textTertiary).lineLimit(1)
-                        }
-                        .frame(width: 220, alignment: .leading)
-                        HStack(spacing: 5) {
-                            Circle().fill(p.segment.color).frame(width: 7, height: 7)
-                            Text(p.segment.label).font(.system(size: 11)).foregroundStyle(DS.textSecondary).lineLimit(1)
-                        }
-                        .frame(width: 150, alignment: .leading)
-                        fitBadge(fit.score).frame(width: 70, alignment: .leading)
-                        cell(Intel.money(p.value_total), 90)
-                        cell(p.value_total > 0 ? Intel.pct(p.checkoutShare) : "—", 70)
-                        cell(p.orders_total > 0 ? Intel.money(p.avgOrder) : "—", 80)
-                        cell(p.topSource, 80)
-                        Text(fit.reasons.prefix(3).joined(separator: " · "))
-                            .font(.system(size: 10.5)).foregroundStyle(DS.textSecondary).lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(fit.reasons.joined(separator: "\n"))
-                Rectangle().fill(DS.cardBorder.opacity(0.6)).frame(height: 0.5)
-            }
+            CPVendorTable(rows: profiles, onOpen: { path.append(.vendor($0.id)) },
+                          onOpenSegment: { path.append(.cohort(CPQuery(segment: $0))) })
         }
         .cardStyle()
-    }
-
-    private func head(_ t: String, _ w: CGFloat?) -> some View {
-        Text(t.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.6).foregroundStyle(DS.textTertiary)
-            .frame(width: w, alignment: .leading)
-            .frame(maxWidth: w == nil ? .infinity : nil, alignment: .leading)
-    }
-
-    private func cell(_ t: String, _ w: CGFloat) -> some View {
-        Text(t).font(.system(size: 12)).monospacedDigit().foregroundStyle(DS.textPrimary).frame(width: w, alignment: .leading)
-    }
-
-    private func fitBadge(_ score: Int) -> some View {
-        let color = score >= 60 ? DS.success : score >= 35 ? DS.gold : DS.textTertiary
-        return Text("\(score)").font(.system(size: 11, weight: .bold)).monospacedDigit()
-            .foregroundStyle(color)
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(color.opacity(0.12), in: Capsule())
     }
 
     // MARK: - Interviews

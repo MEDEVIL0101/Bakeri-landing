@@ -400,3 +400,176 @@ struct AcqNote: Codable {
     var updated_by: String?
     var updated_at: String
 }
+
+// MARK: - Drill-down (Customer Picture)
+
+/// One filter in a drill-down. Cohorts stack these as you click deeper.
+enum CPFacet: Hashable {
+    case activity(String)
+    case checkout(String)
+    case fit(String)
+    case source(String)
+    case listing(String)
+    case city(String)
+    case stripe(Bool)
+    case referred(Bool)
+    case plan(String)
+
+    var label: String {
+        switch self {
+        case .activity(let v), .checkout(let v), .fit(let v), .source(let v), .city(let v), .plan(let v): return v
+        case .listing(let v): return "Sells \(CPFacet.listingLabel(v).lowercased())"
+        case .stripe(let on): return on ? "Stripe connected" : "No Stripe"
+        case .referred(let on): return on ? "Referred by a vendor" : "Not referred"
+        }
+    }
+
+    func matches(_ p: CustomerProfile) -> Bool {
+        switch self {
+        case .activity(let v):  return CPDimension.activity.values(p).contains(v)
+        case .checkout(let v):  return CPDimension.checkout.values(p).contains(v)
+        case .fit(let v):       return CPDimension.fit.values(p).contains(v)
+        case .source(let v):    return p.topSource == v
+        case .listing(let v):   return CPDimension.listings.values(p).contains(CPFacet.listingLabel(v))
+        case .city(let v):      return (p.location ?? "Unknown") == v
+        case .stripe(let on):   return p.stripe_ready == on
+        case .referred(let on): return (p.referrer != nil) == on
+        case .plan(let v):      return CPDimension.plan.values(p).contains(v)
+        }
+    }
+
+    static func listingLabel(_ kind: String) -> String {
+        switch kind {
+        case "digital":   return "Digital"
+        case "custom":    return "Custom"
+        case "ready_now": return "Ready Now"
+        case "preorder":  return "Pre-order"
+        case "physical":  return "Shipped"
+        default:          return kind
+        }
+    }
+}
+
+/// The ways a cohort can be broken down. Each value is clickable into a facet.
+enum CPDimension: String, CaseIterable, Identifiable {
+    case segment, activity, checkout, fit, source, listings, city, stripe, referred, plan
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .segment:  return "Customer type"
+        case .activity: return "Selling activity"
+        case .checkout: return "Uses checkout"
+        case .fit:      return "ICP fit"
+        case .source:   return "Main traffic source"
+        case .listings: return "Sells"
+        case .city:     return "Location"
+        case .stripe:   return "Stripe"
+        case .referred: return "How they joined"
+        case .plan:     return "Plan"
+        }
+    }
+
+    /// The group(s) a vendor falls into. Listings can be several at once.
+    func values(_ p: CustomerProfile) -> [String] {
+        switch self {
+        case .segment: return [p.segment.label]
+        case .activity:
+            guard let d = p.daysSinceOrder else { return ["Never sold"] }
+            return [d <= 30 ? "Sold in the last 30 days" : d <= 90 ? "Last sale 31–90 days ago" : "No sale in 90+ days"]
+        case .checkout:
+            if p.value_total == 0 { return ["No sales yet"] }
+            return [p.checkoutShare >= 0.5 ? "Mostly through checkout" : p.value_checkout > 0 ? "Some checkout" : "Never through checkout"]
+        case .fit:
+            let s = p.icpFit.score
+            return [s >= 60 ? "Strong fit (60+)" : s >= 35 ? "Some fit (35–59)" : "Weak fit (under 35)"]
+        case .source: return [p.topSource == "—" ? "No storefront visits" : p.topSource]
+        case .listings:
+            var out: [String] = []
+            if p.l_digital > 0 { out.append("Digital") }
+            if p.l_custom > 0 { out.append("Custom") }
+            if p.l_ready_now > 0 { out.append("Ready Now") }
+            if p.l_preorder > 0 { out.append("Pre-order") }
+            if p.l_physical > 0 { out.append("Shipped") }
+            return out.isEmpty ? ["No listings"] : out
+        case .city: return [p.location ?? "Unknown"]
+        case .stripe: return [p.stripe_ready ? "Stripe connected" : "No Stripe"]
+        case .referred: return [p.referrer != nil ? "Referred by a vendor" : "Not referred"]
+        case .plan:
+            if p.grandfathered { return ["Grandfathered"] }
+            switch p.plan_status {
+            case "trialing": return ["On trial"]
+            case "active":   return [(p.plan_tier ?? "Paid").capitalized]
+            default:         return ["No plan"]
+            }
+        }
+    }
+
+    /// The facet a click on `value` adds. nil for customer type (that opens the type instead).
+    func facet(_ value: String) -> CPFacet? {
+        switch self {
+        case .segment:  return nil
+        case .activity: return .activity(value)
+        case .checkout: return .checkout(value)
+        case .fit:      return .fit(value)
+        case .source:   return value == "No storefront visits" ? .source("—") : .source(value)
+        case .listings:
+            let kind = ["Digital": "digital", "Custom": "custom", "Ready Now": "ready_now",
+                        "Pre-order": "preorder", "Shipped": "physical"][value]
+            return kind.map { .listing($0) }
+        case .city:     return .city(value)
+        case .stripe:   return .stripe(value == "Stripe connected")
+        case .referred: return .referred(value == "Referred by a vendor")
+        case .plan:     return .plan(value)
+        }
+    }
+}
+
+/// A slice of vendors: an optional customer type plus any number of facets.
+struct CPQuery: Hashable {
+    var segment: CustomerSegment?
+    var facets: [CPFacet] = []
+
+    var title: String {
+        var parts: [String] = []
+        if let segment { parts.append(segment.label) }
+        parts += facets.map(\.label)
+        return parts.isEmpty ? "All vendors" : parts.joined(separator: " · ")
+    }
+
+    func adding(_ f: CPFacet) -> CPQuery {
+        var q = self
+        if !q.facets.contains(f) { q.facets.append(f) }
+        return q
+    }
+
+    func matches(_ p: CustomerProfile) -> Bool {
+        if let segment, p.segment != segment { return false }
+        return facets.allSatisfy { $0.matches(p) }
+    }
+}
+
+enum CPRoute: Hashable {
+    case cohort(CPQuery)
+    case vendor(UUID)
+
+    var crumb: String {
+        switch self {
+        case .cohort(let q): return q.facets.last?.label ?? q.segment?.label ?? "All vendors"
+        case .vendor:        return "Vendor"
+        }
+    }
+}
+
+extension CustomerProfile {
+    /// Distance on behaviour, for "vendors like this one".
+    func distance(to o: CustomerProfile) -> Double {
+        func d(_ a: Double, _ b: Double) -> Double { (a - b) * (a - b) }
+        let logAvg = { (x: Double) in log10(max(1, x)) / 3 }
+        var s = d(checkoutShare, o.checkoutShare) * 2 + d(socialShare, o.socialShare)
+        s += d(logAvg(avgOrder), logAvg(o.avgOrder)) + d(min(1, Double(active_months) / 6), min(1, Double(o.active_months) / 6))
+        s += d(l_digital > 0 ? 1 : 0, o.l_digital > 0 ? 1 : 0) * 0.5 + d(l_custom > 0 ? 1 : 0, o.l_custom > 0 ? 1 : 0) * 0.5
+        s += d(stripe_ready ? 1 : 0, o.stripe_ready ? 1 : 0) * 0.5
+        return s.squareRoot()
+    }
+}
