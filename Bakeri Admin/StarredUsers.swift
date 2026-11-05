@@ -4,8 +4,10 @@
 //
 //  Users the admin has starred to keep an eye on, and Bakeri's own team
 //  accounts (Harvey 2026-11-02). Team accounts sit at the very top of the
-//  Users list (collapsible), then starred ones. Saved on this Mac only
-//  (UserDefaults) — the admin app has one user.
+//  Users list (collapsible), then starred ones. Stars are saved on this Mac
+//  (UserDefaults). Team accounts are shared in admin_team_accounts so every
+//  admin analytics function can leave them out (Harvey 2026-11-05); this Mac
+//  keeps a copy so the list draws before the network answers.
 //
 
 import SwiftUI
@@ -31,6 +33,14 @@ final class StarredUsers: ObservableObject {
         ids = load("starredUserIDs")
         teamIDs = load("teamUserIDs")
         teamCollapsed = UserDefaults.standard.bool(forKey: "teamCollapsed")
+        Task { await syncTeam() }
+    }
+
+    /// The database is the source of truth for team accounts.
+    func syncTeam() async {
+        guard let remote = try? await SupabaseAdminService.shared.fetchTeamAccountIDs() else { return }
+        teamIDs = remote
+        UserDefaults.standard.set(remote.map(\.uuidString), forKey: teamKey)
     }
 
     func contains(_ id: UUID) -> Bool { ids.contains(id) }
@@ -42,8 +52,13 @@ final class StarredUsers: ObservableObject {
     }
 
     func toggleTeam(_ id: UUID) {
-        if teamIDs.contains(id) { teamIDs.remove(id) } else { teamIDs.insert(id) }
+        let makeTeam = !teamIDs.contains(id)
+        if makeTeam { teamIDs.insert(id) } else { teamIDs.remove(id) }
         UserDefaults.standard.set(teamIDs.map(\.uuidString), forKey: teamKey)
+        Task {
+            do { try await SupabaseAdminService.shared.setTeamAccount(id, isTeam: makeTeam) }
+            catch { await syncTeam() }   // put the list back to what the database holds
+        }
     }
 }
 

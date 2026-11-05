@@ -190,11 +190,13 @@ final class SupabaseAdminService: ObservableObject {
         let ordersReq = request(path: "/rest/v1/orders", query: [
             "order_source": "eq.marketplace",
             "is_paid":      "eq.true",
-            "select":       "id"
+            "select":       "id,user_id"
         ])
         let (ordersData, _) = try await URLSession.shared.data(for: ordersReq)
-        struct IdOnly: Codable { let id: UUID }
-        let orderIds = (try? JSONDecoder().decode([IdOnly].self, from: ordersData))?.map { $0.id } ?? []
+        struct IdOnly: Codable { let id: UUID; let user_id: UUID? }
+        let team = (try? await fetchTeamAccountIDs()) ?? []
+        let orderIds = (try? JSONDecoder().decode([IdOnly].self, from: ordersData))?
+            .filter { $0.user_id.map { !team.contains($0) } ?? true }.map { $0.id } ?? []
         guard !orderIds.isEmpty else { return 0 }
 
         // Step 2: sum line items for those orders
@@ -431,6 +433,24 @@ final class SupabaseAdminService: ObservableObject {
     func fetchIntelligence() async throws -> IntelSnapshot {
         let req = request(path: "/rest/v1/rpc/admin_intelligence", method: "POST", body: Data("{}".utf8))
         return try JSONDecoder().decode(IntelSnapshot.self, from: try await checked(req))
+    }
+
+    // MARK: - Team accounts (left out of every admin analytics function)
+
+    func fetchTeamAccountIDs() async throws -> Set<UUID> {
+        struct Row: Decodable { let user_id: UUID }
+        let req = request(path: "/rest/v1/admin_team_accounts", query: ["select": "user_id"])
+        return Set(try JSONDecoder().decode([Row].self, from: try await checked(req)).map(\.user_id))
+    }
+
+    func setTeamAccount(_ id: UUID, isTeam: Bool) async throws {
+        let req = isTeam
+            ? request(path: "/rest/v1/admin_team_accounts", method: "POST", query: ["on_conflict": "user_id"],
+                      body: try JSONSerialization.data(withJSONObject: ["user_id": id.uuidString]))
+            : request(path: "/rest/v1/admin_team_accounts", method: "DELETE", query: ["user_id": "eq.\(id.uuidString)"])
+        var r = req
+        if isTeam { r.setValue("resolution=ignore-duplicates,return=minimal", forHTTPHeaderField: "Prefer") }
+        _ = try await checked(r)
     }
 
     // MARK: - Acquisition + Customer Picture
@@ -847,8 +867,13 @@ final class SupabaseAdminService: ObservableObject {
         async let tickets     = (try? fetchFeedback()) ?? []
         async let listings    = (try? fetchListings()) ?? []
         async let gtv         = (try? fetchMarketplaceGTV()) ?? 0
+        async let teamIDs     = (try? fetchTeamAccountIDs()) ?? []
 
-        let (p, o, t, l, g) = await (profiles, orders, tickets, listings, gtv)
+        // Team accounts (our own shops and tests) aren't customers.
+        let (allP, allO, t, allL, g, team) = await (profiles, orders, tickets, listings, gtv, teamIDs)
+        let p = allP.filter { !team.contains($0.id) }
+        let o = allO.filter { !team.contains($0.user_id) }
+        let l = allL.filter { !team.contains($0.user_id) }
 
         var s = BakeriDashboardStats()
         s.totalBakers = p.filter { !($0.business_name ?? "").isEmpty }.count

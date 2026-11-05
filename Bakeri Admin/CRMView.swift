@@ -58,6 +58,7 @@ struct CRMView: View {
         prospects.filter { p in
             if !search.isEmpty && !p.matches(search) { return false }
             if !fitFilter.includes(p.crmFit) { return false }
+            if let uid = p.user_id, StarredUsers.shared.isTeam(uid) { return false }
             switch ownerFilter {
             case .all:        return true
             case .mine:       return p.owner == me.rawValue

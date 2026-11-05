@@ -378,7 +378,7 @@ struct IntelligenceView: View {
             async let s = SupabaseAdminService.shared.fetchIntelligence()
             async let p = SupabaseAdminService.shared.fetchProspects()
             snapshot = try await s
-            prospects = (try? await p) ?? []
+            prospects = ((try? await p) ?? []).filter { $0.user_id.map { !StarredUsers.shared.isTeam($0) } ?? true }
             errorText = nil
         } catch {
             errorText = "Couldn't load: \(error.localizedDescription)"
