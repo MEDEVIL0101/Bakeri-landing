@@ -453,6 +453,15 @@ final class SupabaseAdminService: ObservableObject {
         return row
     }
 
+    /// Adds a prospect by hand (a creator found on social, a referral) and returns the saved row.
+    func insertProspect(_ fields: [String: Any]) async throws -> CRMProspect {
+        let req = request(path: "/rest/v1/crm_prospects", method: "POST",
+                          body: try JSONSerialization.data(withJSONObject: fields))
+        guard let row = try JSONDecoder().decode([CRMProspect].self, from: try await checked(req)).first
+        else { throw AdminError.notFound }
+        return row
+    }
+
     func fetchActivities(prospectId: UUID) async throws -> [CRMActivity] {
         let req = request(path: "/rest/v1/crm_activities", query: [
             "select": "*", "prospect_id": "eq.\(prospectId.uuidString)", "order": "created_at.desc"

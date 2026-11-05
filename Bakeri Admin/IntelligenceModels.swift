@@ -322,8 +322,18 @@ extension CRMProspect {
         case .won:        return 100
         case .lost:       return 0
         }
-        if hasAccount { s += 15 }
-        if sources.contains("vendor_application") { s += 15 }
+        // Fit outweighs everything else: a creator like Steph is worth chasing,
+        // a tools-era sign-up mostly isn't.
+        switch crmFit {
+        case .creator: s += 25
+        case .unsure:  break
+        case .tools:   s -= 15
+        }
+        s += Double(fit_checks.count) * 4
+        if let f = followers { s += f >= 5_000 ? 8 : f >= 1_000 ? 5 : f >= 300 ? 2 : 0 }
+        if !(referred_by ?? "").isEmpty { s += 8 }
+        if hasAccount { s += 10 }
+        if sources.contains("vendor_application") { s += 5 }
         if !(business_name ?? "").isEmpty { s += 5 }
         if !(phone ?? "").isEmpty { s += 5 }
         if let seen = firstSeen {

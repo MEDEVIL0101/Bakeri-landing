@@ -6,6 +6,9 @@
 //  move it, click it for the detail pane (stage, owner, next step, notes,
 //  activity), tick cards to email several at once. Emails go out through
 //  send-team-email as whoever is working the list ("I am").
+//  Focused on creators like Cookies by Steph: "Add creator" for people found
+//  on social or by referral, and a fit filter that hides the tools-era
+//  sign-ups the pipeline was first filled from.
 //
 
 import SwiftUI
@@ -26,6 +29,21 @@ struct CRMView: View {
     @State private var selectedId: UUID?
     @State private var checked: Set<UUID> = []
     @State private var compose: ComposeRequest?
+    @State private var showingAdd = false
+    @AppStorage("crm.fitFilter") private var fitFilterRaw = FitFilter.creators.rawValue
+
+    private var fitFilter: FitFilter { FitFilter(rawValue: fitFilterRaw) ?? .creators }
+
+    enum FitFilter: String, CaseIterable {
+        case creators = "Creators", tools = "Tools-era", all = "All"
+        func includes(_ fit: CRMFit) -> Bool {
+            switch self {
+            case .creators: return fit != .tools
+            case .tools:    return fit == .tools
+            case .all:      return true
+            }
+        }
+    }
 
     private var me: CRMTeammate { CRMTeammate(rawValue: meRaw) ?? .harvey }
 
@@ -39,6 +57,7 @@ struct CRMView: View {
     private var visible: [CRMProspect] {
         prospects.filter { p in
             if !search.isEmpty && !p.matches(search) { return false }
+            if !fitFilter.includes(p.crmFit) { return false }
             switch ownerFilter {
             case .all:        return true
             case .mine:       return p.owner == me.rawValue
@@ -70,6 +89,13 @@ struct CRMView: View {
             }
         }
         .task { await load() }
+        .sheet(isPresented: $showingAdd) {
+            CRMAddProspectSheet(me: me) { p in
+                prospects.insert(p, at: 0)
+                selectedId = p.id
+                if !fitFilter.includes(p.crmFit) { fitFilterRaw = FitFilter.all.rawValue }
+            }
+        }
         .sheet(item: $compose) { req in
             CRMComposeSheet(recipients: req.recipients, me: me, replyTo: $replyTo) { updated in
                 replace(updated)
@@ -86,10 +112,11 @@ struct CRMView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Pipeline").font(DS.display(22)).tracking(-0.5).foregroundStyle(DS.textPrimary)
-                    let open = prospects.filter { $0.crmStage.isOpen }.count
-                    let won = prospects.filter { $0.crmStage == .won }.count
+                    let creators = prospects.filter { $0.crmFit == .creator }
+                    let open = creators.filter { $0.crmStage.isOpen }.count
+                    let won = creators.filter { $0.crmStage == .won }.count
                     let due = prospects.filter { $0.crmStage.isOpen && $0.isNextStepDue }.count
-                    Text("\(open) open prospects · \(won) won\(due > 0 ? " · \(due) follow-ups due" : "")")
+                    Text("\(creators.count) creators · \(open) open · \(won) won\(due > 0 ? " · \(due) follow-ups due" : "")")
                         .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
                 }
                 Spacer()
@@ -101,18 +128,26 @@ struct CRMView: View {
                 }
                 .frame(width: 130)
                 Button {
+                    showingAdd = true
+                } label: {
+                    Label("Add creator", systemImage: "plus")
+                }
+                .buttonStyle(.ink)
+                Button {
                     compose = ComposeRequest(recipients: prospects.filter { checked.contains($0.id) })
                 } label: {
                     Label(checked.isEmpty ? "Email selected" : "Email \(checked.count) selected", systemImage: "envelope")
                 }
                 .disabled(checked.isEmpty)
-                Button {
-                    Task { await sync() }
+                Menu {
+                    Button("Import tools-era sign-ups") { Task { await sync() } }
+                        .disabled(isSyncing)
                 } label: {
                     if isSyncing { ProgressView().scaleEffect(0.5).frame(width: 14, height: 14) }
-                    else { Label("Sync sign-ups", systemImage: "arrow.triangle.2.circlepath") }
+                    else { Image(systemName: "ellipsis.circle") }
                 }
-                .disabled(isSyncing)
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 28)
+                .help("Old sign-up lists. They're tagged Tools-era and hidden unless you show them.")
             }
             HStack(spacing: 12) {
                 HStack(spacing: 6) {
@@ -124,6 +159,10 @@ struct CRMView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 7))
                 .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(DS.cardBorder))
                 .frame(maxWidth: 320)
+                Picker("Fit", selection: $fitFilterRaw) {
+                    ForEach(FitFilter.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 250)
                 Picker("Owner", selection: $ownerFilter) {
                     ForEach(OwnerFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
@@ -164,8 +203,8 @@ struct CRMView: View {
                 Spacer()
                 Menu {
                     Button("Select all \(items.count)") { checked.formUnion(items.map(\.id)) }
-                    Button("Email all \(items.count)…") { compose = ComposeRequest(recipients: items) }
-                        .disabled(items.isEmpty)
+                    Button("Email all \(items.filter(\.hasEmail).count)…") { compose = ComposeRequest(recipients: items.filter(\.hasEmail)) }
+                        .disabled(!items.contains(where: \.hasEmail))
                 } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 20)
             }
@@ -278,8 +317,12 @@ private struct CRMCard: View {
                 if let b = prospect.business_name, b != prospect.displayName {
                     Text(b).font(.system(size: 11)).foregroundStyle(DS.textSecondary).lineLimit(1)
                 }
-                Text(prospect.email).font(.system(size: 10)).foregroundStyle(DS.textTertiary).lineLimit(1)
+                Text(prospect.contactLine).font(.system(size: 10)).foregroundStyle(DS.textTertiary).lineLimit(1)
+                if let sells = prospect.sells, !sells.isEmpty {
+                    Text(sells).font(.system(size: 10)).foregroundStyle(DS.textSecondary).lineLimit(1)
+                }
                 HStack(spacing: 4) {
+                    if prospect.crmFit != .tools { chip(prospect.crmFit.label, prospect.crmFit.color) }
                     if prospect.crmStage.isOpen {
                         chip("\(prospect.leadTier.label) \(prospect.leadScore)", prospect.leadTier.color)
                     }
@@ -338,6 +381,7 @@ private struct CRMProspectDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                fitCard
                 pipelineCard
                 followUpCard
                 logCard
@@ -366,14 +410,18 @@ private struct CRMProspectDetail: View {
                 Spacer()
                 Button(action: onEmail) { Label("Email", systemImage: "envelope.fill") }
                     .buttonStyle(.borderedProminent)
+                    .disabled(!prospect.hasEmail)
+                    .help(prospect.hasEmail ? "" : "Add an email address below first")
             }
-            infoRow("envelope", prospect.email, copy: true)
+            if let email = prospect.email, prospect.hasEmail { infoRow("envelope", email, copy: true) }
             if let phone = prospect.phone, !phone.isEmpty { infoRow("phone", phone, copy: true) }
             if let loc = prospect.location { infoRow("mappin.and.ellipse", loc) }
-            if let ig = prospect.instagram_url, !ig.isEmpty,
-               let url = URL(string: ig.hasPrefix("http") ? ig : "https://instagram.com/\(ig.replacingOccurrences(of: "@", with: ""))") {
-                Link(destination: url) {
-                    Label(ig, systemImage: "camera").font(.system(size: 12))
+            HStack(spacing: 14) {
+                if let h = prospect.instagramHandle, let url = CRMSocial.instagramURL(prospect.instagram_url) {
+                    Link(destination: url) { Label("Instagram \(h)", systemImage: "camera").font(.system(size: 12)) }
+                }
+                if let h = prospect.tiktokHandle, let url = CRMSocial.tiktokURL(prospect.tiktok_url) {
+                    Link(destination: url) { Label("TikTok \(h)", systemImage: "music.note").font(.system(size: 12)) }
                 }
             }
             HStack(spacing: 4) {
@@ -387,6 +435,76 @@ private struct CRMProspectDetail: View {
                 .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
         }
         .cardStyle(padding: 16)
+    }
+
+    // MARK: Creator fit
+
+    @State private var editEmail = ""
+    @State private var editInstagram = ""
+    @State private var editTiktok = ""
+    @State private var editSells = ""
+    @State private var editFollowers = ""
+    @State private var editReferredBy = ""
+
+    private var fitCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionLabel(text: "Creator fit")
+                Spacer()
+                Picker("Fit", selection: Binding(get: { prospect.crmFit },
+                                                 set: { f in Task { await onSave(["fit": f.rawValue]) } })) {
+                    ForEach(CRMFit.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 260)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(CRMFitCheck.allCases) { check in
+                    Toggle(check.label, isOn: Binding(
+                        get: { prospect.fit_checks.contains(check.rawValue) },
+                        set: { on in
+                            var checks = prospect.fit_checks.filter { $0 != check.rawValue }
+                            if on { checks.append(check.rawValue) }
+                            Task { await onSave(["fit_checks": checks]) }
+                        }))
+                    .toggleStyle(.checkbox).font(.system(size: 12))
+                }
+            }
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                fitField("Email", $editEmail, "name@example.com")
+                fitField("Instagram", $editInstagram, "@handle or link")
+                fitField("TikTok", $editTiktok, "@handle or link")
+                fitField("Sells", $editSells, "e.g. decorated cookies, drops on Fridays")
+                fitField("Followers", $editFollowers, "e.g. 4200")
+                fitField("Referred by", $editReferredBy, "e.g. Cookies by Steph")
+            }
+            HStack {
+                Spacer()
+                Button("Save details") {
+                    Task {
+                        await onSave([
+                            "email": nullable(editEmail), "instagram_url": nullable(editInstagram),
+                            "tiktok_url": nullable(editTiktok), "sells": nullable(editSells),
+                            "followers": Int(editFollowers.filter(\.isNumber)).map { $0 as Any } ?? NSNull(),
+                            "referred_by": nullable(editReferredBy),
+                        ])
+                    }
+                }
+                .buttonStyle(.ink)
+            }
+        }
+        .cardStyle(padding: 16)
+    }
+
+    private func fitField(_ label: String, _ text: Binding<String>, _ prompt: String) -> some View {
+        GridRow {
+            Text(label).font(.system(size: 12)).foregroundStyle(DS.textSecondary)
+            TextField(prompt, text: text).textFieldStyle(.roundedBorder).font(.system(size: 12))
+        }
+    }
+
+    private func nullable(_ s: String) -> Any {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? NSNull() : t
     }
 
     private func infoRow(_ icon: String, _ text: String, copy: Bool = false) -> some View {
@@ -540,6 +658,12 @@ private struct CRMProspectDetail: View {
         nextDate = prospect.nextStepDate ?? Date()
         notes = prospect.notes ?? ""
         lostReason = prospect.lost_reason ?? ""
+        editEmail = prospect.email ?? ""
+        editInstagram = prospect.instagram_url ?? ""
+        editTiktok = prospect.tiktok_url ?? ""
+        editSells = prospect.sells ?? ""
+        editFollowers = prospect.followers.map(String.init) ?? ""
+        editReferredBy = prospect.referred_by ?? ""
         saved = false
     }
 
@@ -619,7 +743,7 @@ struct CRMComposeSheet: View {
             }
 
             HStack {
-                Text(recipients.prefix(4).map(\.email).joined(separator: ", ") + (recipients.count > 4 ? " +\(recipients.count - 4) more" : ""))
+                Text(recipients.prefix(4).compactMap(\.email).joined(separator: ", ") + (recipients.count > 4 ? " +\(recipients.count - 4) more" : ""))
                     .font(.system(size: 11)).foregroundStyle(DS.textTertiary).lineLimit(1)
                 Spacer()
                 Button(finished ? "Close" : "Cancel") { onDone(); dismiss() }
@@ -641,10 +765,14 @@ struct CRMComposeSheet: View {
         let service = SupabaseAdminService.shared
         let reply = replyTo.trimmingCharacters(in: .whitespaces).isEmpty ? "hello@bakeriapp.com" : replyTo
         for p in recipients {
+            guard let to = p.email, p.hasEmail else {
+                failures.append("\(p.displayName): no email address")
+                continue
+            }
             let subj = CRMTemplate.fill(subject, for: p, sender: me)
             let text = CRMTemplate.fill(bodyText, for: p, sender: me)
             do {
-                try await service.sendTeamEmail(to: p.email, subject: subj, html: CRMTemplate.html(from: text),
+                try await service.sendTeamEmail(to: to, subject: subj, html: CRMTemplate.html(from: text),
                                                 sender: me.rawValue, replyTo: reply)
                 sentCount += 1
                 try? await service.addActivity(prospectId: p.id, kind: "email", subject: subj, body: text, author: me.rawValue)
@@ -653,8 +781,144 @@ struct CRMComposeSheet: View {
                 if let updated = try? await service.updateProspect(id: p.id, fields) { onUpdated(updated) }
                 NotificationCenter.default.post(name: .crmActivityAdded, object: p.id)
             } catch {
-                failures.append("\(p.email): \(error.localizedDescription)")
+                failures.append("\(to): \(error.localizedDescription)")
             }
+        }
+    }
+}
+
+// MARK: - Add creator
+
+/// For creators found on Instagram/TikTok or by referral. Only a name or a
+/// handle is required; email can come later.
+private struct CRMAddProspectSheet: View {
+    let me: CRMTeammate
+    let onAdded: (CRMProspect) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var business = ""
+    @State private var instagram = ""
+    @State private var tiktok = ""
+    @State private var email = ""
+    @State private var city = ""
+    @State private var sells = ""
+    @State private var followers = ""
+    @State private var referredBy = ""
+    @State private var source = "creator_outreach"
+    @State private var fit: CRMFit = .creator
+    @State private var checks: Set<String> = []
+    @State private var notes = ""
+    @State private var isSaving = false
+    @State private var errorText: String?
+
+    private let sources: [(String, String)] = [
+        ("creator_outreach", "Found them on social"),
+        ("referral", "Referred by a vendor"),
+        ("inbound", "They came to us"),
+        ("manual", "Other"),
+    ]
+
+    private var canSave: Bool {
+        ![name, business, instagram, tiktok, email].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Add a creator").font(DS.display(22)).tracking(-0.4)
+                Text("Someone like Cookies by Steph: a maker with a following who could sell through their Bakerï link. A name or a handle is enough to start.")
+                    .font(.system(size: 12)).foregroundStyle(DS.textSecondary)
+            }
+            HStack(alignment: .top, spacing: 20) {
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                    row("Name", $name, "Stephanie")
+                    row("Business", $business, "Cookies by Steph")
+                    row("Instagram", $instagram, "@handle or link")
+                    row("TikTok", $tiktok, "@handle or link")
+                    row("Email", $email, "Optional for now")
+                    row("City", $city, "Toronto")
+                    row("Sells", $sells, "Decorated cookies, Friday drops")
+                    row("Followers", $followers, "e.g. 4200")
+                    GridRow {
+                        Text("How we found them").font(.system(size: 12)).foregroundStyle(DS.textSecondary)
+                        Picker("", selection: $source) {
+                            ForEach(sources, id: \.0) { Text($0.1).tag($0.0) }
+                        }.labelsHidden()
+                    }
+                    if source == "referral" {
+                        row("Referred by", $referredBy, "Cookies by Steph")
+                    }
+                }
+                .frame(width: 400)
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionLabel(text: "Fit")
+                    Picker("", selection: $fit) {
+                        ForEach(CRMFit.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden()
+                    SectionLabel(text: "Like Steph?").padding(.top, 6)
+                    ForEach(CRMFitCheck.allCases) { check in
+                        Toggle(check.label, isOn: Binding(
+                            get: { checks.contains(check.rawValue) },
+                            set: { if $0 { checks.insert(check.rawValue) } else { checks.remove(check.rawValue) } }))
+                        .toggleStyle(.checkbox).font(.system(size: 12))
+                    }
+                    SectionLabel(text: "Notes").padding(.top, 6)
+                    TextEditor(text: $notes)
+                        .font(.system(size: 12)).frame(height: 70).padding(4)
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(DS.cardBorder))
+                }
+            }
+            if let errorText {
+                Text(errorText).font(.system(size: 11)).foregroundStyle(DS.danger)
+            }
+            HStack {
+                Text("Owner: \(me.label)").font(.system(size: 11)).foregroundStyle(DS.textTertiary)
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.outline)
+                Button("Add to pipeline") { Task { await save() } }
+                    .keyboardShortcut(.defaultAction).buttonStyle(.ink)
+                    .disabled(!canSave || isSaving)
+            }
+        }
+        .padding(24)
+        .frame(width: 760)
+        .background(DS.pageBg)
+    }
+
+    private func row(_ label: String, _ text: Binding<String>, _ prompt: String) -> some View {
+        GridRow {
+            Text(label).font(.system(size: 12)).foregroundStyle(DS.textSecondary)
+            TextField(prompt, text: text).textFieldStyle(.roundedBorder).font(.system(size: 12))
+        }
+    }
+
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+        func value(_ s: String) -> Any {
+            let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? NSNull() : t
+        }
+        let fields: [String: Any] = [
+            "name": value(name), "business_name": value(business),
+            "instagram_url": value(instagram), "tiktok_url": value(tiktok),
+            "email": value(email), "city": value(city), "sells": value(sells),
+            "followers": Int(followers.filter(\.isNumber)).map { $0 as Any } ?? NSNull(),
+            "referred_by": source == "referral" ? value(referredBy) : NSNull(),
+            "sources": [source], "fit": fit.rawValue, "fit_checks": Array(checks),
+            "notes": value(notes), "owner": me.rawValue, "stage": CRMStage.new.rawValue,
+            "first_seen_at": ISO8601DateFormatter().string(from: Date()),
+        ]
+        do {
+            let p = try await SupabaseAdminService.shared.insertProspect(fields)
+            try? await SupabaseAdminService.shared.addActivity(
+                prospectId: p.id, kind: "note", body: "Added to the pipeline", author: me.rawValue)
+            onAdded(p)
+            dismiss()
+        } catch {
+            errorText = "Couldn't add: \(error.localizedDescription)"
         }
     }
 }

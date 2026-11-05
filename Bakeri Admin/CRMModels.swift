@@ -59,7 +59,7 @@ enum CRMTeammate: String, CaseIterable, Identifiable {
 
 struct CRMProspect: Codable, Identifiable, Hashable {
     let id: UUID
-    var email: String
+    var email: String?
     var name: String?
     var business_name: String?
     var phone: String?
@@ -79,13 +79,31 @@ struct CRMProspect: Codable, Identifiable, Hashable {
     var last_contacted_at: String?
     var created_at: String
     var updated_at: String
+    var fit: String
+    var tiktok_url: String?
+    var sells: String?
+    var followers: Int?
+    var referred_by: String?
+    var fit_checks: [String]
 
     var crmStage: CRMStage { CRMStage(rawValue: stage) ?? .new }
+    var crmFit: CRMFit { CRMFit(rawValue: fit) ?? .unsure }
+    var hasEmail: Bool { !(email ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+    /// "@cookiesbysteph" from an Instagram URL or handle.
+    var instagramHandle: String? { CRMSocial.handle(instagram_url) }
+    var tiktokHandle: String? { CRMSocial.handle(tiktok_url) }
+    /// Email, else the best social handle — what a card shows under the name.
+    var contactLine: String {
+        if hasEmail { return email! }
+        if let h = instagramHandle { return "IG \(h)" }
+        if let h = tiktokHandle { return "TikTok \(h)" }
+        return "No contact yet"
+    }
 
     var displayName: String {
         if let n = name?.trimmingCharacters(in: .whitespaces), !n.isEmpty { return n }
         if let b = business_name, !b.isEmpty { return b }
-        return email
+        return email ?? instagramHandle ?? tiktokHandle ?? "Unnamed"
     }
 
     /// For "Hi {{name}}" — first word of the name, else "there".
@@ -110,7 +128,7 @@ struct CRMProspect: Codable, Identifiable, Hashable {
     }
 
     func matches(_ query: String) -> Bool {
-        [name, business_name, email, city, region, notes, next_step]
+        [name, business_name, email, city, region, notes, next_step, instagram_url, tiktok_url, sells, referred_by]
             .compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 }
@@ -153,8 +171,70 @@ enum CRMSource {
         case "waitlist":                 return "Waitlist"
         case "artisan_application":      return "Artisan application"
         case "account_no_app":           return "Account, no app"
+        case "manual":                   return "Added by hand"
+        case "creator_outreach":         return "Creator outreach"
+        case "referral":                 return "Referral"
+        case "inbound":                  return "Came to us"
         default:                         return s
         }
+    }
+}
+
+// MARK: - Creator fit
+
+/// Who Bakerï is going after now: creators like Cookies by Steph, not the
+/// tools-era sign-ups the pipeline was first filled from.
+enum CRMFit: String, CaseIterable, Identifiable {
+    case creator, unsure, tools
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .creator: return "Creator"
+        case .unsure:  return "Not sure yet"
+        case .tools:   return "Tools-era"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .creator: return DS.berry
+        case .unsure:  return DS.gold
+        case .tools:   return DS.tan
+        }
+    }
+}
+
+/// The "is this another Steph?" checklist.
+enum CRMFitCheck: String, CaseIterable, Identifiable {
+    case social_following, sells_drops, link_in_bio, takes_preorders, ships_or_digital
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .social_following: return "Active social following"
+        case .sells_drops:      return "Sells in drops or small batches"
+        case .link_in_bio:      return "Already sells from a link in bio"
+        case .takes_preorders:  return "Takes pre-orders or custom orders"
+        case .ships_or_digital: return "Ships or sells digital products"
+        }
+    }
+}
+
+enum CRMSocial {
+    /// "https://instagram.com/cookiesbysteph/" or "cookiesbysteph" → "@cookiesbysteph".
+    static func handle(_ raw: String?) -> String? {
+        guard var s = raw?.trimmingCharacters(in: .whitespaces), !s.isEmpty else { return nil }
+        if let url = URL(string: s), let host = url.host, !host.isEmpty {
+            s = url.path.split(separator: "/").first.map(String.init) ?? s
+        }
+        s = s.trimmingCharacters(in: CharacterSet(charactersIn: "@/ "))
+        return s.isEmpty ? nil : "@" + s
+    }
+
+    static func instagramURL(_ raw: String?) -> URL? {
+        handle(raw).flatMap { URL(string: "https://instagram.com/\($0.dropFirst())") }
+    }
+
+    static func tiktokURL(_ raw: String?) -> URL? {
+        handle(raw).flatMap { URL(string: "https://www.tiktok.com/\($0)") }
     }
 }
 
