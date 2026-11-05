@@ -2,9 +2,11 @@
 //  CRMView.swift
 //  Bakeri Admin
 //
-//  Prospect pipeline, Salesforce-style: one column per stage, drag a card to
-//  move it, click it for the detail pane (stage, owner, next step, notes,
-//  activity), tick cards to email several at once. Emails go out through
+//  Prospect pipeline, laid out like Salesforce Pipeline Inspection: a metrics
+//  band (click a metric to filter), preset filters, a sortable list with
+//  inline stage changes, and the stage board as a second tab. Click a row
+//  for the detail pane (stage, owner, next step, notes, activity); tick rows
+//  to email several at once. Emails go out through
 //  send-team-email as whoever is working the list ("I am").
 //  Focused on creators like Cookies by Steph: "Add creator" for people found
 //  on social or by referral, and a fit filter that hides the tools-era
@@ -16,6 +18,8 @@ import SwiftUI
 struct CRMView: View {
     @AppStorage("crm.me") private var meRaw = CRMTeammate.harvey.rawValue
     @AppStorage("crm.replyTo") private var replyTo = "hello@bakeriapp.com"
+    @AppStorage("crm.fitFilter") private var fitFilterRaw = FitFilter.creators.rawValue
+    @AppStorage("crm.layout") private var layoutRaw = Layout.list.rawValue
 
     @State private var prospects: [CRMProspect] = []
     @State private var isLoading = false
@@ -25,17 +29,25 @@ struct CRMView: View {
 
     @State private var search = ""
     @State private var ownerFilter: OwnerFilter = .all
-    @State private var showLost = false
+    @State private var period: Period = .all
+    @State private var metric: Metric = .open
+    @State private var sort: SortKey = .score
+    @State private var ascending = false
     @State private var selectedId: UUID?
     @State private var checked: Set<UUID> = []
     @State private var compose: ComposeRequest?
     @State private var showingAdd = false
-    @AppStorage("crm.fitFilter") private var fitFilterRaw = FitFilter.creators.rawValue
 
+    private var me: CRMTeammate { CRMTeammate(rawValue: meRaw) ?? .harvey }
     private var fitFilter: FitFilter { FitFilter(rawValue: fitFilterRaw) ?? .creators }
+    private var layout: Layout { Layout(rawValue: layoutRaw) ?? .list }
+
+    enum Layout: String { case list, board }
+
+    enum OwnerFilter: String, CaseIterable { case all = "Everyone", mine = "Mine", unassigned = "Unassigned" }
 
     enum FitFilter: String, CaseIterable {
-        case creators = "Creators", tools = "Tools-era", all = "All"
+        case creators = "Creators", tools = "Tools-era", all = "All fits"
         func includes(_ fit: CRMFit) -> Bool {
             switch self {
             case .creators: return fit != .tools
@@ -45,56 +57,157 @@ struct CRMView: View {
         }
     }
 
-    private var me: CRMTeammate { CRMTeammate(rawValue: meRaw) ?? .harvey }
+    enum Period: String, CaseIterable {
+        case all = "All time", week = "This week", month = "This month", d30 = "Last 30 days", d90 = "Last 90 days"
+        var start: Date? {
+            let cal = Calendar.current
+            switch self {
+            case .all:   return nil
+            case .week:  return cal.dateInterval(of: .weekOfYear, for: .now)?.start
+            case .month: return cal.dateInterval(of: .month, for: .now)?.start
+            case .d30:   return cal.date(byAdding: .day, value: -30, to: .now)
+            case .d90:   return cal.date(byAdding: .day, value: -90, to: .now)
+            }
+        }
+    }
 
-    enum OwnerFilter: String, CaseIterable { case all = "Everyone", mine = "Mine", unassigned = "Unassigned" }
+    /// The tiles in the band. Each one is also the table's filter.
+    enum Metric: String, CaseIterable, Identifiable {
+        case open, new, contacted, replied, onboarding, won, lost, due, hot, quiet
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .open:       return "Open pipeline"
+            case .new:        return "New"
+            case .contacted:  return "Contacted"
+            case .replied:    return "Replied"
+            case .onboarding: return "Onboarding"
+            case .won:        return "Won"
+            case .lost:       return "Lost"
+            case .due:        return "Follow-ups due"
+            case .hot:        return "Hot"
+            case .quiet:      return "Gone quiet"
+            }
+        }
+        var help: String {
+            switch self {
+            case .open:  return "Everyone not yet won or lost"
+            case .due:   return "Open prospects whose next step is due today or overdue"
+            case .hot:   return "Open prospects with a lead score of 60+"
+            case .quiet: return "Contacted more than 14 days ago with no reply"
+            default:     return "Prospects at this stage"
+            }
+        }
+        func includes(_ p: CRMProspect) -> Bool {
+            switch self {
+            case .open:       return p.crmStage.isOpen
+            case .new:        return p.crmStage == .new
+            case .contacted:  return p.crmStage == .contacted
+            case .replied:    return p.crmStage == .replied
+            case .onboarding: return p.crmStage == .onboarding
+            case .won:        return p.crmStage == .won
+            case .lost:       return p.crmStage == .lost
+            case .due:        return p.crmStage.isOpen && p.isNextStepDue
+            case .hot:        return p.crmStage.isOpen && p.leadScore >= 60
+            case .quiet:
+                guard p.crmStage == .contacted, let c = p.lastContacted else { return false }
+                return Intel.days(since: c) > 14
+            }
+        }
+        var alert: Bool { self == .due || self == .quiet }
+    }
+
+    enum SortKey: String {
+        case name = "Name", score = "Lead score", fit = "Fit", stage = "Stage", owner = "Owner",
+             next = "Next step", contact = "Last contact", added = "Added"
+    }
 
     struct ComposeRequest: Identifiable {
         let id = UUID()
         let recipients: [CRMProspect]
     }
 
-    private var visible: [CRMProspect] {
-        prospects.filter { p in
-            if !search.isEmpty && !p.matches(search) { return false }
-            if !fitFilter.includes(p.crmFit) { return false }
+    /// Everything the band's filters allow, before a metric is picked.
+    private var scoped: [CRMProspect] {
+        let from = period.start
+        return prospects.filter { p in
             if let uid = p.user_id, StarredUsers.shared.isTeam(uid) { return false }
+            if !fitFilter.includes(p.crmFit) { return false }
             switch ownerFilter {
-            case .all:        return true
-            case .mine:       return p.owner == me.rawValue
-            case .unassigned: return p.owner == nil
+            case .all: break
+            case .mine: if p.owner != me.rawValue { return false }
+            case .unassigned: if p.owner != nil { return false }
             }
+            if let from, (CRMDate.parse(p.created_at) ?? .distantPast) < from { return false }
+            if !search.isEmpty && !p.matches(search) { return false }
+            return true
         }
     }
 
-    private var columns: [CRMStage] {
-        showLost ? CRMStage.allCases : CRMStage.allCases.filter { $0 != .lost }
+    private var rows: [CRMProspect] {
+        let r = scoped.filter(metric.includes)
+        let order = CRMStage.allCases
+        let sorted: [CRMProspect]
+        switch sort {
+        case .name:    sorted = r.sorted { $0.displayName.localizedCompare($1.displayName) == .orderedAscending }
+        case .score:   sorted = r.sorted { $0.leadScore > $1.leadScore }
+        case .fit:     sorted = r.sorted { $0.crmFit.label < $1.crmFit.label }
+        case .stage:   sorted = r.sorted { (order.firstIndex(of: $0.crmStage) ?? 0) < (order.firstIndex(of: $1.crmStage) ?? 0) }
+        case .owner:   sorted = r.sorted { ($0.owner ?? "~") < ($1.owner ?? "~") }
+        case .next:    sorted = r.sorted { ($0.nextStepDate ?? .distantFuture) < ($1.nextStepDate ?? .distantFuture) }
+        case .contact: sorted = r.sorted { ($0.lastContacted ?? .distantPast) > ($1.lastContacted ?? .distantPast) }
+        case .added:   sorted = r.sorted { $0.created_at > $1.created_at }
+        }
+        return ascending ? sorted.reversed() : sorted
     }
 
     private var selected: CRMProspect? { prospects.first { $0.id == selectedId } }
 
     var body: some View {
-        ZStack {
-            DS.pageBg.ignoresSafeArea()
-            VStack(spacing: 0) {
-                toolbar
-                Divider()
-                if isLoading && prospects.isEmpty {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    HSplitView {
-                        board.frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
-                        detailPane.frame(minWidth: 360, idealWidth: 400, maxWidth: 520, maxHeight: .infinity)
+        VStack(spacing: 0) {
+            titleBar
+            band
+            statusLine
+            HSplitView {
+                Group {
+                    if isLoading && prospects.isEmpty {
+                        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if layout == .list {
+                        listView
+                    } else {
+                        boardView
                     }
+                }
+                .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+                if let p = selected {
+                    VStack(spacing: 0) {
+                        HStack {
+                            Spacer()
+                            Button { selectedId = nil } label: { Image(systemName: "xmark") }
+                                .buttonStyle(.plain).foregroundStyle(DS.textSecondary).padding(10)
+                                .help("Close")
+                        }
+                        .background(DS.pageBg)
+                        CRMProspectDetail(
+                            prospect: p, me: me,
+                            onSave: { fields in await save(p.id, fields) },
+                            onStage: { stage in await move(p.id, to: stage) },
+                            onEmail: { compose = ComposeRequest(recipients: [p]) }
+                        )
+                        .id(p.id)
+                    }
+                    .frame(minWidth: 380, idealWidth: 420, maxWidth: 540, maxHeight: .infinity)
                 }
             }
         }
+        .background(DS.pageBg)
         .task { await load() }
         .sheet(isPresented: $showingAdd) {
             CRMAddProspectSheet(me: me) { p in
                 prospects.insert(p, at: 0)
                 selectedId = p.id
                 if !fitFilter.includes(p.crmFit) { fitFilterRaw = FitFilter.all.rawValue }
+                metric = .open
             }
         }
         .sheet(item: $compose) { req in
@@ -106,95 +219,344 @@ struct CRMView: View {
         }
     }
 
-    // MARK: - Toolbar
+    // MARK: - Title bar
 
-    private var toolbar: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Pipeline").font(DS.display(22)).tracking(-0.5).foregroundStyle(DS.textPrimary)
-                    let creators = prospects.filter { $0.crmFit == .creator }
-                    let open = creators.filter { $0.crmStage.isOpen }.count
-                    let won = creators.filter { $0.crmStage == .won }.count
-                    let due = prospects.filter { $0.crmStage.isOpen && $0.isNextStepDue }.count
-                    Text("\(creators.count) creators · \(open) open · \(won) won\(due > 0 ? " · \(due) follow-ups due" : "")")
-                        .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
-                }
-                Spacer()
-                if let syncText {
-                    Text(syncText).font(.system(size: 11)).foregroundStyle(DS.textSecondary)
-                }
-                Picker("I am", selection: $meRaw) {
-                    ForEach(CRMTeammate.allCases) { Text("I’m \($0.label)").tag($0.rawValue) }
-                }
-                .frame(width: 130)
-                Button {
-                    showingAdd = true
+    private var titleBar: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "person.crop.rectangle.stack.fill")
+                .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 34, height: 34).background(DS.berry, in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Prospects").font(.system(size: 11)).foregroundStyle(DS.textSecondary)
+                Menu {
+                    ForEach(FitFilter.allCases, id: \.self) { f in
+                        Button(f == .creators ? "Creator pipeline" : f == .tools ? "Tools-era list" : "Everyone") { fitFilterRaw = f.rawValue }
+                    }
                 } label: {
-                    Label("Add creator", systemImage: "plus")
+                    Text(fitFilter == .creators ? "Creator pipeline" : fitFilter == .tools ? "Tools-era list" : "Everyone")
+                        .font(.system(size: 16, weight: .bold)).foregroundStyle(DS.textPrimary)
                 }
-                .buttonStyle(.ink)
-                Button {
-                    compose = ComposeRequest(recipients: prospects.filter { checked.contains($0.id) })
-                } label: {
-                    Label(checked.isEmpty ? "Email selected" : "Email \(checked.count) selected", systemImage: "envelope")
+                .menuStyle(.borderlessButton).fixedSize()
+            }
+            Spacer()
+            if let syncText { Text(syncText).font(.system(size: 11)).foregroundStyle(DS.textSecondary) }
+            Picker("", selection: $meRaw) {
+                ForEach(CRMTeammate.allCases) { Text("I’m \($0.label)").tag($0.rawValue) }
+            }
+            .labelsHidden().frame(width: 120)
+            HStack(spacing: 0) {
+                segButton("arrow.clockwise", "Refresh") { Task { await load() } }
+                Divider().frame(height: 18)
+                segButton("envelope", checked.isEmpty ? "Email selected prospects" : "Email \(checked.count) selected") {
+                    compose = ComposeRequest(recipients: prospects.filter { checked.contains($0.id) && $0.hasEmail })
                 }
                 .disabled(checked.isEmpty)
+                Divider().frame(height: 18)
                 Menu {
-                    Button("Import tools-era sign-ups") { Task { await sync() } }
-                        .disabled(isSyncing)
-                } label: {
-                    if isSyncing { ProgressView().scaleEffect(0.5).frame(width: 14, height: 14) }
-                    else { Image(systemName: "ellipsis.circle") }
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 28)
-                .help("Old sign-up lists. They're tagged Tools-era and hidden unless you show them.")
+                    Button("Import tools-era sign-ups") { Task { await sync() } }.disabled(isSyncing)
+                    if !checked.isEmpty { Button("Clear selection (\(checked.count))") { checked.removeAll() } }
+                } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 34)
             }
-            HStack(spacing: 12) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(DS.textTertiary)
-                    TextField("Search name, email, city, notes", text: $search).textFieldStyle(.plain)
-                }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(DS.cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 7))
-                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(DS.cardBorder))
-                .frame(maxWidth: 320)
-                Picker("Fit", selection: $fitFilterRaw) {
-                    ForEach(FitFilter.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 250)
-                Picker("Owner", selection: $ownerFilter) {
-                    ForEach(OwnerFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 260)
-                Toggle("Show lost", isOn: $showLost).toggleStyle(.checkbox)
-                if !checked.isEmpty {
-                    Button("Clear selection") { checked.removeAll() }.buttonStyle(.link)
+            .padding(.vertical, 4)
+            .background(DS.cardBg, in: Capsule())
+            .overlay(Capsule().strokeBorder(DS.cardBorderStrong))
+            Button { showingAdd = true } label: { Label("Add creator", systemImage: "plus") }
+                .buttonStyle(.ink)
+        }
+        .padding(.horizontal, 20).padding(.vertical, 12)
+        .background(DS.cardBg)
+    }
+
+    private func segButton(_ icon: String, _ help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 12, weight: .medium)).frame(width: 34, height: 20)
+        }
+        .buttonStyle(.plain).foregroundStyle(DS.textPrimary).help(help)
+    }
+
+    // MARK: - Metrics band
+
+    private var band: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 18) {
+                HStack(spacing: 0) {
+                    tab("List", .list)
+                    tab("Board", .board)
                 }
                 Spacer()
-                if let errorText {
-                    Text(errorText).font(.system(size: 11)).foregroundStyle(DS.danger).lineLimit(1)
+                bandFilter("Added", period.rawValue) {
+                    ForEach(Period.allCases, id: \.self) { p in Button(p.rawValue) { period = p } }
+                }
+                bandFilter("Owner", ownerFilter == .mine ? "Me (\(me.label))" : ownerFilter.rawValue) {
+                    ForEach(OwnerFilter.allCases, id: \.self) { o in Button(o == .mine ? "Me (\(me.label))" : o.rawValue) { ownerFilter = o } }
+                }
+                bandFilter("Fit", fitFilter.rawValue) {
+                    ForEach(FitFilter.allCases, id: \.self) { f in Button(f.rawValue) { fitFilterRaw = f.rawValue } }
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
+                    TextField("", text: $search, prompt: Text("Search").foregroundStyle(.white.opacity(0.5)))
+                        .textFieldStyle(.plain).font(.system(size: 12)).foregroundStyle(.white)
+                    if !search.isEmpty {
+                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(.white.opacity(0.6))
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .frame(width: 200)
+                .overlay(Capsule().strokeBorder(.white.opacity(0.35)))
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(Metric.allCases) { m in metricTile(m) }
                 }
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 14)
-        .background(DS.cardBg)
+        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 14)
+        .background(DS.ink)
+    }
+
+    private func tab(_ title: String, _ l: Layout) -> some View {
+        let on = layout == l
+        return Button { layoutRaw = l.rawValue } label: {
+            VStack(spacing: 6) {
+                Text(title).font(.system(size: 13, weight: on ? .bold : .regular))
+                    .foregroundStyle(on ? .white : .white.opacity(0.6))
+                Rectangle().fill(on ? Color.white : .clear).frame(height: 2)
+            }
+            .frame(width: 70)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func bandFilter<Content: View>(_ label: String, _ value: String, @ViewBuilder items: () -> Content) -> some View {
+        HStack(spacing: 8) {
+            Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+            Menu { items() } label: {
+                HStack(spacing: 6) {
+                    Text(value).font(.system(size: 12, weight: .semibold))
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .overlay(Capsule().strokeBorder(.white.opacity(0.35)))
+                .contentShape(Capsule())
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        }
+    }
+
+    private func metricTile(_ m: Metric) -> some View {
+        let n = scoped.filter(m.includes).count
+        let on = metric == m
+        return Button { metric = m } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Text(m.label).font(.system(size: 11, weight: .medium))
+                    if m.alert && n > 0 { Circle().fill(DS.pink).frame(width: 6, height: 6) }
+                }
+                .foregroundStyle(.white.opacity(on ? 1 : 0.75))
+                Text("\(n)").font(DS.display(26)).monospacedDigit().foregroundStyle(.white)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .frame(minWidth: 96, alignment: .leading)
+            .background(on ? Color.white.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Color.white.opacity(0.35) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(m.help)
+    }
+
+    // MARK: - Status line
+
+    private var statusLine: some View {
+        var filters = [metric.label, fitFilter.rawValue]
+        if period != .all { filters.append("Added \(period.rawValue.lowercased())") }
+        if ownerFilter != .all { filters.append(ownerFilter == .mine ? "Owner: \(me.label)" : "Unassigned") }
+        if !search.isEmpty { filters.append("“\(search)”") }
+        return HStack(spacing: 6) {
+            Text("\(rows.count) item\(rows.count == 1 ? "" : "s")").fontWeight(.semibold)
+            Text("·")
+            Text("Sorted by \(sort.rawValue.lowercased())")
+            Text("·")
+            Text("Filtered by \(filters.joined(separator: ", "))")
+            Spacer()
+            if let errorText { Text(errorText).foregroundStyle(DS.danger).lineLimit(1) }
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(DS.textSecondary)
+        .padding(.horizontal, 20).padding(.vertical, 8)
+        .background(DS.chip.opacity(0.6))
+        .overlay(alignment: .bottom) { Rectangle().fill(DS.cardBorder).frame(height: 1) }
+    }
+
+    // MARK: - List
+
+    private var listView: some View {
+        let allChecked = !rows.isEmpty && rows.allSatisfy { checked.contains($0.id) }
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Button {
+                    if allChecked { checked.subtract(rows.map(\.id)) } else { checked.formUnion(rows.map(\.id)) }
+                } label: {
+                    Image(systemName: allChecked ? "checkmark.square.fill" : "square")
+                        .foregroundStyle(allChecked ? DS.ink : DS.textTertiary)
+                }
+                .buttonStyle(.plain).frame(width: 30)
+                Text("#").frame(width: 28, alignment: .leading)
+                header(.name, minWidth: 220)
+                header(.score, width: 110)
+                header(.fit, width: 110)
+                header(.stage, width: 130)
+                header(.owner, width: 90)
+                header(.next, minWidth: 200)
+                header(.contact, width: 110)
+                header(.added, width: 90)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(DS.textSecondary)
+            .padding(.horizontal, 16).padding(.vertical, 9)
+            .background(DS.cardBg)
+            .overlay(alignment: .bottom) { Rectangle().fill(DS.cardBorder).frame(height: 1) }
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, p in
+                        listRow(p, index: i + 1)
+                    }
+                    if rows.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "tray").font(.system(size: 28)).foregroundStyle(DS.textTertiary)
+                            Text(prospects.isEmpty ? "No prospects yet. Add the first creator." : "Nothing matches these filters.")
+                                .font(.system(size: 13)).foregroundStyle(DS.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 60)
+                    }
+                }
+            }
+            .background(DS.cardBg)
+        }
+    }
+
+    private func header(_ key: SortKey, width: CGFloat? = nil, minWidth: CGFloat? = nil) -> some View {
+        Button {
+            if sort == key { ascending.toggle() } else { sort = key; ascending = false }
+        } label: {
+            HStack(spacing: 4) {
+                Text(key.rawValue)
+                if sort == key { Image(systemName: ascending ? "arrow.up" : "arrow.down").font(.system(size: 9, weight: .bold)) }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(sort == key ? DS.textPrimary : DS.textSecondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(width: width, alignment: .leading)
+        .frame(minWidth: minWidth, maxWidth: minWidth == nil ? nil : .infinity, alignment: .leading)
+    }
+
+    private func listRow(_ p: CRMProspect, index: Int) -> some View {
+        let isSel = p.id == selectedId
+        let isChecked = checked.contains(p.id)
+        return HStack(spacing: 0) {
+            Button {
+                if isChecked { checked.remove(p.id) } else { checked.insert(p.id) }
+            } label: {
+                Image(systemName: isChecked ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(isChecked ? DS.ink : DS.textTertiary)
+            }
+            .buttonStyle(.plain).frame(width: 30)
+            Text("\(index)").font(.system(size: 11)).foregroundStyle(DS.textTertiary).frame(width: 28, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.displayName).font(.system(size: 13, weight: .medium)).foregroundStyle(DS.brandDark).lineLimit(1)
+                HStack(spacing: 6) {
+                    if let b = p.business_name, !b.isEmpty, b != p.displayName {
+                        Text(b).lineLimit(1)
+                    }
+                    Text(p.contactLine).lineLimit(1)
+                }
+                .font(.system(size: 10.5)).foregroundStyle(DS.textTertiary)
+            }
+            .frame(minWidth: 220, maxWidth: .infinity, alignment: .leading)
+            Group {
+                if p.crmStage.isOpen {
+                    pill("\(p.leadTier.label) · \(p.leadScore)", p.leadTier.color)
+                } else {
+                    Text("—").foregroundStyle(DS.textTertiary)
+                }
+            }
+            .frame(width: 110, alignment: .leading)
+            pill(p.crmFit.label, p.crmFit.color).frame(width: 110, alignment: .leading)
+            Menu {
+                ForEach(CRMStage.allCases) { s in
+                    Button(s.label) { Task { await move(p.id, to: s) } }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Circle().fill(p.crmStage.color).frame(width: 7, height: 7)
+                    Text(p.crmStage.label).font(.system(size: 12))
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(DS.textTertiary)
+                }
+                .foregroundStyle(DS.textPrimary)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .frame(width: 130, alignment: .leading)
+            Text(p.owner.map { $0.capitalized } ?? "—").font(.system(size: 12))
+                .foregroundStyle(p.owner == nil ? DS.textTertiary : DS.textPrimary)
+                .frame(width: 90, alignment: .leading)
+            HStack(spacing: 6) {
+                if let step = p.next_step, !step.isEmpty {
+                    Text(step).lineLimit(1).foregroundStyle(DS.textPrimary)
+                    if let d = p.nextStepDate {
+                        Text(d.formatted(.dateTime.month(.abbreviated).day()))
+                            .fontWeight(p.isNextStepDue ? .semibold : .regular)
+                            .foregroundStyle(p.isNextStepDue ? DS.danger : DS.textSecondary)
+                    }
+                } else {
+                    Text("No next step").foregroundStyle(DS.textTertiary)
+                }
+            }
+            .font(.system(size: 12))
+            .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
+            Text(p.lastContacted.map { CRMDate.relative($0) } ?? "Never").font(.system(size: 12))
+                .foregroundStyle(p.lastContacted == nil ? DS.textTertiary : DS.textPrimary)
+                .frame(width: 110, alignment: .leading)
+            Text(CRMDate.parse(p.created_at).map { $0.formatted(.dateTime.month(.abbreviated).day()) } ?? "—")
+                .font(.system(size: 12)).foregroundStyle(DS.textSecondary)
+                .frame(width: 90, alignment: .leading)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 9)
+        .background(isSel ? DS.brandLight : (index % 2 == 0 ? DS.pageBg.opacity(0.5) : DS.cardBg))
+        .overlay(alignment: .bottom) { Rectangle().fill(DS.cardBorder.opacity(0.7)).frame(height: 0.5) }
+        .contentShape(Rectangle())
+        .onTapGesture { selectedId = isSel ? nil : p.id }
+        .draggable(p.id.uuidString)
+    }
+
+    private func pill(_ text: String, _ color: Color) -> some View {
+        Text(text).font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(color.opacity(0.35)))
     }
 
     // MARK: - Board
 
-    private var board: some View {
-        ScrollView(.horizontal) {
+    private var boardView: some View {
+        let stages = metric == .lost ? CRMStage.allCases : CRMStage.allCases.filter { $0 != .lost }
+        let base = scoped
+        return ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 12) {
-                ForEach(columns) { stage in column(stage) }
+                ForEach(stages) { stage in column(stage, items: base.filter { $0.crmStage == stage }) }
             }
             .padding(16)
         }
     }
 
-    private func column(_ stage: CRMStage) -> some View {
-        let items = visible.filter { $0.crmStage == stage }
+    private func column(_ stage: CRMStage, items unsorted: [CRMProspect]) -> some View {
+        let items = unsorted
             .sorted { ($0.isNextStepDue ? 0 : 1, -$0.leadScore, $1.updated_at) < ($1.isNextStepDue ? 0 : 1, -$1.leadScore, $0.updated_at) }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -235,24 +597,6 @@ struct CRMView: View {
         }
     }
 
-    // MARK: - Detail
-
-    @ViewBuilder
-    private var detailPane: some View {
-        if let p = selected {
-            CRMProspectDetail(
-                prospect: p, me: me,
-                onSave: { fields in await save(p.id, fields) },
-                onStage: { stage in await move(p.id, to: stage) },
-                onEmail: { compose = ComposeRequest(recipients: [p]) }
-            )
-            .id(p.id)
-        } else {
-            EmptyDetailView(icon: "person.crop.rectangle.stack",
-                            message: "Select a prospect to see their details.\nDrag cards between columns to move them.")
-        }
-    }
-
     // MARK: - Actions
 
     private func load() async {
@@ -267,9 +611,9 @@ struct CRMView: View {
         defer { isSyncing = false }
         do {
             let r = try await SupabaseAdminService.shared.syncProspects()
-            syncText = "Synced: \(r.inserted) new, \(r.moved_to_onboarding) to onboarding, \(r.moved_to_won) won"
+            syncText = "Imported: \(r.inserted) new, \(r.moved_to_onboarding) to onboarding, \(r.moved_to_won) won"
             await load()
-        } catch { errorText = "Sync failed: \(error.localizedDescription)" }
+        } catch { errorText = "Import failed: \(error.localizedDescription)" }
     }
 
     private func replace(_ p: CRMProspect) {
