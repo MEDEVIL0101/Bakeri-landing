@@ -433,6 +433,11 @@ final class SupabaseAdminService: ObservableObject {
         return try JSONDecoder().decode(IntelSnapshot.self, from: try await checked(req))
     }
 
+    func fetchFeatureUsage() async throws -> UsageSnapshot {
+        let req = request(path: "/rest/v1/rpc/admin_feature_usage", method: "POST", body: Data("{}".utf8))
+        return try JSONDecoder().decode(UsageSnapshot.self, from: try await checked(req))
+    }
+
     func fetchProspects() async throws -> [CRMProspect] {
         let req = request(path: "/rest/v1/crm_prospects", query: ["select": "*", "order": "updated_at.desc"])
         return try JSONDecoder().decode([CRMProspect].self, from: try await checked(req))

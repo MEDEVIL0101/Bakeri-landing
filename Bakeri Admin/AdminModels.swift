@@ -12,6 +12,7 @@ enum SidebarItem: String, CaseIterable, Hashable {
     case dashboard
     case analytics
     case intelligence
+    case usage
     case website
     case readyNow
     case preOrders

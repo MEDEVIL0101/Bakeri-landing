@@ -51,6 +51,9 @@ struct ContentView: View {
                     onOpenPipeline: { sidebarSelection = .crm }
                 )
 
+            case .usage:
+                UsageView(onNavigateToUser: { userId in Task { await navigateToUser(userId) } })
+
             case .website:
                 WebsiteAnalyticsView()
 
