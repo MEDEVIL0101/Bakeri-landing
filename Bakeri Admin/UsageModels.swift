@@ -131,9 +131,29 @@ struct UsageFeature: Identifiable, Hashable {
 }
 
 enum Usage {
+    /// Screen keys from the apps ("orders_detail_edit", "profile_and_settings") as readable names.
     static func prettify(_ key: String) -> String {
-        key.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ").capitalized
+        if let named = screenNames[key] { return named }
+        let words = key.split(whereSeparator: { $0 == "_" || $0 == "-" }).map(String.init)
+        var out: [String] = []
+        for w in words {
+            switch w {
+            case "detail": out.append("· detail")
+            case "new":    out.append("· new")
+            case "edit":   out.append("· edit")
+            case "and":    out.append("&")
+            default:       out.append(w.prefix(1).uppercased() + w.dropFirst())
+            }
+        }
+        return out.joined(separator: " ").replacingOccurrences(of: " · detail · edit", with: " · edit")
     }
+
+    private static let screenNames: [String: String] = [
+        "home": "Home", "market": "Storefront builder", "shop_settings": "Shop settings",
+        "past_orders": "Past orders", "my_orders": "My orders", "payment_terminal": "Tap to Pay",
+        "financial_overview": "Financial overview", "app_theme": "App theme",
+        "profile_and_settings": "Profile & settings", "help_center": "Help Center",
+    ]
 
     struct Adoption: Identifiable {
         let feature: UsageFeature
