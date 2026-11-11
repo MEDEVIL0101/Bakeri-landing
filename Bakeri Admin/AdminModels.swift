@@ -22,6 +22,7 @@ enum SidebarItem: String, CaseIterable, Hashable {
     case userMap
     case support
     case crm
+    case growthPartners
     case acquisition
     case customers
 }

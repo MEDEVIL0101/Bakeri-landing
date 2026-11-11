@@ -101,6 +101,9 @@ struct ContentView: View {
 
             case .crm:
                 CRMView()
+
+            case .growthPartners:
+                GrowthPartnersView()
             }
             }
             .id(navReset)

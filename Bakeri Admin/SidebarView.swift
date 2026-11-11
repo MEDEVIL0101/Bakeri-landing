@@ -36,6 +36,7 @@ struct SidebarView: View {
                         navItem(.acquisition, icon: "flag.checkered",             label: "Acquisition")
                         navItem(.customers, icon: "person.3.sequence",            label: "Customer Picture")
                         navItem(.crm, icon: "person.crop.rectangle.stack",       label: "Pipeline")
+                        navItem(.growthPartners, icon: "person.2.wave.2",            label: "Growth Partners")
                     }
                     navSection("Users") {
                         navItem(.users, icon: "person.2",                         label: "All Users",
