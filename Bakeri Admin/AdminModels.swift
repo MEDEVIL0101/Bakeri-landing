@@ -214,8 +214,10 @@ struct BakeriProfile: Codable, Identifiable {
     var profile_slug: String?
     var stripe_connect_account_id: String?
     var stripe_connect_onboarding_complete: Bool?
+    /// A Growth Partner's link-in-bio page, not a shop.
+    var is_partner_page: Bool?
 
-    var isBaker: Bool { !(business_name ?? "").isEmpty }
+    var isBaker: Bool { !(business_name ?? "").isEmpty && !(is_partner_page ?? false) }
 }
 
 // public.vendor_plans — one row per account, written only by the Stripe
@@ -339,6 +341,7 @@ struct AdminUser: Identifiable {
     var appVersion: String?     // last app version reported by that heartbeat
     var webLastSeenAt: Date?    // from web_presence (web app, ~1/min while open)
     var plan: VendorPlan?       // nil = no vendor_plans row (no plan)
+    var isPartner = false       // a Community Growth Partner (growth_partners row)
     var isBanned: Bool
     var bannedUntil: Date?
     // Simulated activity for dossier view (populated from mock or future RPC)
@@ -351,10 +354,10 @@ struct AdminUser: Identifiable {
 
     var displayName: String { profile?.user_name ?? String(email.split(separator: "@").first ?? "Unknown") }
     var bakeryName: String?  { profile?.business_name }
-    var isBaker: Bool        { !(profile?.business_name ?? "").isEmpty }
+    var isBaker: Bool        { !isPartner && (profile?.isBaker ?? false) }
     /// Signed up on the web but never finished setup, so there's no profile row
     /// yet. Web sign-ups are vendor-only, so these are vendors, not buyers.
-    var setupUnfinished: Bool { profile == nil }
+    var setupUnfinished: Bool { profile == nil && !isPartner }
     var location: String     { profile?.location ?? "Unknown" }
     var stripeConnected: Bool { profile?.stripe_connect_onboarding_complete ?? false }
     var stripeStarted: Bool  { profile?.stripe_connect_account_id != nil }

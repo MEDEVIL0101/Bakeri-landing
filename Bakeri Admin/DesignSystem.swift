@@ -205,8 +205,20 @@ struct UserStatusBadge: View {
 struct RoleBadge: View {
     let isBaker: Bool
     var setupUnfinished: Bool = false
+    var isPartner: Bool = false
     var body: some View {
-        if setupUnfinished {
+        if isPartner {
+            HStack(spacing: 4) {
+                Image(systemName: "person.2.fill").font(.system(size: 9, weight: .bold))
+                Text("Partner").font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(DS.info)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(DS.info.opacity(0.10))
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(DS.info.opacity(0.25), lineWidth: 0.5))
+            .help("Community Growth Partner — see Growth Partners")
+        } else if setupUnfinished {
             HStack(spacing: 4) {
                 Image(systemName: "hourglass").font(.system(size: 9, weight: .bold))
                 Text("Setup unfinished").font(.system(size: 10, weight: .semibold))

@@ -27,7 +27,7 @@ struct UsersView: View {
         var r = users
         switch roleFilter {
         case .bakers: r = r.filter { $0.isBaker }
-        case .buyers:  r = r.filter { !$0.isBaker && !$0.setupUnfinished }
+        case .buyers:  r = r.filter { !$0.isBaker && !$0.setupUnfinished && !$0.isPartner }
         case .unfinished: r = r.filter { $0.setupUnfinished }
         case .all:     break
         }
@@ -234,7 +234,7 @@ struct UsersView: View {
             .width(min: 220, ideal: 300)
 
             TableColumn("Role", sortUsing: KeyPathComparator(\.roleSortKey)) { user in
-                RoleBadge(isBaker: user.isBaker, setupUnfinished: user.setupUnfinished).fixedSize()
+                RoleBadge(isBaker: user.isBaker, setupUnfinished: user.setupUnfinished, isPartner: user.isPartner).fixedSize()
             }
             .width(min: 70, ideal: 110, max: 140)
 
@@ -352,11 +352,13 @@ struct UsersView: View {
         async let presenceFetch = SupabaseAdminService.shared.fetchPresence()
         async let planFetch     = SupabaseAdminService.shared.fetchVendorPlans()
         async let webFetch      = SupabaseAdminService.shared.fetchWebPresence()
+        async let partnerFetch  = SupabaseAdminService.shared.fetchGrowthPartnerIds()
         let authUsers   = (try? await authFetch)    ?? []
         let profiles    = (try? await profileFetch) ?? []
         let presenceMap = (try? await presenceFetch) ?? [:]
         let planMap     = (try? await planFetch) ?? [:]
         let webMap      = (try? await webFetch) ?? [:]
+        let partnerIds  = (try? await partnerFetch) ?? []
         if authUsers.isEmpty {
             users = MockData.users
             return
@@ -375,6 +377,7 @@ struct UsersView: View {
             user.appVersion = presenceMap[auth.id]?.appVersion
             user.plan       = planMap[auth.id]
             user.webLastSeenAt = webMap[auth.id]
+            user.isPartner     = partnerIds.contains(auth.id)
             return user
         }
     }

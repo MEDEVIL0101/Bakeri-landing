@@ -71,7 +71,7 @@ final class SupabaseAdminService: ObservableObject {
     func fetchProfiles() async throws -> [BakeriProfile] {
         let req = request(path: "/rest/v1/profiles", query: [
             "order": "updated_at.desc",
-            "select": "id,user_name,email,business_name,bio,location,specialty_tags,community_handle,follower_count,following_count,baker_type,marketplace_onboarded,updated_at,profile_slug,stripe_connect_account_id,stripe_connect_onboarding_complete"
+            "select": "id,user_name,email,business_name,bio,location,specialty_tags,community_handle,follower_count,following_count,baker_type,marketplace_onboarded,updated_at,profile_slug,stripe_connect_account_id,stripe_connect_onboarding_complete,is_partner_page"
         ])
         let (data, _) = try await URLSession.shared.data(for: req)
         return try JSONDecoder().decode([BakeriProfile].self, from: data)
@@ -561,6 +561,14 @@ final class SupabaseAdminService: ObservableObject {
     }
 
     // MARK: - Vendor plans
+
+    /// Community Growth Partners' account ids — shown as Partners, not vendors or buyers.
+    func fetchGrowthPartnerIds() async throws -> Set<UUID> {
+        struct Row: Decodable { let user_id: UUID }
+        let req = request(path: "/rest/v1/growth_partners", query: ["select": "user_id"])
+        let (data, _) = try await URLSession.shared.data(for: req)
+        return Set(try JSONDecoder().decode([Row].self, from: data).map(\.user_id))
+    }
 
     func fetchVendorPlans() async throws -> [UUID: VendorPlan] {
         let req = request(path: "/rest/v1/vendor_plans", query: [
