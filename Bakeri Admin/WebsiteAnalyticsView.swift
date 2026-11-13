@@ -130,6 +130,7 @@ struct WebsiteAnalyticsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     header
+                    PlanSaleCard()
                     if let error {
                         Text(error).font(.system(size: 12)).foregroundStyle(DS.danger)
                             .frame(maxWidth: .infinity, alignment: .leading).cardStyle(padding: 14)

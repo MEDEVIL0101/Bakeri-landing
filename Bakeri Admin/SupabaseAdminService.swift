@@ -560,6 +560,27 @@ final class SupabaseAdminService: ObservableObject {
         }
     }
 
+    // MARK: - Plan sales
+
+    /// plan_sales — site-wide sales on monthly plans (Black Friday …), newest first.
+    func fetchPlanSales() async throws -> [PlanSale] {
+        let req = request(path: "/rest/v1/plan_sales", query: [
+            "select": "id,label,percent_off,months,active,ends_at", "order": "created_at.desc",
+        ])
+        let (data, _) = try await URLSession.shared.data(for: req)
+        return try JSONDecoder().decode([PlanSale].self, from: data)
+    }
+
+    /// Switches a sale on or off (the site, plan pages and checkout read it live).
+    func setPlanSaleActive(id: String, active: Bool) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["active": active])
+        let req = request(path: "/rest/v1/plan_sales", method: "PATCH", query: ["id": "eq.\(id)"], body: body)
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw NSError(domain: "PlanSale", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"])
+        }
+    }
+
     // MARK: - Vendor plans
 
     /// Community Growth Partners' account ids — shown as Partners, not vendors or buyers.
