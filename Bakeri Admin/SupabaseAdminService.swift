@@ -560,6 +560,14 @@ final class SupabaseAdminService: ObservableObject {
         }
     }
 
+    /// Visitors on bakeriapp.com in the last few minutes — admin_site_live().
+    func fetchSiteLive(minutes: Int = 5) async throws -> LiveVisitorsCard.Live {
+        let body = try JSONSerialization.data(withJSONObject: ["p_minutes": minutes])
+        let req = request(path: "/rest/v1/rpc/admin_site_live", method: "POST", body: body)
+        let (data, _) = try await URLSession.shared.data(for: req)
+        return try JSONDecoder().decode(LiveVisitorsCard.Live.self, from: data)
+    }
+
     // MARK: - Plan sales
 
     /// plan_sales — site-wide sales on monthly plans (Black Friday …), newest first.

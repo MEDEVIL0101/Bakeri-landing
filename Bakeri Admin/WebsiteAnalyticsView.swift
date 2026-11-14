@@ -131,6 +131,7 @@ struct WebsiteAnalyticsView: View {
                 VStack(alignment: .leading, spacing: 28) {
                     header
                     PlanSaleCard()
+                    LiveVisitorsCard()
                     if let error {
                         Text(error).font(.system(size: 12)).foregroundStyle(DS.danger)
                             .frame(maxWidth: .infinity, alignment: .leading).cardStyle(padding: 14)
@@ -282,19 +283,26 @@ struct WebsiteAnalyticsView: View {
     private var hourChart: some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionLabel(text: "When people visit (hour of day, Toronto time)")
-            Chart(stats.byHour) { h in
-                BarMark(x: .value("Hour", h.hour), y: .value("Views", h.views))
-                    .foregroundStyle(DS.brand.opacity(0.8))
-                    .cornerRadius(3)
-            }
-            .chartXScale(domain: 0...23)
-            .chartXAxis {
-                AxisMarks(values: [0, 3, 6, 9, 12, 15, 18, 21]) { v in
-                    AxisGridLine()
-                    AxisValueLabel { if let h = v.as(Int.self) { Text(hourLabel(h)) } }
+            // Every hour 0–23 (missing hours = 0) on a category axis, so the
+            // bars draw whatever the range (a numeric axis left them invisible).
+            let views = Dictionary(stats.byHour.map { ($0.hour, $0.views) }, uniquingKeysWith: +)
+            let hours = (0..<24).map { (label: hourLabel($0), views: views[$0] ?? 0) }
+            if views.isEmpty {
+                Text("No visits in this range yet.").font(.system(size: 12)).foregroundStyle(DS.textTertiary)
+                    .frame(maxWidth: .infinity, minHeight: 140)
+            } else {
+                Chart(hours, id: \.label) { h in
+                    BarMark(x: .value("Hour", h.label), y: .value("Views", h.views))
+                        .foregroundStyle(DS.brand.opacity(0.85))
+                        .cornerRadius(3)
                 }
+                .chartXAxis {
+                    AxisMarks(values: ["12a", "3a", "6a", "9a", "12p", "3p", "6p", "9p"]) { _ in
+                        AxisValueLabel()
+                    }
+                }
+                .frame(height: 140)
             }
-            .frame(height: 140)
         }
         .cardStyle()
     }
@@ -462,16 +470,7 @@ struct WebsiteAnalyticsView: View {
         return n < 60 ? "\(n)s" : "\(n / 60)m \(n % 60)s"
     }
     private func hourLabel(_ h: Int) -> String { h == 0 ? "12a" : h < 12 ? "\(h)a" : h == 12 ? "12p" : "\(h - 12)p" }
-    private func pageName(_ path: String) -> String {
-        switch path {
-        case "/", "/index.html": return "Homepage"
-        case "/referral-program.html": return "Referral program"
-        case "/app/signup": return "Sign-up (web app)"
-        case "/app/plan": return "Plan picker (web app)"
-        case "/app/trial": return "Trial page (web app)"
-        default: return path
-        }
-    }
+    private func pageName(_ path: String) -> String { sitePageName(path) }
     private func countryName(_ code: String) -> String {
         Locale.current.localizedString(forRegionCode: code) ?? code
     }
@@ -495,4 +494,109 @@ struct WebsiteAnalyticsView: View {
 
 private extension Array {
     subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+
+
+/// Friendly names for site paths (Website tables and Visitors right now).
+func sitePageName(_ path: String) -> String {
+    switch path {
+    case "/", "/index.html": return "Homepage"
+    case "/referral-program.html": return "Referral program"
+    case "/community-growth-partners.html": return "Growth Partners page"
+    case "/app/signup": return "Sign-up (web app)"
+    case "/app/plan": return "Plan picker (web app)"
+    case "/app/plan/trial", "/app/trial": return "Trial page (web app)"
+    default: return path
+    }
+}
+
+// MARK: - Visitors right now
+
+/// Everyone on bakeriapp.com in the last 5 minutes (admin_site_live): the page
+/// they're on, where they came from, device and country. Refreshes every 15 s.
+struct LiveVisitorsCard: View {
+    struct Visitor: Decodable, Identifiable {
+        let path: String?
+        let event: String?
+        let device: String?
+        let country: String?
+        let last_seen: String
+        let source: String?
+        let campaign: String?
+        let landing: String?
+        let pages: Int
+        var id: String { last_seen + (path ?? "") + (source ?? "") }
+        var seen: Date? {
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return f.date(from: last_seen) ?? ISO8601DateFormatter().date(from: last_seen)
+        }
+    }
+    struct Live: Decodable { var count = 0; var visitors: [Visitor] = [] }
+
+    @State private var live = Live()
+    @State private var loaded = false
+    @State private var error: String?
+    private let tick = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                SectionLabel(text: "Visitors right now")
+                LiveIndicator()
+                Text("\(live.count) in the last 5 minutes")
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(DS.textSecondary)
+                Spacer()
+                if !loaded { ProgressView().scaleEffect(0.6) }
+            }
+            if let error {
+                Text(error).font(.system(size: 12)).foregroundStyle(DS.danger)
+            } else if loaded && live.visitors.isEmpty {
+                Text("Nobody on the site right now.").font(.system(size: 12)).foregroundStyle(DS.textTertiary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(live.visitors) { v in
+                        HStack(spacing: 12) {
+                            Image(systemName: v.device == "mobile" ? "iphone" : v.device == "tablet" ? "ipad" : "desktopcomputer")
+                                .foregroundStyle(DS.textSecondary).frame(width: 18)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(sitePageName(v.path ?? "/")).font(.system(size: 13, weight: .semibold)).foregroundStyle(DS.textPrimary)
+                                Text(detail(v)).font(.system(size: 11)).foregroundStyle(DS.textTertiary)
+                            }
+                            Spacer()
+                            Text(ago(v.seen)).font(.system(size: 11)).foregroundStyle(DS.textTertiary)
+                        }
+                        .padding(.vertical, 8)
+                        if v.id != live.visitors.last?.id { Divider() }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+        .task { await load() }
+        .onReceive(tick) { _ in Task { await load() } }
+    }
+
+    private func detail(_ v: Visitor) -> String {
+        var parts: [String] = []
+        let src = (v.source ?? "direct").capitalized
+        parts.append(v.campaign.map { "\(src) · \($0)" } ?? src)
+        if let c = v.country { parts.append(Locale.current.localizedString(forRegionCode: c) ?? c) }
+        parts.append(v.pages == 1 ? "1 page" : "\(v.pages) pages")
+        if let l = v.landing, l != v.path { parts.append("came in on \(sitePageName(l))") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func ago(_ d: Date?) -> String {
+        guard let d else { return "" }
+        let s = max(0, Int(Date().timeIntervalSince(d)))
+        return s < 60 ? "just now" : "\(s / 60) min ago"
+    }
+
+    private func load() async {
+        do { live = try await SupabaseAdminService.shared.fetchSiteLive(); error = nil }
+        catch { self.error = "Couldn’t load live visitors: \(error.localizedDescription)" }
+        loaded = true
+    }
 }
