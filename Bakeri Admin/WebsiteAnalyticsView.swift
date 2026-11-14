@@ -121,6 +121,8 @@ struct WebsiteAnalyticsView: View {
     @State private var isLoading = true
     @State private var error: String?
     @State private var lastUpdated: Date?
+    @State private var promotions: [SitePromotion] = []
+    @State private var selectedDay: Date?
 
     private let refresh = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
@@ -141,6 +143,7 @@ struct WebsiteAnalyticsView: View {
                     } else {
                         kpis
                         trafficChart
+                        PromotionsCard(promotions: promotions) { Task { await load() } }
                         funnel
                         HStack(alignment: .top, spacing: 16) {
                             table("Top pages", cols: ["PAGE", "VIEWS", "VISITORS"],
@@ -243,11 +246,47 @@ struct WebsiteAnalyticsView: View {
 
     private var trafficChart: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionLabel(text: "Traffic")
+            HStack {
+                SectionLabel(text: "Traffic")
+                Spacer()
+                if !stats.byDay.isEmpty {
+                    Text("Click a day to see where its visitors came from and what was running")
+                        .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
+                }
+            }
             if stats.byDay.isEmpty {
                 emptyNote("No visits in this range yet.")
             } else {
+                let cal = Calendar.current
+                let domainStart = cal.startOfDay(for: stats.byDay.first!.date)
+                let domainEnd = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: stats.byDay.last!.date))!
+                let top = Double(max(stats.byDay.map(\.views).max() ?? 1, 1))
+                // Promotions draw as labelled lanes above the lines (one per
+                // promotion, covering the days it ran) plus a faint band behind them.
+                let lane = top * 0.09
+                let lanes = Array(promotions.enumerated())
+                let ceiling = top * 1.08 + lane * Double(lanes.count)
                 Chart {
+                    ForEach(lanes, id: \.element.id) { i, p in
+                        let x0 = max(cal.startOfDay(for: p.starts), domainStart)
+                        let x1 = min(cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: p.ends ?? Date()))!, domainEnd)
+                        if x1 > x0 {
+                            RectangleMark(xStart: .value("Start", x0), xEnd: .value("End", x1),
+                                          yStart: .value("Lo", 0), yEnd: .value("Hi", top * 1.04))
+                                .foregroundStyle(p.color.opacity(0.06))
+                            let y0 = top * 1.08 + lane * Double(i)
+                            RectangleMark(xStart: .value("Start", x0), xEnd: .value("End", x1),
+                                          yStart: .value("Lo", y0), yEnd: .value("Hi", y0 + lane * 0.8))
+                                .foregroundStyle(p.color.opacity(0.85))
+                                .cornerRadius(3)
+                                // Name beside the bar (toward the open side of the graph).
+                                .annotation(position: x1 > domainStart.addingTimeInterval(domainEnd.timeIntervalSince(domainStart) / 2) ? .leading : .trailing,
+                                            alignment: .center, spacing: 4) {
+                                    Text(p.name).font(.system(size: 9, weight: .semibold)).foregroundStyle(p.color)
+                                        .lineLimit(1).fixedSize()
+                                }
+                        }
+                    }
                     ForEach(stats.byDay) { d in
                         AreaMark(x: .value("Day", d.date, unit: .day), y: .value("Views", d.views))
                             .foregroundStyle(DS.brand.opacity(0.12))
@@ -268,12 +307,43 @@ struct WebsiteAnalyticsView: View {
                                 }
                         }
                     }
+                    if let selectedDay {
+                        RuleMark(x: .value("Day", selectedDay, unit: .day))
+                            .foregroundStyle(DS.ink.opacity(0.5))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    }
                 }
-                .frame(height: 240)
+                .chartXScale(domain: domainStart...domainEnd)
+                .chartYScale(domain: 0...ceiling)
+                .chartYAxis {
+                    AxisMarks(values: .automatic(desiredCount: 4, roundLowerBound: true, roundUpperBound: false)) { v in
+                        if let n = v.as(Double.self), n <= top * 1.04 {
+                            AxisGridLine(); AxisValueLabel()
+                        }
+                    }
+                }
+                .chartOverlay { proxy in
+                    GeometryReader { g in
+                        Rectangle().fill(.clear).contentShape(Rectangle())
+                            .onTapGesture { location in
+                                guard let plot = proxy.plotFrame else { return }
+                                let x = location.x - g[plot].origin.x
+                                if let d: Date = proxy.value(atX: x) {
+                                    let day = cal.startOfDay(for: d)
+                                    selectedDay = selectedDay == day ? nil : day
+                                }
+                            }
+                    }
+                }
+                .frame(height: 240 + CGFloat(lanes.count) * 16)
                 HStack(spacing: 16) {
                     legend(DS.brand, "Visitors")
                     legend(DS.brand.opacity(0.45), "Page views")
                     legend(DS.success, "Day with sign-ups (count above)")
+                    if !promotions.isEmpty { legend(DS.tan, "Bars on top: promotions running") }
+                }
+                if let selectedDay {
+                    SiteDayPanel(day: selectedDay) { self.selectedDay = nil }
                 }
             }
         }
@@ -483,6 +553,7 @@ struct WebsiteAnalyticsView: View {
         let from = Calendar.current.date(byAdding: .day, value: -range.days, to: to) ?? to
         do {
             stats = try await SupabaseAdminService.shared.fetchSiteStats(from: from, to: to)
+            promotions = (try? await SupabaseAdminService.shared.fetchSitePromotions(from: from, to: to)) ?? promotions
             error = nil
             lastUpdated = Date()
         } catch {

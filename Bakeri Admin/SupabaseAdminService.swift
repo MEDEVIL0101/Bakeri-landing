@@ -568,6 +568,55 @@ final class SupabaseAdminService: ObservableObject {
         return try JSONDecoder().decode(LiveVisitorsCard.Live.self, from: data)
     }
 
+    // MARK: - Site promotions
+
+    private static let torontoDay: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "America/Toronto")
+        return f
+    }()
+
+    /// Promotions (and plan sales) that overlap the range, with the visitors their campaign tag brought.
+    func fetchSitePromotions(from: Date, to: Date) async throws -> [SitePromotion] {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "p_from": Self.torontoDay.string(from: from), "p_to": Self.torontoDay.string(from: to), "p_tz": "America/Toronto",
+        ])
+        let req = request(path: "/rest/v1/rpc/admin_site_promotions", method: "POST", body: body)
+        let (data, _) = try await URLSession.shared.data(for: req)
+        return try JSONDecoder().decode([SitePromotion].self, from: data)
+    }
+
+    /// One day's traffic by source and campaign, plus what was running.
+    func fetchSiteDay(_ day: Date) async throws -> SiteDay {
+        let body = try JSONSerialization.data(withJSONObject: ["p_day": Self.torontoDay.string(from: day), "p_tz": "America/Toronto"])
+        let req = request(path: "/rest/v1/rpc/admin_site_day", method: "POST", body: body)
+        let (data, _) = try await URLSession.shared.data(for: req)
+        return try JSONDecoder().decode(SiteDay.self, from: data)
+    }
+
+    /// Adds (id nil) or updates a site_promotions row.
+    func saveSitePromotion(id: String?, _ fields: [String: Any]) async throws {
+        let body = try JSONSerialization.data(withJSONObject: fields)
+        let req = id == nil
+            ? request(path: "/rest/v1/site_promotions", method: "POST", body: body)
+            : request(path: "/rest/v1/site_promotions", method: "PATCH", query: ["id": "eq.\(id!)"], body: body)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw NSError(domain: "SitePromotion", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: String(data: data, encoding: .utf8) ?? "HTTP \(http.statusCode)"])
+        }
+    }
+
+    func deleteSitePromotion(id: String) async throws {
+        let req = request(path: "/rest/v1/site_promotions", method: "DELETE", query: ["id": "eq.\(id)"])
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw NSError(domain: "SitePromotion", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"])
+        }
+    }
+
     // MARK: - Plan sales
 
     /// plan_sales — site-wide sales on monthly plans (Black Friday …), newest first.
