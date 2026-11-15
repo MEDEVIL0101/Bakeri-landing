@@ -265,8 +265,8 @@ struct AnalyticsView: View {
 
     private var summaryStrip: some View {
         HStack(spacing: 14) {
-            summaryTile("GTV", value: fmt(totalGTV), sub: "gross transaction volume", color: DS.brand,
-                        drill: orders("GTV"))
+            summaryTile("Order Value", value: fmt(totalGTV), sub: "incl. manual orders", color: DS.brand,
+                        drill: orders("Order value (incl. manual)"))
             summaryTile("Bakerï Revenue", value: revenue.map { fmt($0.totals.revenue, decimals: 2) } ?? "—", sub: "actual, from Stripe", color: DS.gold,
                         drill: .revenue("Bakerï revenue — \(selectedRange.phrase)", "revenue", from: rangeBounds.start, to: rangeBounds.end))
             summaryTile("Orders", value: "\(totalOrders)", sub: "all orders", color: DS.info,
@@ -274,8 +274,8 @@ struct AnalyticsView: View {
             summaryTile("New Users", value: "\(totalNewUsers)", sub: "completed sign-ups", color: DS.gold,
                         drill: .query("New users — \(selectedRange.phrase)", "users", from: rangeBounds.start, to: rangeBounds.end,
                                       note: "People who completed sign-up, by the date they signed up."))
-            summaryTile("Avg Daily GTV", value: fmt(avgDailyGTV), sub: "per day", color: DS.brand.opacity(0.7),
-                        drill: orders("Orders", note: "Average daily GTV = total of these orders ÷ \(filtered.count) days."))
+            summaryTile("Avg Daily Order Value", value: fmt(avgDailyGTV), sub: "per day, incl. manual", color: DS.brand.opacity(0.7),
+                        drill: orders("Orders", note: "Average daily order value = total of these orders ÷ \(filtered.count) days."))
         }
     }
 
@@ -298,7 +298,7 @@ struct AnalyticsView: View {
     private var gtvSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                SectionLabel(text: "Gross Transaction Volume")
+                SectionLabel(text: "Order Value (incl. manual)")
                 if let peak = peakDay {
                     Text("Peak day: \(fmtDate(peak.date)) — \(fmt(peak.gtv))")
                         .font(.system(size: 12)).foregroundStyle(DS.textSecondary)

@@ -235,13 +235,22 @@ struct DashboardView: View {
                 drill: usersDrill
             )
             KPICard(
-                title: "GTV",
+                title: "Order Value",
                 value: formatCurrency(rangeGTV),
-                subtitle: "Order value · \(range.phrase)",
+                subtitle: "incl. manual · \(range.phrase)",
                 icon: "arrow.left.arrow.right.circle.fill",
                 iconColor: DS.success,
                 trend: trend { $0.map(\.gtv).reduce(0, +) },
-                drill: ordersDrill("GTV")
+                drill: ordersDrill("Order value (incl. manual)")
+            )
+            KPICard(
+                title: "Through Checkout",
+                value: formatCurrency(summary.map(\.paidGTV).reduce(0, +)),
+                subtitle: "paid through Bakerï · \(range.phrase)",
+                icon: "creditcard.fill",
+                iconColor: DS.brand,
+                drill: .query("Paid through Bakerï checkout — \(range.phrase)", "orders", from: bounds.start, to: bounds.end,
+                              key: "checkout", unit: .money)
             )
             KPICard(
                 title: "Bakerï Revenue",
@@ -501,14 +510,14 @@ struct DashboardView: View {
             SectionLabel(text: "Network Activity — \(range.phrase.capitalized)")
 
             HStack(alignment: .top, spacing: 14) {
-                // GTV line chart
+                // Order value line chart
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Gross Transaction Volume")
+                        Text("Order Value (incl. manual)")
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
                         Text(formatCurrency(filteredMetrics.map(\.gtv).reduce(0, +)))
                             .font(.system(size: 22, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
-                            .drill(ordersDrill("GTV"))
+                            .drill(ordersDrill("Order value (incl. manual)"))
                     }
                     Chart(filteredMetrics) { m in
                         LineMark(
