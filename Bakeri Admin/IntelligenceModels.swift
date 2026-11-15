@@ -298,7 +298,7 @@ enum Intel {
         let open = prospects.filter { $0.crmStage.isOpen && $0.user_id == nil }.count
         return [
             FunnelStep(label: "Interested (pipeline + accounts)", count: open + vendors.count),
-            FunnelStep(label: "Created an account", count: vendors.count),
+            FunnelStep(label: "Signed up", count: vendors.count),
             FunnelStep(label: "Listed a product", count: vendors.filter { $0.active_listings > 0 || $0.orders_total > 0 }.count),
             FunnelStep(label: "Took a first order", count: vendors.filter { $0.orders_total > 0 }.count),
             FunnelStep(label: "Repeat seller (5+ orders)", count: vendors.filter { $0.orders_total >= 5 }.count),

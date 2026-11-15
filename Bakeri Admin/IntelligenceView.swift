@@ -100,6 +100,27 @@ struct IntelligenceView: View {
         }
     }
 
+    // MARK: - Drill-downs (Drill.swift)
+
+    private var last30: (from: Date, to: Date) { (Date().addingTimeInterval(-30 * 86_400), Date()) }
+
+    private func vendorRows(_ list: [IntelVendor], value: (IntelVendor) -> Double? = { _ in nil },
+                            sub: (IntelVendor) -> String = { $0.health.reasons.prefix(2).joined(separator: " · ") }) -> [DrillRow] {
+        list.map { DrillRow(id: $0.id.uuidString, userId: $0.id, title: $0.displayName, subtitle: sub($0),
+                            value: value($0), at: $0.lastOrder) }
+    }
+    /// The weeks the forecast is built from (server weeks start Monday 00:00 UTC).
+    private var weekRows: [DrillRow] {
+        weekly.map { w in
+            DrillRow(id: w.week, title: "Week of \(w.date.formatted(.dateTime.month(.abbreviated).day()))",
+                     subtitle: "\(w.orders) orders · \(w.active_vendors) vendors selling · \(w.visits) storefront visits",
+                     value: w.gtv, at: weekStart(w))
+        }
+    }
+    private func weekStart(_ w: IntelWeek) -> Date {
+        ISO8601DateFormatter().date(from: "\(w.week)T00:00:00Z") ?? w.date
+    }
+
     private var kpis: some View {
         let change = gtvPrev30 > 0 ? (gtv30 - gtvPrev30) / gtvPrev30 : 0
         let f = forecast30
@@ -107,18 +128,37 @@ struct IntelligenceView: View {
         return HStack(spacing: 14) {
             kpi("Order value, last 30 days", Intel.money(gtv30),
                 sub: "\(change >= 0 ? "▲" : "▼") \(Intel.pct(abs(change))) vs previous 30 days",
-                subColor: change >= 0 ? DS.success : DS.danger, accent: DS.brand)
+                subColor: change >= 0 ? DS.success : DS.danger, accent: DS.brand,
+                drill: .query("Orders, last 30 days", "orders", from: last30.from, to: last30.to, unit: .money))
             kpi("Forecast, next 30 days", Intel.money(f.value),
-                sub: "80% range \(Intel.money(f.low)) – \(Intel.money(f.high))", accent: DS.info)
+                sub: "80% range \(Intel.money(f.low)) – \(Intel.money(f.high))", accent: DS.info,
+                drill: .rows("Weeks the forecast is built from", weekRows,
+                             note: "Forecast = the trend of the last 12 full weeks of order value, projected 4 weeks ahead (× 30/28).",
+                             unit: .money, noun: ("week", "weeks")))
             kpi("Vendors at risk", "\(atRisk.count)",
                 sub: "≈ \(Intel.money(atRiskValue)) a month in orders at stake", subColor: atRisk.isEmpty ? DS.textSecondary : DS.danger,
-                accent: DS.warning)
+                accent: DS.warning,
+                drill: .rows("Vendors at risk", vendorRows(atRisk, value: { $0.monthlyValue }),
+                             note: "Value = their usual monthly order value.", unit: .money, noun: ("vendor", "vendors")))
             kpi("Pipeline, expected vendors", String(format: "%.1f", expectedNewVendors),
-                sub: "≈ \(Intel.money(expectedNewVendors * sellingAverage)) a month once selling", accent: DS.success)
+                sub: "≈ \(Intel.money(expectedNewVendors * sellingAverage)) a month once selling", accent: DS.success,
+                drill: .rows("Open pipeline", pipelineRows,
+                             note: "Expected vendors = the sum of each prospect’s chance of becoming a selling vendor (by stage).",
+                             noun: ("prospect", "prospects")))
         }
     }
 
-    private func kpi(_ label: String, _ value: String, sub: String, subColor: Color = DS.textSecondary, accent: Color) -> some View {
+    private var pipelineRows: [DrillRow] {
+        prospects.filter(\.crmStage.isOpen).map { p in
+            let chance = (Intel.stageWinRate[p.crmStage] ?? 0) * pipelineConversion
+            return DrillRow(id: p.id.uuidString, userId: p.user_id, title: p.displayName,
+                            subtitle: "\(p.crmStage.label) · \(Intel.pct(chance)) chance", value: chance,
+                            display: String(format: "%.2f", chance))
+        }
+    }
+
+    private func kpi(_ label: String, _ value: String, sub: String, subColor: Color = DS.textSecondary, accent: Color,
+                     drill: DrillTarget) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(DS.textTertiary)
             Text(value).font(.system(size: 24, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
@@ -127,6 +167,7 @@ struct IntelligenceView: View {
         }
         .cardStyle()
         .frame(maxWidth: .infinity)
+        .drill(drill)
     }
 
     // MARK: - Forecast
@@ -160,6 +201,12 @@ struct IntelligenceView: View {
                 }
             }
             .frame(height: 220)
+            .chartDrill(Date.self) { d in
+                guard let w = weekly.last(where: { weekStart($0) <= d }) else { return nil }
+                let start = weekStart(w)
+                return .query("Orders, week of \(w.date.formatted(.dateTime.month(.abbreviated).day()))", "orders",
+                              from: start, to: start.addingTimeInterval(7 * 86_400), unit: .money)
+            }
             HStack(spacing: 16) {
                 legend(DS.brand, "Actual")
                 legend(DS.info, "Forecast")
@@ -167,6 +214,9 @@ struct IntelligenceView: View {
                 let thisQuarter = forecast.prefix(13).map(\.value).reduce(0, +)
                 Text("Next 13 weeks: ≈ \(Intel.money(thisQuarter)) in orders")
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.textSecondary)
+                    .drill(.rows("Weeks the forecast is built from", weekRows,
+                                 note: "The next 13 weeks are the trend of these weeks projected forward.",
+                                 unit: .money, noun: ("week", "weeks")))
             }
         }
         .cardStyle()
@@ -202,9 +252,22 @@ struct IntelligenceView: View {
             Divider()
             VStack(alignment: .leading, spacing: 4) {
                 Text("Monthly order value").font(.system(size: 11)).foregroundStyle(DS.textSecondary)
+                let steps = [
+                    DrillRow(id: "1", title: "Forecast, next 30 days", subtitle: "trend of the last 12 weeks", value: base),
+                    DrillRow(id: "2", title: "At-risk vendors not saved", subtitle: "\(atRisk.count) at risk × \(Intel.pct(1 - atRiskRecovered)) lost", value: -lost),
+                    DrillRow(id: "3", title: "New vendors from the pipeline", subtitle: String(format: "%.1f expected × %@ a month each", expectedNewVendors, Intel.money(sellingAverage)), value: gained),
+                    DrillRow(id: "4", title: "Growth from marketing", subtitle: "\(Intel.pct(monthlyGrowth)) a month for 3 months", value: grown - max(0, base - lost + gained)),
+                ]
                 Text(Intel.money(grown)).font(.system(size: 26, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
+                    .drill(.rows("Monthly order value in 90 days", steps,
+                                 note: "How the scenario adds up, from the sliders above.", unit: .money, noun: ("step", "steps")))
                 Text("Bakerï fees ≈ \(Intel.money(fees)) / month, plus plan subscriptions")
                     .font(.system(size: 11)).foregroundStyle(DS.success)
+                    .drill(.rows("Bakerï fees in 90 days", steps + [
+                        DrillRow(id: "5", title: "× paid through Bakerï checkout × 5%",
+                                 subtitle: "\(Intel.pct(stripeAdoption)) × \(Intel.pct(Intel.feeRate))", display: Intel.money(fees))],
+                                 note: "Fees = monthly order value × share paid through checkout × the fee rate.",
+                                 unit: .money, noun: ("step", "steps")))
             }
         }
         .cardStyle()
@@ -230,6 +293,9 @@ struct IntelligenceView: View {
                 SectionLabel(text: "Signals: what to act on, biggest impact first")
                 Spacer()
                 Text("\(signals.count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.textTertiary)
+                    .drill(.rows("Signals", signals.map {
+                        DrillRow(id: $0.id.uuidString, userId: $0.vendorId, title: $0.title, subtitle: $0.detail, value: $0.impact)
+                    }, note: "Value = estimated monthly order value at stake.", unit: .money, noun: ("signal", "signals")))
             }
             if signals.isEmpty {
                 Text("Nothing needs attention right now.").font(.system(size: 12)).foregroundStyle(DS.textTertiary)
@@ -268,6 +334,7 @@ struct IntelligenceView: View {
                         Text(step.label).font(.system(size: 11)).foregroundStyle(DS.textPrimary)
                         Spacer()
                         Text("\(step.count)").font(.system(size: 12, weight: .bold)).foregroundStyle(DS.textPrimary)
+                            .drill(funnelDrill(i, step.label))
                         if i > 0, steps[i - 1].count > 0 {
                             Text(Intel.pct(Double(step.count) / Double(steps[i - 1].count)))
                                 .font(.system(size: 10)).foregroundStyle(DS.textTertiary).frame(width: 34, alignment: .trailing)
@@ -287,6 +354,23 @@ struct IntelligenceView: View {
                 .font(.system(size: 10)).foregroundStyle(DS.textTertiary)
         }
         .cardStyle()
+    }
+
+    /// Who each vendor-funnel step counts (same tests as Intel.funnel).
+    private func funnelDrill(_ i: Int, _ label: String) -> DrillTarget {
+        let tests: [(IntelVendor) -> Bool] = [
+            { _ in true }, { _ in true },
+            { $0.active_listings > 0 || $0.orders_total > 0 }, { $0.orders_total > 0 },
+            { $0.orders_total >= 5 }, { $0.orders_30 > 0 }, { $0.stripe_ready },
+        ]
+        var rows = vendorRows(vendors.filter(tests[min(i, tests.count - 1)]),
+                              sub: { "\($0.orders_total) orders all time · \($0.active_listings) listings" })
+        if i == 0 {
+            rows += prospects.filter { $0.crmStage.isOpen && $0.user_id == nil }.map {
+                DrillRow(id: $0.id.uuidString, title: $0.displayName, subtitle: "Pipeline · \($0.crmStage.label)")
+            }
+        }
+        return .rows(label, rows, noun: i == 0 ? ("lead", "leads") : ("vendor", "vendors"))
     }
 
     // MARK: - Vendor health
@@ -342,20 +426,31 @@ struct IntelligenceView: View {
                         .help(h.reasons.joined(separator: "\n"))
                         HStack(spacing: 6) {
                             Text("\(h.score)").font(.system(size: 12, weight: .bold, design: .default))
+                                .drill(.rows("\(v.displayName): health \(h.score)", h.reasons.enumerated().map {
+                                    DrillRow(id: "\($0.offset)", title: $0.element) }, note: "Why this score.", noun: ("reason", "reasons")))
                             Text(h.status.rawValue).font(.system(size: 10, weight: .semibold))
                                 .padding(.horizontal, 6).padding(.vertical, 2)
                                 .background(h.status.color.opacity(0.14)).foregroundStyle(h.status.color).clipShape(Capsule())
                         }
                         HStack(spacing: 4) {
                             Text("\(v.orders_30)").font(.system(size: 12))
+                                .drill(.query("\(v.displayName): orders, last 30 days", "orders", from: last30.from, to: last30.to,
+                                              key: v.id.uuidString, unit: .money))
                             if let t = v.orderTrend {
                                 Text("\(t >= 0 ? "▲" : "▼")\(Intel.pct(abs(t)))").font(.system(size: 10))
                                     .foregroundStyle(t >= 0 ? DS.success : DS.danger)
                             }
                         }
                         Text(Intel.money(v.gtv_30)).font(.system(size: 12))
+                            .drill(.query("\(v.displayName): orders, last 30 days", "orders", from: last30.from, to: last30.to,
+                                          key: v.id.uuidString, unit: .money))
                         Text(v.daysSinceOrder.map { $0 == 0 ? "Today" : "\($0)d ago" } ?? "Never").font(.system(size: 12))
+                            .drill(.query("\(v.displayName): all orders", "orders", key: v.id.uuidString, unit: .money))
                         Text("\(v.visits_30)").font(.system(size: 12))
+                            .drill(.query("\(v.displayName): storefront visitors, last 30 days", "shop_visitors",
+                                          from: last30.from, to: last30.to, key: v.id.uuidString,
+                                          note: "Value = page views; together they make the visits number.", unit: .count,
+                                          noun: ("visitor", "visitors")))
                         Text(v.daysSinceSeen.map { $0 == 0 ? "Today" : "\($0)d ago" } ?? "Never").font(.system(size: 12))
                         Image(systemName: v.stripe_ready ? "checkmark.circle.fill" : "xmark.circle")
                             .foregroundStyle(v.stripe_ready ? DS.success : DS.textTertiary)
