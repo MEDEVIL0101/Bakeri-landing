@@ -79,16 +79,56 @@ struct UsageView: View {
         let broad = vendors.filter { $0.breadth(period) >= 3 }.count
         let top = adoption.max { $0.vendors < $1.vendors }
         let avg = activeVendors.isEmpty ? 0 : Double(activeVendors.map { $0.breadth(period) }.reduce(0, +)) / Double(activeVendors.count)
+        let phrase = period.rawValue.lowercased()
         return HStack(spacing: 14) {
-            kpi("Using the iPhone app", "\(onApp)", sub: "\(both) also use the web app", accent: DS.ink)
-            kpi("Using the web app", "\(onWeb)", sub: "of \(vendors.count) vendors", accent: DS.brand)
-            kpi("Using 3+ features", "\(broad)", sub: String(format: "Active vendors use %.1f features on average", avg), accent: DS.success)
+            kpi("Using the iPhone app", "\(onApp)", sub: "\(both) also use the web app", accent: DS.ink,
+                drill: .rows("Using the iPhone app — \(phrase)", rows(vendors.filter { $0.seenOnApp(within: days) }, at: \.lastApp)))
+            kpi("Using the web app", "\(onWeb)", sub: "of \(vendors.count) vendors", accent: DS.brand,
+                drill: .rows("Using the web app — \(phrase)", rows(vendors.filter { $0.seenOnWeb(within: days) }, at: \.lastWeb)))
+            kpi("Using 3+ features", "\(broad)", sub: String(format: "Active vendors use %.1f features on average", avg), accent: DS.success,
+                drill: .rows("Using 3+ features — \(phrase)", rows(vendors.filter { $0.breadth(period) >= 3 }, value: { Double($0.breadth(period)) }),
+                             note: "Value = how many features each uses.", unit: .count))
             kpi("Most used feature", top?.feature.label ?? "—",
-                sub: top.map { "\($0.vendors) vendors · \($0.uses) uses" } ?? "", accent: top?.feature.area.color ?? DS.tan)
+                sub: top.map { "\($0.vendors) vendors · \($0.uses) uses" } ?? "", accent: top?.feature.area.color ?? DS.tan,
+                drill: top.map { featureDrill($0.feature.key) })
         }
     }
 
-    private func kpi(_ label: String, _ value: String, sub: String, accent: Color) -> some View {
+    // MARK: - Drill-downs (Drill.swift)
+
+    private func rows(_ list: [UsageVendor], at: KeyPath<UsageVendor, Date?> = \.lastActive,
+                      value: (UsageVendor) -> Double? = { _ in nil }) -> [DrillRow] {
+        list.map { v in
+            let used = v.features.filter { $0.count(period) > 0 }.map { UsageFeature.lookup($0.key).label }
+            return DrillRow(id: v.id.uuidString, userId: v.id, title: v.displayName,
+                            subtitle: used.isEmpty ? "No feature use \(period.rawValue.lowercased())" : used.joined(separator: ", "),
+                            value: value(v), at: v[keyPath: at])
+        }
+    }
+    /// Vendors who used a feature (value = uses).
+    private func featureDrill(_ key: String) -> DrillTarget {
+        let f = UsageFeature.lookup(key)
+        let users = vendors.filter { $0.uses(key, period) > 0 }
+        return .rows("\(f.label) — \(period.rawValue.lowercased())", users.map { v in
+            DrillRow(id: v.id.uuidString, userId: v.id, title: v.displayName, subtitle: "last used \(CRMDate.relative(v.lastUsed(key)))",
+                     value: Double(v.uses(key, period)), at: v.lastUsed(key))
+        }, note: "Value = times used. Together they make the uses number.", unit: .count, noun: ("vendor", "vendors"))
+    }
+    /// Vendors who opened a screen (value = opens).
+    private func screenDrill(_ key: String) -> DrillTarget {
+        let users = vendors.compactMap { v -> DrillRow? in
+            let hits = v.screens.filter { $0.key == key }
+            let n = hits.map { $0.count(period) }.reduce(0, +)
+            guard n > 0 else { return nil }
+            return DrillRow(id: v.id.uuidString, userId: v.id, title: v.displayName,
+                            subtitle: hits.filter { $0.count(period) > 0 }.map { $0.platform == "web" ? "Web" : "iPhone" }.joined(separator: " + "),
+                            value: Double(n), at: hits.compactMap(\.lastDate).max())
+        }
+        return .rows("\(Usage.prettify(key)) — \(period.rawValue.lowercased())", users,
+                     note: "Value = times opened.", unit: .count, noun: ("person", "people"))
+    }
+
+    private func kpi(_ label: String, _ value: String, sub: String, accent: Color, drill: DrillTarget?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(DS.textTertiary)
             Text(value).font(DS.display(24)).tracking(-0.4).foregroundStyle(DS.textPrimary).lineLimit(1).minimumScaleFactor(0.6)
@@ -97,6 +137,7 @@ struct UsageView: View {
         }
         .cardStyle()
         .frame(maxWidth: .infinity)
+        .drill(drill)
     }
 
     // MARK: - Feature adoption
@@ -187,6 +228,7 @@ struct UsageView: View {
                     Text(feature.label).font(.system(size: 15, weight: .bold)).foregroundStyle(DS.textPrimary)
                     Text("\(users.count) using it · \(period.rawValue.lowercased())")
                         .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
+                        .drill(featureDrill(key))
                 }
             }
             if users.isEmpty {
@@ -198,6 +240,7 @@ struct UsageView: View {
             }
             if users.count > 14 {
                 Text("+ \(users.count - 14) more").font(.system(size: 11)).foregroundStyle(DS.textTertiary)
+                    .drill(featureDrill(key))
             }
             if !lapsed.isEmpty {
                 Divider().padding(.vertical, 2)
@@ -292,6 +335,11 @@ struct UsageView: View {
                             }
                             Text("\(v.breadth(period))").font(.system(size: 11, weight: .semibold)).monospacedDigit()
                                 .foregroundStyle(DS.textSecondary).frame(width: 64)
+                                .drill(.rows("\(v.displayName): features used — \(period.rawValue.lowercased())",
+                                             v.features.filter { $0.count(period) > 0 }.map {
+                                                 DrillRow(id: $0.key, userId: v.id, title: UsageFeature.lookup($0.key).label,
+                                                          value: Double($0.count(period)), at: $0.lastDate) },
+                                             note: "Value = times used.", unit: .count, noun: ("feature", "features")))
                         }
                         Rectangle().fill(DS.cardBorder.opacity(0.6)).frame(height: 0.5)
                     }
@@ -365,8 +413,10 @@ struct UsageView: View {
                                 .frame(height: 8)
                                 Text("\(s.total)").font(.system(size: 11, weight: .semibold)).monospacedDigit()
                                     .frame(width: 40, alignment: .trailing)
+                                    .drill(screenDrill(s.key))
                                 Text("\(s.people) ppl").font(.system(size: 10)).foregroundStyle(DS.textTertiary)
                                     .frame(width: 44, alignment: .trailing)
+                                    .drill(screenDrill(s.key))
                             }
                         }
                     }
@@ -381,6 +431,14 @@ struct UsageView: View {
                     .chartLegend(.hidden)
                     .chartYAxisLabel("People per day")
                     .frame(width: 360, height: 220)
+                    .chartDrill(Date.self) { d in
+                        // Days are UTC, as the server groups them.
+                        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+                        let comps = Calendar.current.dateComponents([.year, .month, .day], from: d)
+                        guard let start = utc.date(from: comps) else { return nil }
+                        return .query("In the apps, \(drillDayTitle(d))", "app_people", from: start,
+                                      to: start.addingTimeInterval(86_400), note: "Value = screens opened.", unit: .count)
+                    }
                 }
             }
         }
