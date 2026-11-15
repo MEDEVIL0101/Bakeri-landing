@@ -26,26 +26,27 @@ struct SidebarView: View {
                         navItem(.usage,     icon: "square.stack.3d.up",           label: "Usage")
                         navItem(.website,   icon: "globe",                        label: "Website")
                     }
+                    navSection("Users") {
+                        navItem(.users, icon: "person.2",                         label: "All Users",
+                                badge: stats.totalUsers, badgeColor: DS.textSecondary)
+                        navItem(.userMap, icon: "map",                            label: "User Map")
+                        navItem(.acquisition, icon: "flag.checkered",             label: "Acquisition")
+                        navItem(.customers, icon: "person.3.sequence",            label: "Customer Picture")
+                        navItem(.crm, icon: "person.crop.rectangle.stack",       label: "Pipeline")
+                    }
+                    // Growth Partners aren't users: their own section.
+                    navSection("Growth Partners") {
+                        navItem(.growthPartners, icon: "person.2.wave.2",        label: "Growth Partners")
+                    }
+                    navSection("Support") {
+                        navItem(.support, icon: "bubble.left.and.bubble.right",   label: "Feedback Queue",
+                                badge: stats.openTickets, badgeColor: DS.danger)
+                    }
                     navSection("Marketplace") {
                         navItem(.readyNow,    icon: "bolt",                    label: "Ready Now")
                         navItem(.preOrders,   icon: "calendar.badge.clock",   label: "Pre-Orders")
                         navItem(.commissions, icon: "paintbrush.pointed",      label: "Custom Orders")
                         navItem(.orders,      icon: "bag.fill",                label: "All Orders")
-                    }
-                    navSection("Growth") {
-                        navItem(.acquisition, icon: "flag.checkered",             label: "Acquisition")
-                        navItem(.customers, icon: "person.3.sequence",            label: "Customer Picture")
-                        navItem(.crm, icon: "person.crop.rectangle.stack",       label: "Pipeline")
-                        navItem(.growthPartners, icon: "person.2.wave.2",            label: "Growth Partners")
-                    }
-                    navSection("Users") {
-                        navItem(.users, icon: "person.2",                         label: "All Users",
-                                badge: stats.totalUsers, badgeColor: DS.textSecondary)
-                        navItem(.userMap, icon: "map",                            label: "User Map")
-                    }
-                    navSection("Support") {
-                        navItem(.support, icon: "bubble.left.and.bubble.right",   label: "Feedback Queue",
-                                badge: stats.openTickets, badgeColor: DS.danger)
                     }
                 }
                 .padding(.vertical, 6)
