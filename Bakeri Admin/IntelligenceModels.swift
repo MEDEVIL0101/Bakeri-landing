@@ -247,8 +247,9 @@ enum Intel {
         }
         let waiting = prospects.filter { $0.crmStage == .onboarding && (Intel.days(since: $0.lastContacted ?? .distantPast) > 7) }
         if !waiting.isEmpty {
-            out.append(IntelSignal(kind: .pipeline, title: "\(waiting.count) accounts waiting to launch",
-                detail: "They created an account but haven’t opened the app, and nobody has contacted them in a week. Your warmest leads.",
+            out.append(IntelSignal(kind: .pipeline, title: "\(waiting.count) in Onboarding, no contact in a week",
+                detail: "In the Onboarding stage of the Pipeline and nobody has contacted them in a week: "
+                    + waiting.prefix(3).map(\.displayName).joined(separator: ", ") + (waiting.count > 3 ? " and more." : "."),
                 impact: Double(waiting.count) * 150, vendorId: nil))
         }
         return out.sorted { $0.impact > $1.impact }
