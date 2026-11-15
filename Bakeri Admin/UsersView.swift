@@ -12,7 +12,7 @@ struct UsersView: View {
     /// Clicking a slug: show that storefront in the detail pane.
     var onOpenStorefront: ((AdminUser) -> Void)? = nil
 
-    @State private var users: [AdminUser] = MockData.users
+    @State private var users: [AdminUser] = []
     @State private var searchText = ""
     @State private var roleFilter: RoleFilter = .all
     @State private var planFilter: PlanFilter = .all
@@ -360,10 +360,7 @@ struct UsersView: View {
         let planMap     = (try? await planFetch) ?? [:]
         let webMap      = (try? await webFetch) ?? [:]
         let partnerIds  = (try? await partnerFetch) ?? []
-        if authUsers.isEmpty {
-            users = MockData.users
-            return
-        }
+        if authUsers.isEmpty { users = []; return }   // real accounts only — never sample data
         let profileMap = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
         users = authUsers.map { auth in
             var user = AdminUser(

@@ -344,13 +344,6 @@ struct AdminUser: Identifiable {
     var isPartner = false       // a Community Growth Partner (growth_partners row)
     var isBanned: Bool
     var bannedUntil: Date?
-    // Simulated activity for dossier view (populated from mock or future RPC)
-    var activityFeed: [UserActivityEvent] = []
-    var orderCount: Int = 0
-    var totalSpent: Double = 0
-    var totalEarned: Double = 0
-    var reviewScore: Double = 0
-    var reviewCount: Int = 0
 
     var displayName: String { profile?.user_name ?? String(email.split(separator: "@").first ?? "Unknown") }
     var bakeryName: String?  { profile?.business_name }
@@ -645,9 +638,6 @@ struct BakeriDashboardStats {
     var resolvedTickets: Int  = 0
     var escalatedTickets: Int = 0
     var ticketsByCategory: [String: Int] = [:]
-    var gtv30d: Double  = 0
-    var revenue30d: Double = 0
-    var aov: Double     = 0
     var newUsersThisWeek: Int = 0
     var newUsersToday: Int    = 0
 }
@@ -670,6 +660,14 @@ struct AdminOrder: Codable, Identifiable, Hashable {
     let due_date: String?
     let notes: String?
     let fulfillment_type: String?
+    /// Bakerï's application fee actually taken on this order (set when it was
+    /// paid through Bakerï checkout); nil for orders paid outside Bakerï.
+    var platform_fee_cents: Int? = nil
+    var deposit_platform_fee_cents: Int? = nil
+    var payment_intent_id: String? = nil
+    var deposit_payment_intent_id: String? = nil
+    var paidThroughBakeri: Bool { payment_intent_id != nil || deposit_payment_intent_id != nil }
+    var bakeriFee: Double { Double((platform_fee_cents ?? 0) + (deposit_platform_fee_cents ?? 0)) / 100 }
 
     var isMarketplace: Bool { order_source == "marketplace" }
     var sourceLabel: String { isMarketplace ? "Marketplace" : "Manual" }
@@ -771,7 +769,6 @@ struct AdminOrderMessage: Codable, Identifiable {
 
 struct UserOrderMetrics {
     var totalOrderValue: Double = 0     // sum of all line item totals (excl. tax)
-    var platformFeeRevenue: Double = 0  // 5% × paid marketplace subtotals
 }
 
 // MARK: - Per-baker all-time order volume (for platform potential revenue)
@@ -781,11 +778,7 @@ struct BakerOrderSummary: Identifiable {
     var name: String      // business name or user_name
     var orderCount: Int
     var totalGTV: Double  // sum of all order items regardless of payment status/method
-    var paidGTV: Double   // subset where is_paid = true (went through payment flow)
-
-    var potentialRevenue: Double { totalGTV * 0.05 }
-    var capturedRevenue:  Double { paidGTV  * 0.05 }
-    var uncapturedGTV:    Double { totalGTV - paidGTV }
+    var paidGTV: Double   // subset paid through Bakerï checkout (a payment intent on the order)
 }
 
 // MARK: - Daily metric for analytics charts

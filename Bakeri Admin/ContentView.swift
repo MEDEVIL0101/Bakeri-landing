@@ -21,7 +21,7 @@ struct ContentView: View {
     /// however deep it was (drill-downs, open dossiers, detail panes).
     @State private var navReset = 0
 
-    @State private var stats = MockData.stats
+    @State private var stats = BakeriDashboardStats()
     @State private var isLoadingStats = false
 
     var body: some View {
@@ -213,7 +213,7 @@ struct ContentView: View {
 
     private func loadStats() async {
         isLoadingStats = true
-        stats = (try? await SupabaseAdminService.shared.fetchDashboardStats()) ?? MockData.stats
+        stats = (try? await SupabaseAdminService.shared.fetchDashboardStats()) ?? BakeriDashboardStats()
         isLoadingStats = false
     }
 

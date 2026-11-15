@@ -52,6 +52,11 @@ struct UserDossierView: View {
 
     // Financial metrics
     @State private var orderMetrics: UserOrderMetrics?
+    /// This vendor's actual money from Stripe (nil until loaded).
+    @State private var stripe: UserStripeSummary?
+    @State private var stripeError: String?
+    /// People they referred (Refer a Baker), completed and abandoned sign-ups.
+    @State private var referrals: [DrillRow] = []
 
     // MARK: - Derived stats
 
@@ -59,7 +64,24 @@ struct UserDossierView: View {
     private var completedCount: Int   { orders.filter { $0.isCompleted }.count }
     private var marketplaceCount: Int { orders.filter { $0.isMarketplace }.count }
     private var openTicketCount: Int  { tickets.filter { $0.ticketStatus == .open }.count }
-    private var accountAgeDays: Int   { max(0, Int(Date().timeIntervalSince(user.createdAt) / 86400)) }
+    /// Days since they signed up (completed sign-up; account creation for those
+    /// who joined before plans).
+    private var accountAgeDays: Int   { max(0, Int(Date().timeIntervalSince(user.signedUpAt ?? user.createdAt) / 86400)) }
+
+    // MARK: Drill-downs (Drill.swift)
+
+    private func orderRows(_ list: [AdminOrder]) -> [DrillRow] {
+        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return list.map { o in
+            DrillRow(id: o.id.uuidString, userId: o.user_id, orderId: o.id, title: o.order_name,
+                     subtitle: [o.customer_name ?? o.buyer_display_name, o.sourceLabel, o.displayStatus,
+                                o.is_paid == true ? "paid" : "unpaid"].compactMap { $0 }.joined(separator: " · "),
+                     at: iso.date(from: o.created_at) ?? ISO8601DateFormatter().date(from: o.created_at))
+        }
+    }
+    private func ordersDrill(_ title: String, _ list: [AdminOrder], note: String? = nil) -> DrillTarget {
+        .rows("\(user.bakeryName ?? user.displayName): \(title)", orderRows(list), note: note, noun: ("order", "orders"))
+    }
 
     private var filteredOrders: [AdminOrder] {
         switch orderFilter {
@@ -221,7 +243,8 @@ struct UserDossierView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 statsRow
-                if let metrics = orderMetrics, metrics.totalOrderValue > 0 { financialsSection(metrics) }
+                if user.isBaker { moneySection } else if let metrics = orderMetrics, metrics.totalOrderValue > 0 { financialsSection(metrics) }
+                if user.isBaker { referralSection }
                 if user.isBaker, !orders.isEmpty { performanceSection }
                 if user.isBaker { listingStatsSection }
                 planSection
@@ -249,8 +272,9 @@ struct UserDossierView: View {
                 label: "Paid",
                 value: "\(paidCount)",
                 color: DS.success,
-                hint: orders.isEmpty ? nil : "of \(orders.count) orders"
-            ) { activeTab = .orders }
+                hint: orders.isEmpty ? nil : "of \(orders.count) orders",
+                drill: ordersDrill("paid orders", orders.filter { $0.is_paid == true })
+            )
 
             portalCard(
                 icon: "bubble.left.fill",
@@ -262,16 +286,17 @@ struct UserDossierView: View {
 
             portalCard(
                 icon: "calendar",
-                label: "Member",
+                label: user.signedUpAt == nil ? "Abandoned sign-up" : "Member",
                 value: "\(accountAgeDays)d",
                 color: DS.textSecondary,
-                hint: "Since \(fmtDate(user.createdAt))"
-            ) { }
+                hint: user.signedUpAt.map { "Signed up \(fmtDate($0))" } ?? "Started \(fmtDate(user.createdAt)), never completed"
+            )
         }
     }
 
     private func portalCard(icon: String, label: String, value: String,
-                            color: Color, hint: String?, action: @escaping () -> Void) -> some View {
+                            color: Color, hint: String?, drill: DrillTarget? = nil,
+                            action: @escaping () -> Void = {}) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 5) {
@@ -297,27 +322,101 @@ struct UserDossierView: View {
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(DS.cardBorder, lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .disabled(drill != nil)
+        .drill(drill)
     }
 
+    /// A buyer's spend (old marketplace buyers).
     private func financialsSection(_ metrics: UserOrderMetrics) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(text: user.isBaker ? "Revenue" : "Spend")
+            SectionLabel(text: "Spend")
             HStack(spacing: 12) {
-                portalCard(
-                    icon: "dollarsign.circle.fill",
-                    label: user.isBaker ? "Total Order Value" : "Total Spent",
-                    value: fmtCurrency(metrics.totalOrderValue),
-                    color: DS.success,
-                    hint: "All orders (excl. tax)"
-                ) { activeTab = .orders }
+                portalCard(icon: "dollarsign.circle.fill", label: "Total Spent", value: fmtCurrency(metrics.totalOrderValue),
+                           color: DS.success, hint: "All orders (excl. tax)", drill: ordersDrill("orders", orders))
+            }
+        }
+    }
 
-                portalCard(
-                    icon: "chart.pie.fill",
-                    label: "Platform Revenue",
-                    value: fmtCurrency(metrics.platformFeeRevenue),
-                    color: DS.gold,
-                    hint: "5% of paid marketplace orders"
-                ) { }
+    /// A vendor's money, all actual: order value from their orders, everything
+    /// else straight from Stripe. All manual orders = Bakerï earned $0 from them.
+    private var moneySection: some View {
+        let name = user.bakeryName ?? user.displayName
+        let t = stripe?.totals
+        func money(_ v: Double?) -> String { v.map { fmtCurrency($0) } ?? (stripeError == nil ? "…" : "—") }
+        func lines(_ title: String, _ kinds: Set<String>, note: String) -> DrillTarget? {
+            stripe.map { .rows("\(name): \(title)", $0.rows(kinds), note: note, unit: .money, noun: ("payment", "payments")) }
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionLabel(text: "Money")
+                Spacer()
+                if let stripeError {
+                    Text("Couldn't load from Stripe: \(stripeError)").font(.system(size: 10)).foregroundStyle(DS.danger)
+                } else {
+                    Text("All time · actual, from Stripe").font(.system(size: 10)).foregroundStyle(DS.textTertiary)
+                }
+            }
+            HStack(spacing: 12) {
+                portalCard(icon: "dollarsign.circle.fill", label: "Bakerï Revenue", value: money(t?.revenue),
+                           color: DS.gold,
+                           hint: t.map { $0.revenue == 0 ? "Nothing through Bakerï payments" : "Fees \(fmtCurrency($0.fees)) · Plan \(fmtCurrency($0.subscriptions))" },
+                           drill: lines("Bakerï revenue", ["revenue"], note: "Application fees on their storefront payments, and their plan payments."))
+                portalCard(icon: "creditcard.fill", label: "Sales Through Bakerï", value: money(t?.sales),
+                           color: DS.success, hint: "Paid via their storefront checkout",
+                           drill: lines("sales through Bakerï checkout", ["sale"], note: "Every payment on their Stripe account."))
+                portalCard(icon: "percent", label: "Stripe Fees", value: money(t?.stripe_fees_on_sales),
+                           color: DS.danger, hint: "Charged by Stripe on their sales",
+                           drill: lines("Stripe fees on their sales", ["stripe_fee_on_sale"], note: "Stripe’s processing fee on each of their payments."))
+                portalCard(icon: "building.columns", label: "Bakerï's Stripe Costs", value: money(t?.bakeri_costs),
+                           color: DS.textSecondary,
+                           hint: (t?.referral_payouts ?? 0) > 0 ? "+ \(fmtCurrency(t!.referral_payouts)) referral payouts to them" : "Stripe’s fees to Bakerï for them",
+                           drill: lines("Bakerï's Stripe costs", ["bakeri_cost", "referral_payout"],
+                                        note: "Stripe’s fees on Bakerï’s revenue from them, and referral commission paid to them."))
+            }
+            if let metrics = orderMetrics {
+                HStack(spacing: 12) {
+                    portalCard(icon: "list.bullet.rectangle", label: "Order Value (All Orders)", value: fmtCurrency(metrics.totalOrderValue),
+                               color: DS.brand, hint: "Includes manual orders Bakerï didn't process",
+                               drill: .query("\(name): orders", "orders", key: user.id.uuidString, unit: .money))
+                }
+            }
+        }
+    }
+
+    /// People this vendor referred (Refer a Baker).
+    private var referralSection: some View {
+        let name = user.bakeryName ?? user.displayName
+        let abandoned = referrals.filter { ($0.subtitle ?? "").contains("abandoned sign-up") }
+        let signedUp = referrals.filter { !($0.subtitle ?? "").contains("abandoned sign-up") }
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionLabel(text: "Referral sign-ups")
+            HStack(spacing: 12) {
+                portalCard(icon: "person.badge.plus", label: "Signed Up", value: "\(signedUp.count)", color: DS.success,
+                           hint: "Completed sign-up with their code",
+                           drill: .rows("\(name): referral sign-ups", signedUp, noun: ("person", "people")))
+                portalCard(icon: "person.crop.circle.badge.xmark", label: "Abandoned Sign-ups", value: "\(abandoned.count)",
+                           color: DS.warning, hint: "Used their code, never completed",
+                           drill: .rows("\(name): abandoned referral sign-ups", abandoned, noun: ("person", "people")))
+            }
+            if referrals.isEmpty {
+                Text("Nobody has signed up with their referral code yet.").font(.system(size: 11)).foregroundStyle(DS.textTertiary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(referrals) { r in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textPrimary)
+                                Text(r.subtitle ?? "").font(.system(size: 10)).foregroundStyle(DS.textTertiary)
+                            }
+                            Spacer()
+                            if let d = r.date { Text(fmtDate(d)).font(.system(size: 10)).foregroundStyle(DS.textTertiary) }
+                        }
+                        .padding(.vertical, 6)
+                        Divider()
+                    }
+                }
+                .padding(.horizontal, 12)
+                .background(DS.cardBg, in: RoundedRectangle(cornerRadius: 10))
             }
         }
     }
@@ -328,10 +427,13 @@ struct UserDossierView: View {
             HStack(spacing: 12) {
                 let completionPct = orders.isEmpty ? 0.0 : Double(completedCount) / Double(orders.count)
                 metricBar("Completion Rate", value: completionPct, color: DS.success)
+                    .drill(ordersDrill("completed orders", orders.filter(\.isCompleted), note: "\(completedCount) of \(orders.count) orders."))
                 let mktPct = orders.isEmpty ? 0.0 : Double(marketplaceCount) / Double(orders.count)
                 metricBar("Marketplace Orders", value: mktPct, color: DS.brand)
+                    .drill(ordersDrill("storefront orders", orders.filter(\.isMarketplace), note: "\(marketplaceCount) of \(orders.count) orders."))
                 let paidPct = orders.isEmpty ? 0.0 : Double(paidCount) / Double(orders.count)
                 metricBar("Paid Rate", value: paidPct, color: DS.info)
+                    .drill(ordersDrill("paid orders", orders.filter { $0.is_paid == true }, note: "\(paidCount) of \(orders.count) orders."))
             }
         }
     }
@@ -851,13 +953,17 @@ struct UserDossierView: View {
 
     private func orderTotalsSection(_ order: AdminOrder) -> some View {
         let subtotal = orderItems.reduce(0) { $0 + $1.lineTotal }
-        let fee = order.isMarketplace ? subtotal * 0.05 : 0.0
+        // The fee Bakerï actually took (recorded when paid). Orders paid outside
+        // Bakerï earned nothing.
+        let fee = order.bakeriFee
         return VStack(alignment: .trailing, spacing: 8) {
             totalRow("Subtotal", value: fmtCurrency(subtotal), bold: false)
-            if order.isMarketplace {
+            if !order.paidThroughBakeri {
+                Text("Not paid through Bakerï: no fee").font(.system(size: 11)).foregroundStyle(DS.textTertiary)
+            } else {
                 HStack {
                     HStack(spacing: 5) {
-                        Text("Platform Fee (5%)").font(.system(size: 12)).foregroundStyle(DS.textSecondary)
+                        Text("Bakerï fee").font(.system(size: 12)).foregroundStyle(DS.textSecondary)
                         Text("Bakeri").font(.system(size: 9, weight: .bold)).foregroundStyle(DS.gold)
                             .padding(.horizontal, 5).padding(.vertical, 2)
                             .background(DS.gold.opacity(0.12)).clipShape(Capsule())
@@ -1182,6 +1288,12 @@ struct UserDossierView: View {
         orderMetrics = try? await SupabaseAdminService.shared.fetchOrderMetricsForUser(
             userId: user.id, isBaker: user.isBaker
         )
+        if user.isBaker {
+            async let money = SupabaseAdminService.shared.fetchUserStripeSummary(userId: user.id)
+            async let refs = SupabaseAdminService.shared.fetchDrill(metric: "referrals", from: nil, to: nil, key: user.id.uuidString)
+            do { stripe = try await money; stripeError = nil } catch { stripeError = error.localizedDescription }
+            referrals = (try? await refs) ?? []
+        }
     }
 
     private func loadOrders() async {

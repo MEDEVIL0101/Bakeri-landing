@@ -17,6 +17,8 @@ struct AnalyticsView: View {
     @State private var isLoadingSummary = false
     @State private var revenue:      PlatformRevenue?
     @State private var revenueError: String?
+    /// Actual Bakerï fees from Stripe in the range, one row per payment (user_id = vendor).
+    @State private var feeLines: [DrillRow] = []
     @State private var selectedRange: AdminDateRange = .thirtyDay
     @State private var customStart:   Date = Calendar.current.date(byAdding: .day, value: -30, to: Date())!
     @State private var customEnd:     Date = Date()
@@ -91,12 +93,15 @@ struct AnalyticsView: View {
             let b = rangeBounds
             async let rows = SupabaseAdminService.shared.fetchPlatformSummary(from: b.start, to: b.end)
             async let rev  = SupabaseAdminService.shared.fetchPlatformRevenue(from: b.start, to: b.end)
+            async let fees = SupabaseAdminService.shared.fetchRevenueLines(category: "fees", from: b.start, to: b.end)
             let summaryRows = (try? await rows) ?? []
+            let feeRows = (try? await fees) ?? []
             var revResult: PlatformRevenue?
             var revError: String?
             do { revResult = try await rev } catch { revError = error.localizedDescription }
             guard !Task.isCancelled else { return }
             bakerSummary     = summaryRows
+            feeLines         = feeRows
             revenue          = revResult
             revenueError     = revError
             isLoadingSummary = false
@@ -120,10 +125,10 @@ struct AnalyticsView: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    SectionLabel(text: "Platform Potential — \(selectedRange.phrase.capitalized)")
+                    SectionLabel(text: "Orders by Baker — \(selectedRange.phrase.capitalized)")
                     if isLoadingSummary { ProgressView().scaleEffect(0.5).frame(width: 12, height: 12) }
                 }
-                Text("Every order bakers have run through the app in this range, regardless of how payment was collected. The 5% column shows what platform revenue would have been if all went through Bakeri Payments.")
+                Text("Every order bakers recorded in this range. Bakerï only earns on orders paid through Bakerï checkout; manual orders earn nothing. Fees are actual, from Stripe.")
                     .font(.system(size: 12)).foregroundStyle(DS.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -132,8 +137,8 @@ struct AnalyticsView: View {
             HStack(spacing: 14) {
                 summaryTile("Order Value",       value: fmt(allTimeGTV),           sub: "total order value",        color: DS.brand,
                             drill: orders("Order value"))
-                summaryTile("Potential Revenue", value: fmt(allTimeGTV * 0.05),    sub: "5% if all paid via Bakeri", color: DS.gold,
-                            drill: orders("Orders", note: "Potential revenue = 5% of the total of these orders."))
+                summaryTile("Through Checkout", value: fmt(allTimePaid),          sub: "paid through Bakerï",       color: DS.gold,
+                            drill: orders("Paid through Bakerï checkout", key: "checkout"))
                 summaryTile("Fees Earned",       value: revenue.map { fmt($0.totals.netFees, decimals: 2) } ?? "—", sub: "actual, from Stripe", color: DS.success,
                             drill: .revenue("Fees earned — \(selectedRange.phrase)", "fees", from: rangeBounds.start, to: rangeBounds.end))
                 summaryTile("Total Orders",      value: "\(allTimeOrders)",         sub: "across all bakers",        color: DS.info,
@@ -155,9 +160,9 @@ struct AnalyticsView: View {
                             .foregroundStyle(DS.textTertiary).frame(width: 64, alignment: .trailing)
                         Text("ORDER VALUE").font(.system(size: 9, weight: .bold)).tracking(0.6)
                             .foregroundStyle(DS.textTertiary).frame(width: 110, alignment: .trailing)
-                        Text("PAID THROUGH APP").font(.system(size: 9, weight: .bold)).tracking(0.6)
+                        Text("THROUGH CHECKOUT").font(.system(size: 9, weight: .bold)).tracking(0.6)
                             .foregroundStyle(DS.textTertiary).frame(width: 120, alignment: .trailing)
-                        Text("POTENTIAL 5%").font(.system(size: 9, weight: .bold)).tracking(0.6)
+                        Text("BAKERÏ FEES").font(.system(size: 9, weight: .bold)).tracking(0.6)
                             .foregroundStyle(DS.textTertiary).frame(width: 100, alignment: .trailing)
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
@@ -197,13 +202,14 @@ struct AnalyticsView: View {
                                 .font(.system(size: 13, design: .monospaced))
                                 .foregroundStyle(baker.paidGTV > 0 ? DS.success : DS.textTertiary)
                                 .frame(width: 120, alignment: .trailing)
-                                .drill(orders("\(baker.name): paid through the app", key: "paid:\(baker.id.uuidString)"))
-                            Text(fmt(baker.potentialRevenue))
+                                .drill(orders("\(baker.name): paid through Bakerï checkout", key: "\(baker.id.uuidString):checkout"))
+                            let fees = feeLines.filter { $0.user_id == baker.id }
+                            Text(fmt(fees.compactMap(\.value).reduce(0, +), decimals: 2))
                                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(DS.gold)
+                                .foregroundStyle(fees.isEmpty ? DS.textTertiary : DS.gold)
                                 .frame(width: 100, alignment: .trailing)
-                                .drill(orders("\(baker.name): orders", key: baker.id.uuidString,
-                                              note: "Potential 5% = 5% of the total of these orders."))
+                                .drill(.rows("\(baker.name): Bakerï fees — \(selectedRange.phrase)", fees,
+                                             note: "Actual application fees from Stripe.", unit: .money, noun: ("payment", "payments")))
                         }
                         .padding(.horizontal, 16).padding(.vertical, 10)
 
@@ -225,11 +231,12 @@ struct AnalyticsView: View {
                         Text(fmt(allTimePaid))
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(DS.success).frame(width: 120, alignment: .trailing)
-                            .drill(orders("Paid through the app", key: "paid"))
-                        Text(fmt(allTimeGTV * 0.05))
+                            .drill(orders("Paid through Bakerï checkout", key: "checkout"))
+                        Text(fmt(feeLines.compactMap(\.value).reduce(0, +), decimals: 2))
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(DS.gold).frame(width: 100, alignment: .trailing)
-                            .drill(orders("Orders", note: "Potential 5% = 5% of the total of these orders."))
+                            .drill(.rows("Bakerï fees — \(selectedRange.phrase)", feeLines,
+                                         note: "Actual application fees from Stripe.", unit: .money, noun: ("payment", "payments")))
                     }
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(DS.pageBg.opacity(0.6))

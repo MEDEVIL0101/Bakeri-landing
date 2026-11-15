@@ -12,7 +12,7 @@ struct SupportView: View {
     @Binding var selectedTicket: FeedbackTicket?
     var onStatsChanged: (() -> Void)? = nil
 
-    @State private var tickets: [FeedbackTicket] = MockData.tickets
+    @State private var tickets: [FeedbackTicket] = []
     @State private var searchText = ""
     @State private var statusFilter: StatusFilter = .open
     @State private var sortField: SortField = .urgency
@@ -218,8 +218,8 @@ struct SupportView: View {
 
     private func loadTickets() async {
         isLoading = true
-        tickets = (try? await SupabaseAdminService.shared.fetchFeedback()) ?? MockData.tickets
-        if tickets.isEmpty { tickets = MockData.tickets }
+        // Real tickets only — never sample data.
+        tickets = (try? await SupabaseAdminService.shared.fetchFeedback()) ?? []
         isLoading = false
     }
 

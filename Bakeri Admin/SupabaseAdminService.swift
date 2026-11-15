@@ -794,7 +794,7 @@ final class SupabaseAdminService: ObservableObject {
             "user_id": "eq.\(userId.uuidString)",
             "deleted_at": "is.null",
             "order": "created_at.desc",
-            "select": "id,user_id,order_name,customer_name,buyer_display_name,baker_display_name,buyer_profile_id,order_source,status,marketplace_status,is_paid,created_at,due_date,notes,fulfillment_type"
+            "select": "id,user_id,order_name,customer_name,buyer_display_name,baker_display_name,buyer_profile_id,order_source,status,marketplace_status,is_paid,created_at,due_date,notes,fulfillment_type,platform_fee_cents,deposit_platform_fee_cents,payment_intent_id,deposit_payment_intent_id"
         ])
         let (data, _) = try await URLSession.shared.data(for: req)
         return (try? JSONDecoder().decode([AdminOrder].self, from: data)) ?? []
@@ -805,7 +805,7 @@ final class SupabaseAdminService: ObservableObject {
             "buyer_profile_id": "eq.\(userId.uuidString)",
             "deleted_at": "is.null",
             "order": "created_at.desc",
-            "select": "id,user_id,order_name,customer_name,buyer_display_name,baker_display_name,buyer_profile_id,order_source,status,marketplace_status,is_paid,created_at,due_date,notes,fulfillment_type"
+            "select": "id,user_id,order_name,customer_name,buyer_display_name,baker_display_name,buyer_profile_id,order_source,status,marketplace_status,is_paid,created_at,due_date,notes,fulfillment_type,platform_fee_cents,deposit_platform_fee_cents,payment_intent_id,deposit_payment_intent_id"
         ])
         let (data, _) = try await URLSession.shared.data(for: req)
         return (try? JSONDecoder().decode([AdminOrder].self, from: data)) ?? []
@@ -828,7 +828,7 @@ final class SupabaseAdminService: ObservableObject {
             "deleted_at": "is.null",
             "order":      "created_at.desc",
             "limit":      "\(limit)",
-            "select":     "id,user_id,order_name,customer_name,buyer_display_name,baker_display_name,buyer_profile_id,order_source,status,marketplace_status,is_paid,created_at,due_date,notes,fulfillment_type"
+            "select":     "id,user_id,order_name,customer_name,buyer_display_name,baker_display_name,buyer_profile_id,order_source,status,marketplace_status,is_paid,created_at,due_date,notes,fulfillment_type,platform_fee_cents,deposit_platform_fee_cents,payment_intent_id,deposit_payment_intent_id"
         ]
         if let s = statusFilter { query["marketplace_status"] = "eq.\(s)" }
         let req = request(path: "/rest/v1/orders", query: query)
@@ -853,7 +853,7 @@ final class SupabaseAdminService: ObservableObject {
     func fetchOrder(id: UUID) async throws -> AdminOrder? {
         let req = request(path: "/rest/v1/orders", query: [
             "id": "eq.\(id.uuidString)",
-            "select": "id,user_id,order_name,customer_name,buyer_display_name,baker_display_name,buyer_profile_id,order_source,status,marketplace_status,is_paid,created_at,due_date,notes,fulfillment_type"
+            "select": "id,user_id,order_name,customer_name,buyer_display_name,baker_display_name,buyer_profile_id,order_source,status,marketplace_status,is_paid,created_at,due_date,notes,fulfillment_type,platform_fee_cents,deposit_platform_fee_cents,payment_intent_id,deposit_payment_intent_id"
         ])
         let data = try await checked(req)
         guard var order = try JSONDecoder().decode([AdminOrder].self, from: data).first else { return nil }
@@ -878,6 +878,14 @@ final class SupabaseAdminService: ObservableObject {
         let req = request(path: "/rest/v1/rpc/admin_drill", method: "POST",
                           body: try JSONSerialization.data(withJSONObject: params))
         return try JSONDecoder().decode([DrillRow].self, from: try await checked(req))
+    }
+
+    /// One vendor's actual money, all time, from Stripe (admin-platform-revenue
+    /// with user_id). Manual-only vendors come back all zero.
+    func fetchUserStripeSummary(userId: UUID) async throws -> UserStripeSummary {
+        let req = authRequest(path: "/functions/v1/admin-platform-revenue", method: "POST",
+                              body: try JSONSerialization.data(withJSONObject: ["user_id": userId.uuidString]))
+        return try JSONDecoder().decode(UserStripeSummary.self, from: try await checked(req))
     }
 
     /// The Stripe balance transactions behind Bakerï revenue, one row each.
@@ -980,15 +988,12 @@ final class SupabaseAdminService: ObservableObject {
         struct ItemRow: Codable { let order_id: UUID; let price_per_unit: Double?; let quantity: Int? }
         let items = (try? JSONDecoder().decode([ItemRow].self, from: itemsData)) ?? []
 
-        let paidMktIds = Set(orders.filter { $0.order_source == "marketplace" && $0.is_paid == true }.map { $0.id })
         var totalValue = 0.0
-        var feeBase    = 0.0
         for item in items {
             let line = (item.price_per_unit ?? 0) * Double(item.quantity ?? 1)
             totalValue += line
-            if paidMktIds.contains(item.order_id) { feeBase += line }
         }
-        return UserOrderMetrics(totalOrderValue: totalValue, platformFeeRevenue: feeBase * SupabaseConfig.takeRatePct)
+        return UserOrderMetrics(totalOrderValue: totalValue)
     }
 
     // MARK: - Dashboard stats
@@ -998,19 +1003,22 @@ final class SupabaseAdminService: ObservableObject {
         async let orders      = (try? fetchMarketplaceOrders()) ?? []
         async let tickets     = (try? fetchFeedback()) ?? []
         async let listings    = (try? fetchListings()) ?? []
-        async let gtv         = (try? fetchMarketplaceGTV()) ?? 0
         async let teamIDs     = (try? fetchTeamAccountIDs()) ?? []
 
         // Team accounts (our own shops and tests) aren't customers.
-        let (allP, allO, t, allL, g, team) = await (profiles, orders, tickets, listings, gtv, teamIDs)
+        let (allP, allO, t, allL, team) = await (profiles, orders, tickets, listings, teamIDs)
         let p = allP.filter { !team.contains($0.id) }
         let o = allO.filter { !team.contains($0.user_id) }
         let l = allL.filter { !team.contains($0.user_id) }
 
         var s = BakeriDashboardStats()
-        s.totalBakers = p.filter { !($0.business_name ?? "").isEmpty }.count
-        s.totalBuyers = p.count - s.totalBakers
-        s.totalUsers  = p.count
+        // Users = completed sign-ups (the same people the Users list shows).
+        // Not Growth Partners, abandoned sign-ups or team accounts.
+        let users = (try? await fetchDrill(metric: "users", from: nil, to: nil, key: nil)) ?? []
+        let bakers = (try? await fetchDrill(metric: "users", from: nil, to: nil, key: "bakers")) ?? []
+        s.totalUsers  = users.count
+        s.totalBakers = bakers.count
+        s.totalBuyers = users.count - bakers.count
 
         s.readyNowListings  = l.filter { $0.listing_kind == "ready_now" }.count
         s.preOrderListings  = l.filter { $0.listing_kind == "preorder"  }.count
@@ -1026,9 +1034,6 @@ final class SupabaseAdminService: ObservableObject {
         for ticket in t { cats[ticket.category, default: 0] += 1 }
         s.ticketsByCategory = cats
 
-        s.gtv30d     = g
-        s.revenue30d = g * SupabaseConfig.takeRatePct
-        s.aov        = marketplaceOrders.isEmpty ? 0 : g / Double(marketplaceOrders.count)
 
         return s
     }
@@ -1045,6 +1050,29 @@ enum AdminError: LocalizedError {
         case .updateFailed:        return "Update failed — check your service role key"
         case .decodeFailed:        return "Unexpected response format"
         case .orderNotCancellable: return "Order cannot be cancelled (already completed or cancelled)"
+        }
+    }
+}
+
+/// A vendor's actual money from Stripe (see fetchUserStripeSummary).
+struct UserStripeSummary: Decodable {
+    struct Totals: Decodable {
+        var revenue: Double, fees: Double, subscriptions: Double, bakeri_costs: Double
+        var referral_payouts: Double, stripe_fees_on_sales: Double, sales: Double
+    }
+    struct Line: Decodable { var id: String; var kind: String; var title: String; var subtitle: String?; var value: Double; var at: String? }
+    var stripe_account: String?
+    var stripe_customer: String?
+    var totals: Totals
+    var lines: [Line]
+
+    /// The lines of some kinds as drill-down rows: revenue | bakeri_cost |
+    /// referral_payout | sale | stripe_fee_on_sale.
+    func rows(_ kinds: Set<String>) -> [DrillRow] {
+        lines.filter { kinds.contains($0.kind) }.map {
+            var r = DrillRow(id: $0.id, title: $0.title, subtitle: $0.subtitle, value: $0.value)
+            r.at = $0.at
+            return r
         }
     }
 }

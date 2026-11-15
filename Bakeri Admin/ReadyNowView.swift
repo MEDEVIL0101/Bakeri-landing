@@ -12,7 +12,7 @@ import SwiftUI
 struct ReadyNowView: View {
     var onNavigateToUser: ((UUID) -> Void)? = nil
 
-    @State private var listings: [MarketplaceListing] = MockData.readyNowListings
+    @State private var listings: [MarketplaceListing] = []
     @State private var searchText = ""
     @State private var sortField: SortField = .name
     @State private var sortAscending = true
@@ -319,7 +319,7 @@ struct ReadyNowView: View {
 
     private func load() async {
         isLoading = true
-        listings = (try? await SupabaseAdminService.shared.fetchListings(kind: "ready_now")) ?? MockData.readyNowListings
+        listings = (try? await SupabaseAdminService.shared.fetchListings(kind: "ready_now")) ?? []
         isLoading = false
     }
 

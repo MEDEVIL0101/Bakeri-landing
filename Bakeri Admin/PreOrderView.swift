@@ -76,7 +76,7 @@ struct PreOrderView: View {
     private func load() async {
         isLoading = true
         let real = (try? await SupabaseAdminService.shared.fetchPreOrderBatches()) ?? []
-        batches   = real.isEmpty ? Array(MockData.preOrderBatches.prefix(3)) : real
+        batches   = real   // real batches only — never sample data
         isLoading = false
     }
 
