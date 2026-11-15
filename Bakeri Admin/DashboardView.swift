@@ -64,9 +64,11 @@ struct DashboardView: View {
         return (now - before) / before * 100
     }
 
-    // All time: whole network. Otherwise: who joined in the range.
-    private var segUsers:  Int { range == .allTime ? stats.totalUsers  : rangeNewUsers }
-    private var segBakers: Int { range == .allTime ? stats.totalBakers : rangeNewBakers }
+    // All time: everyone who has signed up. Otherwise: who signed up in the range.
+    // Users are completed sign-ups only (the same rows their drill-downs list).
+    private var totalUsers: Int { metrics.map(\.newUsers).reduce(0, +) }
+    private var segUsers:  Int { range == .allTime ? totalUsers : rangeNewUsers }
+    private var segBakers: Int { range == .allTime ? metrics.map(\.newBakers).reduce(0, +) : rangeNewBakers }
     private var segBuyers: Int { max(0, segUsers - segBakers) }
 
     private var rangeTickets: [FeedbackTicket] {
@@ -92,6 +94,19 @@ struct DashboardView: View {
         return (value(filteredMetrics) - before) / before * 100
     }
 
+    // MARK: Drill-downs (Drill.swift)
+
+    private var usersDrill: DrillTarget {
+        .query(range == .allTime ? "All users" : "New users — \(range.phrase)", "users", from: bounds.start, to: bounds.end,
+               note: "People who completed sign-up, by the date they signed up.")
+    }
+    private func ordersDrill(_ title: String) -> DrillTarget {
+        .query("\(title) — \(range.phrase)", "orders", from: bounds.start, to: bounds.end, unit: .money)
+    }
+    private func ticketsDrill(_ title: String, _ key: String?) -> DrillTarget {
+        .query("\(title) — \(range.phrase)", "tickets", from: bounds.start, to: bounds.end, key: key)
+    }
+
     private var xAxisStrideDays: Int {
         let n = filteredMetrics.count
         if n <= 10  { return 1 }
@@ -107,10 +122,11 @@ struct DashboardView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     pageHeader
-                    OnlineNowCard(onOpenUser: onGoToUsers.map { go in { _ in go() } })
+                    OnlineNowCard()
                     kpiRibbon
                     PlatformRevenueCard(revenue: revenue, isLoading: isLoadingRangeData,
-                                        error: revenueError, rangePhrase: range.phrase)
+                                        error: revenueError, rangePhrase: range.phrase,
+                                        from: bounds.start, to: bounds.end)
                     Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
                     userSegmentationCard
                     Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
@@ -212,11 +228,11 @@ struct DashboardView: View {
                 value: "\(segUsers)",
                 subtitle: range == .allTime
                     ? "+\(metrics.suffix(1).map(\.newUsers).reduce(0, +)) today · +\(metrics.suffix(7).map(\.newUsers).reduce(0, +)) this week"
-                    : "\(range.phrase) · \(stats.totalUsers) total",
+                    : "\(range.phrase) · \(totalUsers) total",
                 icon: "person.2.fill",
                 iconColor: DS.brand,
                 trend: trend { Double($0.map(\.newUsers).reduce(0, +)) },
-                action: onGoToUsers
+                drill: usersDrill
             )
             KPICard(
                 title: "GTV",
@@ -225,7 +241,7 @@ struct DashboardView: View {
                 icon: "arrow.left.arrow.right.circle.fill",
                 iconColor: DS.success,
                 trend: trend { $0.map(\.gtv).reduce(0, +) },
-                action: onGoToAnalytics
+                drill: ordersDrill("GTV")
             )
             KPICard(
                 title: "Bakerï Revenue",
@@ -235,7 +251,7 @@ struct DashboardView: View {
                 icon: "dollarsign.circle.fill",
                 iconColor: DS.gold,
                 trend: revenueTrend,
-                action: onGoToAnalytics
+                drill: .revenue("Bakerï revenue — \(range.phrase)", "revenue", from: bounds.start, to: bounds.end)
             )
             KPICard(
                 title: "Avg. Order Value",
@@ -247,7 +263,8 @@ struct DashboardView: View {
                     let o = ms.map(\.orders).reduce(0, +)
                     return o > 0 ? ms.map(\.gtv).reduce(0, +) / Double(o) : 0
                 },
-                action: onGoToAnalytics
+                drill: .query("Orders — \(range.phrase)", "orders", from: bounds.start, to: bounds.end,
+                              note: "Average order value = total of these orders ÷ number of orders.", unit: .money)
             )
             KPICard(
                 title: "Support Tickets",
@@ -256,7 +273,7 @@ struct DashboardView: View {
                 icon: "bubble.left.and.bubble.right.fill",
                 iconColor: openTickets > 5 ? DS.danger : DS.warning,
                 trend: nil,
-                action: onGoToSupport
+                drill: ticketsDrill("Support tickets", nil)
             )
         }
     }
@@ -273,6 +290,7 @@ struct DashboardView: View {
                     Text("\(segUsers)")
                         .font(.system(size: 52, weight: .bold, design: .default))
                         .foregroundStyle(DS.textPrimary)
+                        .drill(usersDrill)
                     Text(range == .allTime ? "Total Network Users" : "New users · \(range.phrase)")
                         .font(.system(size: 13))
                         .foregroundStyle(DS.textSecondary)
@@ -284,14 +302,16 @@ struct DashboardView: View {
                 segmentBlock(
                     label: "Bakers", count: segBakers,
                     pct: segUsers > 0 ? Double(segBakers) / Double(segUsers) : 0,
-                    color: DS.brand, icon: "oven.fill", action: onGoToUsers
+                    color: DS.brand, icon: "oven.fill",
+                    drill: .query("Bakers — \(range.phrase)", "users", from: bounds.start, to: bounds.end, key: "bakers")
                 )
 
                 // Buyer segment
                 segmentBlock(
                     label: "Buyers", count: segBuyers,
                     pct: segUsers > 0 ? Double(segBuyers) / Double(segUsers) : 0,
-                    color: DS.info, icon: "cart.fill", action: onGoToUsers
+                    color: DS.info, icon: "cart.fill",
+                    drill: .query("Buyers — \(range.phrase)", "users", from: bounds.start, to: bounds.end, key: "buyers")
                 )
 
                 Divider().frame(height: 80)
@@ -315,20 +335,19 @@ struct DashboardView: View {
                          ? "1:\(String(format: "%.1f", Double(segBuyers) / Double(max(segBakers, 1)))) baker-to-buyer"
                          : "—")
                     .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
+                    .drill(usersDrill)
                 }
             }
             .cardStyle()
         }
     }
 
-    private func segmentBlock(label: String, count: Int, pct: Double, color: Color, icon: String, action: (() -> Void)? = nil) -> some View {
+    private func segmentBlock(label: String, count: Int, pct: Double, color: Color, icon: String, drill: DrillTarget) -> some View {
         let block = VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: icon).font(.system(size: 13)).foregroundStyle(color)
                 Text(label).font(.system(size: 12, weight: .medium)).foregroundStyle(DS.textSecondary)
-                if action != nil {
-                    Image(systemName: "arrow.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(DS.textTertiary)
-                }
+                Image(systemName: "arrow.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(DS.textTertiary)
             }
             Text("\(count)")
                 .font(.system(size: 32, weight: .bold, design: .default))
@@ -336,13 +355,7 @@ struct DashboardView: View {
             Text(String(format: range == .allTime ? "%.1f%% of network" : "%.1f%% of new users", pct * 100))
                 .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
         }
-        return Group {
-            if let action {
-                Button(action: action) { block }.buttonStyle(.plain)
-            } else {
-                block
-            }
-        }
+        return block.drill(drill)
     }
 
     // MARK: - Support health
@@ -365,7 +378,7 @@ struct DashboardView: View {
                     ]
                     VStack(spacing: 8) {
                         ForEach(statusItems, id: \.0) { label, count, color in
-                            Button { onGoToSupport?() } label: {
+                            VStack {
                                 HStack(spacing: 10) {
                                     Circle().fill(color).frame(width: 8, height: 8)
                                     Text(label).font(.system(size: 12)).foregroundStyle(DS.textSecondary)
@@ -380,9 +393,8 @@ struct DashboardView: View {
                                     }
                                     .frame(width: 80, height: 4)
                                 }
-                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .drill(ticketsDrill("\(label) tickets", label.lowercased()))
                         }
                     }
                 }
@@ -401,7 +413,7 @@ struct DashboardView: View {
                         let catTotal = max(1, sorted.map(\.value).reduce(0, +))
                         VStack(spacing: 8) {
                             ForEach(sorted.prefix(5), id: \.key) { cat, count in
-                                Button { onGoToSupport?() } label: {
+                                VStack {
                                     HStack(spacing: 8) {
                                         Text(cat.replacingOccurrences(of: "_", with: " ").capitalized)
                                             .font(.system(size: 12)).foregroundStyle(DS.textSecondary)
@@ -416,9 +428,8 @@ struct DashboardView: View {
                                         .frame(height: 4)
                                         Text("\(count)").font(.system(size: 11, weight: .medium)).foregroundStyle(DS.textTertiary)
                                     }
-                                    .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .drill(ticketsDrill("\(cat.replacingOccurrences(of: "_", with: " ").capitalized) tickets", "category=\(cat)"))
                             }
                         }
                     }
@@ -451,6 +462,7 @@ struct DashboardView: View {
                                     .font(.system(size: 14, weight: .bold, design: .default))
                                     .foregroundStyle(DS.textPrimary)
                             }
+                            .drill(ticketsDrill("Resolved tickets", "resolved"))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(healthLabel)
                                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(healthColor)
@@ -458,6 +470,7 @@ struct DashboardView: View {
                                 if escalatedTickets > 0 {
                                     Text("\(escalatedTickets) escalated")
                                         .font(.system(size: 11, weight: .medium)).foregroundStyle(DS.danger)
+                                        .drill(ticketsDrill("Escalated tickets", "escalated"))
                                 }
                             }
                         }
@@ -495,6 +508,7 @@ struct DashboardView: View {
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
                         Text(formatCurrency(filteredMetrics.map(\.gtv).reduce(0, +)))
                             .font(.system(size: 22, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
+                            .drill(ordersDrill("GTV"))
                     }
                     Chart(filteredMetrics) { m in
                         LineMark(
@@ -530,6 +544,10 @@ struct DashboardView: View {
                         }
                     }
                     .frame(height: 200)
+                    .chartDrill(Date.self) { d in
+                        let day = drillDay(d)
+                        return .query("Orders, \(drillDayTitle(d))", "orders", from: day.from, to: day.to, unit: .money)
+                    }
                 }
                 .cardStyle()
                 .frame(maxWidth: .infinity)
@@ -541,6 +559,7 @@ struct DashboardView: View {
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
                         Text("\(filteredMetrics.map(\.orders).reduce(0, +)) orders")
                             .font(.system(size: 22, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
+                            .drill(ordersDrill("Orders"))
                     }
                     Chart(filteredMetrics) { m in
                         BarMark(
@@ -571,6 +590,10 @@ struct DashboardView: View {
                         }
                     }
                     .frame(height: 200)
+                    .chartDrill(Date.self) { d in
+                        let day = drillDay(d)
+                        return .query("Orders, \(drillDayTitle(d))", "orders", from: day.from, to: day.to, unit: .money)
+                    }
                 }
                 .cardStyle()
                 .frame(maxWidth: .infinity)
@@ -578,10 +601,11 @@ struct DashboardView: View {
                 // New users sparkline
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("New Registrations")
+                        Text("New Users")
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
                         Text("\(filteredMetrics.map(\.newUsers).reduce(0, +)) users")
                             .font(.system(size: 22, weight: .bold, design: .default)).foregroundStyle(DS.textPrimary)
+                            .drill(usersDrill)
                     }
                     Chart(filteredMetrics) { m in
                         AreaMark(
@@ -623,6 +647,10 @@ struct DashboardView: View {
                         }
                     }
                     .frame(height: 200)
+                    .chartDrill(Date.self) { d in
+                        let day = drillDay(d)
+                        return .query("New users, \(drillDayTitle(d))", "users", from: day.from, to: day.to)
+                    }
                     HStack(spacing: 12) {
                         legendDot(DS.info, "All Users")
                         legendDot(DS.brand, "Bakers")
@@ -651,7 +679,7 @@ struct DashboardView: View {
                           subtitle: "\(stats.readyNowListings) active listings",
                           color: DS.success, action: { onGoToListings?() })
                 quickTile(icon: "person.2.fill", title: "All Users",
-                          subtitle: "\(stats.totalBakers) bakers · \(stats.totalBuyers) buyers",
+                          subtitle: "\(totalUsers) users · \(metrics.map(\.newBakers).reduce(0, +)) bakers",
                           color: DS.brand, action: { onGoToUsers?() })
                 quickTile(icon: "bubble.left.and.bubble.right.fill", title: "Support Queue",
                           subtitle: "\(stats.openTickets) open tickets",

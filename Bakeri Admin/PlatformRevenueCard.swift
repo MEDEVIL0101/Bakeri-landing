@@ -15,6 +15,9 @@ struct PlatformRevenueCard: View {
     let isLoading: Bool
     let error: String?
     let rangePhrase: String
+    /// The range shown, for drill-downs into the Stripe payments behind each figure.
+    var from: Date? = nil
+    var to: Date? = nil
 
     private struct Bar: Identifiable {
         let id = UUID()
@@ -50,17 +53,17 @@ struct PlatformRevenueCard: View {
             } else {
                 let t = revenue?.totals
                 HStack(spacing: 14) {
-                    tile("Revenue", value: t?.revenue, sub: "fees + subscriptions, after refunds", color: DS.gold)
-                    tile("Payment Fees", value: t?.netFees,
+                    tile("Revenue", value: t?.revenue, detail: "revenue", sub: "fees + subscriptions, after refunds", color: DS.gold)
+                    tile("Payment Fees", value: t?.netFees, detail: "fees",
                          sub: (t?.application_fee_refunds ?? 0) < 0 ? "\(fmt(abs(t!.application_fee_refunds))) refunded" : "on storefront payments",
                          color: DS.brand)
-                    tile("Subscriptions", value: t?.netSubscriptions,
+                    tile("Subscriptions", value: t?.netSubscriptions, detail: "subscriptions",
                          sub: (t?.subscription_refunds ?? 0) < 0 ? "\(fmt(abs(t!.subscription_refunds))) refunded" : "plan payments",
                          color: DS.info)
-                    tile("Stripe Costs", value: t.map { -($0.stripe_costs + $0.referral_payouts) },
+                    tile("Stripe Costs", value: t.map { -($0.stripe_costs + $0.referral_payouts) }, detail: "all_costs",
                          sub: (t?.referral_payouts ?? 0) > 0 ? "incl. \(fmt(t!.referral_payouts)) referral payouts" : "Connect, Radar, payout fees",
                          color: DS.danger)
-                    tile("Net", value: t?.net, sub: "what Bakerï keeps", color: DS.success)
+                    tile("Net", value: t?.net, detail: "net", sub: "what Bakerï keeps", color: DS.success)
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -76,6 +79,10 @@ struct PlatformRevenueCard: View {
                                 .cornerRadius(2)
                         }
                         .chartForegroundStyleScale(["Payment fees": DS.brand, "Subscriptions": DS.info])
+                        .chartDrill(Date.self) { d in
+                            let day = drillDay(d)
+                            return .revenue("Bakerï revenue, \(drillDayTitle(d))", "revenue", from: day.from, to: day.to)
+                        }
                         .chartYAxis {
                             AxisMarks(position: .leading) { v in
                                 AxisGridLine().foregroundStyle(DS.cardBorder.opacity(0.5))
@@ -101,7 +108,7 @@ struct PlatformRevenueCard: View {
         }
     }
 
-    private func tile(_ label: String, value: Double?, sub: String, color: Color) -> some View {
+    private func tile(_ label: String, value: Double?, detail: String, sub: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased())
                 .font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(DS.textTertiary)
@@ -112,6 +119,8 @@ struct PlatformRevenueCard: View {
         }
         .cardStyle()
         .frame(maxWidth: .infinity)
+        .drill(value == nil ? nil : .revenue("\(label) — \(rangePhrase)", detail, from: from, to: to,
+                                             note: "Each Stripe transaction behind this figure."))
     }
 
     private func fmt(_ v: Double) -> String {

@@ -108,6 +108,8 @@ struct ContentView: View {
             }
             .id(navReset)
         }
+        // Drill-down rows open a user's dossier from any screen.
+        .environment(\.adminOpenUser, { id in Task { await navigateToUser(id) } })
         .task {
             await loadStats()
             while !Task.isCancelled {

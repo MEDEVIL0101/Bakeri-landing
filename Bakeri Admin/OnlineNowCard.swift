@@ -13,6 +13,7 @@ import SwiftUI
 
 struct OnlineNowCard: View {
     var onOpenUser: ((UUID) -> Void)? = nil
+    @Environment(\.adminOpenUser) private var adminOpenUser
 
     private struct Person: Identifiable {
         let id: UUID
@@ -66,7 +67,7 @@ struct OnlineNowCard: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(people) { p in
-                        Button { onOpenUser?(p.id) } label: {
+                        Button { (onOpenUser ?? adminOpenUser)?(p.id) } label: {
                             HStack(spacing: 8) {
                                 Circle().fill(DS.success).frame(width: 7, height: 7)
                                 if StarredUsers.shared.contains(p.id) {
@@ -83,7 +84,7 @@ struct OnlineNowCard: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .disabled(onOpenUser == nil)
+                        .disabled(onOpenUser == nil && adminOpenUser == nil)
                         if p.id != people.last?.id { Divider() }
                     }
                 }

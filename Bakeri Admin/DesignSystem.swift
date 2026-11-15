@@ -397,11 +397,15 @@ struct KPICard: View {
     var iconColor: Color = DS.brand
     var trend: Double? = nil
     var action: (() -> Void)? = nil
+    /// What the number is made of — clicking the card opens it (Drill.swift).
+    var drill: DrillTarget? = nil
 
     @State private var isHovering = false
 
     var body: some View {
-        if let action {
+        if let drill {
+            content.onHover { isHovering = $0 }.drill(drill)
+        } else if let action {
             Button(action: action) { content }
                 .buttonStyle(.plain)
                 .onHover { isHovering = $0 }
@@ -436,7 +440,7 @@ struct KPICard: View {
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .foregroundStyle(t >= 0 ? DS.success : DS.danger)
-                } else if action != nil {
+                } else if action != nil || drill != nil {
                     Image(systemName: "arrow.right")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(isHovering ? DS.ink : DS.textTertiary)

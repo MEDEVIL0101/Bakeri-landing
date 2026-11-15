@@ -227,8 +227,9 @@ final class SupabaseAdminService: ObservableObject {
             }
         )
 
-        // RPC computes the JOIN server-side — avoids all client-side query size limits
-        let rpcBody = try? JSONSerialization.data(withJSONObject: ["p_days": days])
+        // RPC computes the JOIN server-side — avoids all client-side query size limits.
+        // Daily buckets are local days, same as the Admin's date ranges.
+        let rpcBody = try? JSONSerialization.data(withJSONObject: ["p_days": days, "p_tz": TimeZone.current.identifier])
         let rpcReq  = request(path: "/rest/v1/rpc/admin_daily_order_metrics", method: "POST", body: rpcBody)
 
         struct RPCRow: Codable {
@@ -237,14 +238,15 @@ final class SupabaseAdminService: ObservableObject {
             let daily_gtv: Double
         }
 
-        async let rpcFetch  = URLSession.shared.data(for: rpcReq)
-        async let authFetch = fetchAuthUsers(page: 1, perPage: 1000)
-        async let profFetch = fetchProfiles()
+        // New users = completed sign-ups, on the day they signed up (the same
+        // rows the "New users" drill-down lists). Email-only accounts aren't users.
+        async let rpcFetch    = URLSession.shared.data(for: rpcReq)
+        async let usersFetch  = fetchDrill(metric: "users", from: nil, to: nil, key: nil)
+        async let bakersFetch = fetchDrill(metric: "users", from: nil, to: nil, key: "bakers")
 
         let (rpcData, _) = try await rpcFetch
-        let authUsers    = (try? await authFetch) ?? []
-        // Same baker test as the dashboard segmentation (has a business name)
-        let bakerIds     = Set(((try? await profFetch) ?? []).filter(\.isBaker).map(\.id))
+        let users        = (try? await usersFetch) ?? []
+        let bakerIds     = Set(((try? await bakersFetch) ?? []).map(\.id))
         let rpcRows      = (try? JSONDecoder().decode([RPCRow].self, from: rpcData)) ?? []
 
         for row in rpcRows {
@@ -253,10 +255,8 @@ final class SupabaseAdminService: ObservableObject {
             buckets[row.day]!.gtv   = row.daily_gtv
         }
 
-        let isoFull  = ISO8601DateFormatter(); isoFull.formatOptions  = [.withInternetDateTime, .withFractionalSeconds]
-        let isoBasic = ISO8601DateFormatter(); isoBasic.formatOptions = [.withInternetDateTime]
-        for user in authUsers {
-            guard let date = isoFull.date(from: user.created_at) ?? isoBasic.date(from: user.created_at) else { continue }
+        for user in users {
+            guard let date = user.date else { continue }
             let key = dayFmt.string(from: date)
             guard buckets[key] != nil else { continue }
             buckets[key]!.newUsers += 1
@@ -847,6 +847,52 @@ final class SupabaseAdminService: ObservableObject {
             }
         }
         return orders
+    }
+
+    /// One order by id (drill-down rows open it).
+    func fetchOrder(id: UUID) async throws -> AdminOrder? {
+        let req = request(path: "/rest/v1/orders", query: [
+            "id": "eq.\(id.uuidString)",
+            "select": "id,user_id,order_name,customer_name,buyer_display_name,baker_display_name,buyer_profile_id,order_source,status,marketplace_status,is_paid,created_at,due_date,notes,fulfillment_type"
+        ])
+        let data = try await checked(req)
+        guard var order = try JSONDecoder().decode([AdminOrder].self, from: data).first else { return nil }
+        if (order.baker_display_name ?? "").isEmpty, let p = try? await fetchProfilesForUsers([order.user_id])[order.user_id] {
+            order.baker_display_name = p.business_name ?? p.user_name
+        }
+        return order
+    }
+
+    // MARK: - Drill-downs (Drill.swift)
+
+    /// The rows behind a number: admin_drill(metric, from, to, key).
+    func fetchDrill(metric: String, from: Date?, to: Date?, key: String?) async throws -> [DrillRow] {
+        let iso = ISO8601DateFormatter()
+        let params: [String: Any] = [
+            "p_metric": metric,
+            "p_from": from.map { iso.string(from: $0) } ?? NSNull(),
+            "p_to": to.map { iso.string(from: $0) } ?? NSNull(),
+            "p_key": key ?? NSNull(),
+            "p_tz": "America/Toronto"
+        ]
+        let req = request(path: "/rest/v1/rpc/admin_drill", method: "POST",
+                          body: try JSONSerialization.data(withJSONObject: params))
+        return try JSONDecoder().decode([DrillRow].self, from: try await checked(req))
+    }
+
+    /// The Stripe balance transactions behind Bakerï revenue, one row each.
+    func fetchRevenueLines(category: String, from: Date?, to: Date?) async throws -> [DrillRow] {
+        let iso = ISO8601DateFormatter()
+        let params: [String: Any] = [
+            "from": from.map { iso.string(from: $0) } ?? NSNull(),
+            "to": to.map { iso.string(from: $0) } ?? NSNull(),
+            "tz": TimeZone.current.identifier,
+            "detail": category
+        ]
+        let req = authRequest(path: "/functions/v1/admin-platform-revenue", method: "POST",
+                              body: try JSONSerialization.data(withJSONObject: params))
+        struct Out: Decodable { var lines: [DrillRow]? }
+        return try JSONDecoder().decode(Out.self, from: try await checked(req)).lines ?? []
     }
 
     // MARK: - Order messages (read-only thread for admin view)
