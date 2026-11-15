@@ -69,7 +69,8 @@ struct AnalyticsView: View {
                         summaryStrip
                         Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
                         PlatformRevenueCard(revenue: revenue, isLoading: isLoadingSummary,
-                                            error: revenueError, rangePhrase: selectedRange.phrase)
+                                            error: revenueError, rangePhrase: selectedRange.phrase,
+                                            from: rangeBounds.start, to: rangeBounds.end)
                         Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
                         gtvSection
                         Divider().foregroundStyle(DS.cardBorder.opacity(0.7))
@@ -102,6 +103,13 @@ struct AnalyticsView: View {
         }
     }
 
+    // MARK: - Drill-downs (Drill.swift)
+
+    private func orders(_ title: String, key: String? = nil, note: String? = nil) -> DrillTarget {
+        .query("\(title) — \(selectedRange.phrase)", "orders", from: rangeBounds.start, to: rangeBounds.end,
+               key: key, note: note, unit: .money)
+    }
+
     // MARK: - Platform potential (selected range, all orders)
 
     private var allTimeGTV:     Double { bakerSummary.map(\.totalGTV).reduce(0, +) }
@@ -122,10 +130,14 @@ struct AnalyticsView: View {
 
             // Top-line tiles
             HStack(spacing: 14) {
-                summaryTile("Order Value",       value: fmt(allTimeGTV),           sub: "total order value",        color: DS.brand)
-                summaryTile("Potential Revenue", value: fmt(allTimeGTV * 0.05),    sub: "5% if all paid via Bakeri", color: DS.gold)
-                summaryTile("Fees Earned",       value: revenue.map { fmt($0.totals.netFees, decimals: 2) } ?? "—", sub: "actual, from Stripe", color: DS.success)
-                summaryTile("Total Orders",      value: "\(allTimeOrders)",         sub: "across all bakers",        color: DS.info)
+                summaryTile("Order Value",       value: fmt(allTimeGTV),           sub: "total order value",        color: DS.brand,
+                            drill: orders("Order value"))
+                summaryTile("Potential Revenue", value: fmt(allTimeGTV * 0.05),    sub: "5% if all paid via Bakeri", color: DS.gold,
+                            drill: orders("Orders", note: "Potential revenue = 5% of the total of these orders."))
+                summaryTile("Fees Earned",       value: revenue.map { fmt($0.totals.netFees, decimals: 2) } ?? "—", sub: "actual, from Stripe", color: DS.success,
+                            drill: .revenue("Fees earned — \(selectedRange.phrase)", "fees", from: rangeBounds.start, to: rangeBounds.end))
+                summaryTile("Total Orders",      value: "\(allTimeOrders)",         sub: "across all bakers",        color: DS.info,
+                            drill: orders("Orders"))
             }
 
             // Per-baker breakdown table
@@ -154,10 +166,8 @@ struct AnalyticsView: View {
                     Divider()
 
                     ForEach(bakerSummary) { baker in
-                        Button {
-                            onNavigateToUser?(baker.id)
-                        } label: {
-                            HStack(spacing: 0) {
+                        HStack(spacing: 0) {
+                            Button { onNavigateToUser?(baker.id) } label: {
                                 HStack(spacing: 5) {
                                     Text(baker.name)
                                         .font(.system(size: 13, weight: .medium))
@@ -170,27 +180,32 @@ struct AnalyticsView: View {
                                     }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                Text("\(baker.orderCount)")
-                                    .font(.system(size: 13, design: .monospaced))
-                                    .foregroundStyle(DS.textSecondary)
-                                    .frame(width: 64, alignment: .trailing)
-                                Text(fmt(baker.totalGTV))
-                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(DS.textPrimary)
-                                    .frame(width: 110, alignment: .trailing)
-                                Text(fmt(baker.paidGTV))
-                                    .font(.system(size: 13, design: .monospaced))
-                                    .foregroundStyle(baker.paidGTV > 0 ? DS.success : DS.textTertiary)
-                                    .frame(width: 120, alignment: .trailing)
-                                Text(fmt(baker.potentialRevenue))
-                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(DS.gold)
-                                    .frame(width: 100, alignment: .trailing)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 16).padding(.vertical, 10)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            Text("\(baker.orderCount)")
+                                .font(.system(size: 13, design: .monospaced))
+                                .foregroundStyle(DS.textSecondary)
+                                .frame(width: 64, alignment: .trailing)
+                                .drill(orders("\(baker.name): orders", key: baker.id.uuidString))
+                            Text(fmt(baker.totalGTV))
+                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(DS.textPrimary)
+                                .frame(width: 110, alignment: .trailing)
+                                .drill(orders("\(baker.name): order value", key: baker.id.uuidString))
+                            Text(fmt(baker.paidGTV))
+                                .font(.system(size: 13, design: .monospaced))
+                                .foregroundStyle(baker.paidGTV > 0 ? DS.success : DS.textTertiary)
+                                .frame(width: 120, alignment: .trailing)
+                                .drill(orders("\(baker.name): paid through the app", key: "paid:\(baker.id.uuidString)"))
+                            Text(fmt(baker.potentialRevenue))
+                                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(DS.gold)
+                                .frame(width: 100, alignment: .trailing)
+                                .drill(orders("\(baker.name): orders", key: baker.id.uuidString,
+                                              note: "Potential 5% = 5% of the total of these orders."))
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
 
                         Divider().padding(.leading, 16)
                     }
@@ -202,15 +217,19 @@ struct AnalyticsView: View {
                         Text("\(allTimeOrders)")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(DS.textSecondary).frame(width: 64, alignment: .trailing)
+                            .drill(orders("Orders"))
                         Text(fmt(allTimeGTV))
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(DS.textPrimary).frame(width: 110, alignment: .trailing)
+                            .drill(orders("Order value"))
                         Text(fmt(allTimePaid))
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(DS.success).frame(width: 120, alignment: .trailing)
+                            .drill(orders("Paid through the app", key: "paid"))
                         Text(fmt(allTimeGTV * 0.05))
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(DS.gold).frame(width: 100, alignment: .trailing)
+                            .drill(orders("Orders", note: "Potential 5% = 5% of the total of these orders."))
                     }
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(DS.pageBg.opacity(0.6))
@@ -239,15 +258,21 @@ struct AnalyticsView: View {
 
     private var summaryStrip: some View {
         HStack(spacing: 14) {
-            summaryTile("GTV", value: fmt(totalGTV), sub: "gross transaction volume", color: DS.brand)
-            summaryTile("Bakerï Revenue", value: revenue.map { fmt($0.totals.revenue, decimals: 2) } ?? "—", sub: "actual, from Stripe", color: DS.gold)
-            summaryTile("Orders", value: "\(totalOrders)", sub: "marketplace transactions", color: DS.info)
-            summaryTile("New Users", value: "\(totalNewUsers)", sub: "registrations", color: DS.gold)
-            summaryTile("Avg Daily GTV", value: fmt(avgDailyGTV), sub: "per day", color: DS.brand.opacity(0.7))
+            summaryTile("GTV", value: fmt(totalGTV), sub: "gross transaction volume", color: DS.brand,
+                        drill: orders("GTV"))
+            summaryTile("Bakerï Revenue", value: revenue.map { fmt($0.totals.revenue, decimals: 2) } ?? "—", sub: "actual, from Stripe", color: DS.gold,
+                        drill: .revenue("Bakerï revenue — \(selectedRange.phrase)", "revenue", from: rangeBounds.start, to: rangeBounds.end))
+            summaryTile("Orders", value: "\(totalOrders)", sub: "all orders", color: DS.info,
+                        drill: orders("Orders"))
+            summaryTile("New Users", value: "\(totalNewUsers)", sub: "completed sign-ups", color: DS.gold,
+                        drill: .query("New users — \(selectedRange.phrase)", "users", from: rangeBounds.start, to: rangeBounds.end,
+                                      note: "People who completed sign-up, by the date they signed up."))
+            summaryTile("Avg Daily GTV", value: fmt(avgDailyGTV), sub: "per day", color: DS.brand.opacity(0.7),
+                        drill: orders("Orders", note: "Average daily GTV = total of these orders ÷ \(filtered.count) days."))
         }
     }
 
-    private func summaryTile(_ label: String, value: String, sub: String, color: Color) -> some View {
+    private func summaryTile(_ label: String, value: String, sub: String, color: Color, drill: DrillTarget) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased())
                 .font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(DS.textTertiary)
@@ -258,6 +283,7 @@ struct AnalyticsView: View {
         }
         .cardStyle()
         .frame(maxWidth: .infinity)
+        .drill(drill)
     }
 
     // MARK: - GTV chart
@@ -269,6 +295,8 @@ struct AnalyticsView: View {
                 if let peak = peakDay {
                     Text("Peak day: \(fmtDate(peak.date)) — \(fmt(peak.gtv))")
                         .font(.system(size: 12)).foregroundStyle(DS.textSecondary)
+                        .drill(.query("Orders, \(fmtDate(peak.date))", "orders", from: drillDay(peak.date).from,
+                                      to: drillDay(peak.date).to, unit: .money))
                 }
             }
             Chart(filtered) { m in
@@ -298,6 +326,10 @@ struct AnalyticsView: View {
                 }
             }
             .frame(height: 240)
+            .chartDrill(Date.self) { d in
+                let day = drillDay(d)
+                return .query("Orders, \(drillDayTitle(d))", "orders", from: day.from, to: day.to, unit: .money)
+            }
             .cardStyle()
         }
     }
@@ -334,6 +366,10 @@ struct AnalyticsView: View {
                     }
                 }
                 .frame(height: 200)
+                .chartDrill(Date.self) { d in
+                    let day = drillDay(d)
+                    return .query("Orders, \(drillDayTitle(d))", "orders", from: day.from, to: day.to, unit: .money)
+                }
             }
             .cardStyle()
         }
@@ -343,7 +379,7 @@ struct AnalyticsView: View {
 
     private var registrationSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionLabel(text: "User Registrations")
+            SectionLabel(text: "New Users (completed sign-ups)")
             Chart(filtered) { m in
                 AreaMark(x: .value("Date", m.date, unit: .day), y: .value("Total", m.newUsers))
                     .foregroundStyle(LinearGradient(
@@ -362,6 +398,10 @@ struct AnalyticsView: View {
                 }
             }
             .frame(height: 180)
+            .chartDrill(Date.self) { d in
+                let day = drillDay(d)
+                return .query("New users, \(drillDayTitle(d))", "users", from: day.from, to: day.to)
+            }
             .cardStyle()
         }
     }
