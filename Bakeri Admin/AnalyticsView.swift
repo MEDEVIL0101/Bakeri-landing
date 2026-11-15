@@ -244,6 +244,7 @@ struct AnalyticsView: View {
                 .background(DS.cardBg)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DS.cardBorder))
+                .scrollsHorizontally(minWidth: 660)
             }
         }
     }

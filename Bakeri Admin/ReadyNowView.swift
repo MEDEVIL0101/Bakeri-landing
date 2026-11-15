@@ -193,6 +193,7 @@ struct ReadyNowView: View {
                 }
             }
         }
+        .scrollsHorizontally(minWidth: 900)
     }
 
     private func listingRow(_ listing: MarketplaceListing) -> some View {

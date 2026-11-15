@@ -90,6 +90,7 @@ struct CPVendorTable: View {
             }
             ForEach(sorted) { p in row(p); Rectangle().fill(DS.cardBorder.opacity(0.6)).frame(height: 0.5) }
         }
+        .scrollsHorizontally(minWidth: 1180)
     }
 
     private func head(_ t: String, _ s: Sort, _ w: CGFloat) -> some View {

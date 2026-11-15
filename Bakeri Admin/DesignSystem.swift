@@ -387,6 +387,18 @@ struct LiveIndicator: View {
     }
 }
 
+// MARK: - Wide lists
+
+extension View {
+    /// A list or table wider than its panel scrolls sideways instead of being
+    /// cut off: it's at least `minWidth` wide, and fills the panel when wider.
+    func scrollsHorizontally(minWidth: CGFloat) -> some View {
+        ScrollView(.horizontal) {
+            self.containerRelativeFrame(.horizontal) { width, _ in max(width, minWidth) }
+        }
+    }
+}
+
 // MARK: - KPI Stat Card
 
 struct KPICard: View {

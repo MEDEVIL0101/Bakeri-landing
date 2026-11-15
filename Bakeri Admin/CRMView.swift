@@ -437,6 +437,7 @@ struct CRMView: View {
             }
             .background(DS.cardBg)
         }
+        .scrollsHorizontally(minWidth: 1160)
     }
 
     private func header(_ key: SortKey, width: CGFloat? = nil, minWidth: CGFloat? = nil) -> some View {

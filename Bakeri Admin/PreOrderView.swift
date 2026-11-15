@@ -57,16 +57,19 @@ struct PreOrderView: View {
                     }
                     Spacer()
                 } else {
-                    columnHeader
-                    Divider()
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(filtered) { batch in
-                                batchRow(batch)
-                                Divider().padding(.leading, 16)
+                    VStack(spacing: 0) {
+                        columnHeader
+                        Divider()
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                ForEach(filtered) { batch in
+                                    batchRow(batch)
+                                    Divider().padding(.leading, 16)
+                                }
                             }
                         }
                     }
+                    .scrollsHorizontally(minWidth: 780)
                 }
             }
         }

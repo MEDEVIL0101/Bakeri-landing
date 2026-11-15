@@ -458,6 +458,7 @@ struct IntelligenceView: View {
                     }
                 }
             }
+            .scrollsHorizontally(minWidth: 1000)
             Text("Health = recent sales (35) + momentum vs last month (20) + time in the app (20) + storefront traffic (10) + setup (15). Hover a vendor for the full reasons.")
                 .font(.system(size: 10)).foregroundStyle(DS.textTertiary)
         }

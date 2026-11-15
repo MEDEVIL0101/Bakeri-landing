@@ -197,6 +197,7 @@ struct UsersView: View {
     // MARK: - User table (native macOS Table — draggable column dividers + sortable headers)
 
     private var usersTable: some View {
+        // The columns need ~1,000pt; narrower panes scroll sideways.
         Table(filtered, selection: selectionBinding, sortOrder: $sortOrder) {
             TableColumn("★") { user in
                 StarButton(userID: user.id)
@@ -330,6 +331,7 @@ struct UsersView: View {
                 Button(starred.contains(id) ? "Unstar" : "Star") { starred.toggle(id) }
             }
         }
+        .scrollsHorizontally(minWidth: 1000)
     }
 
     // MARK: - Helpers

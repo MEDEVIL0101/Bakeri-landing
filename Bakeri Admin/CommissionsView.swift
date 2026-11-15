@@ -119,6 +119,7 @@ struct CommissionsView: View {
                 }
             }
         }
+        .scrollsHorizontally(minWidth: 860)
     }
 
     private func listingRow(_ listing: MarketplaceListing) -> some View {
