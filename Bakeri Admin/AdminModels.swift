@@ -214,10 +214,7 @@ struct BakeriProfile: Codable, Identifiable {
     var profile_slug: String?
     var stripe_connect_account_id: String?
     var stripe_connect_onboarding_complete: Bool?
-    /// A Growth Partner's link-in-bio page, not a shop.
-    var is_partner_page: Bool?
-
-    var isBaker: Bool { !(business_name ?? "").isEmpty && !(is_partner_page ?? false) }
+    var isBaker: Bool { !(business_name ?? "").isEmpty }
 }
 
 // public.vendor_plans — one row per account, written only by the Stripe

@@ -71,7 +71,7 @@ final class SupabaseAdminService: ObservableObject {
     func fetchProfiles() async throws -> [BakeriProfile] {
         let req = request(path: "/rest/v1/profiles", query: [
             "order": "updated_at.desc",
-            "select": "id,user_name,email,business_name,bio,location,specialty_tags,community_handle,follower_count,following_count,baker_type,marketplace_onboarded,updated_at,profile_slug,stripe_connect_account_id,stripe_connect_onboarding_complete,is_partner_page"
+            "select": "id,user_name,email,business_name,bio,location,specialty_tags,community_handle,follower_count,following_count,baker_type,marketplace_onboarded,updated_at,profile_slug,stripe_connect_account_id,stripe_connect_onboarding_complete"
         ])
         let (data, _) = try await URLSession.shared.data(for: req)
         return try JSONDecoder().decode([BakeriProfile].self, from: data)
