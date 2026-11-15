@@ -160,15 +160,17 @@ struct CustomerPictureView: View {
             if let s = icpStats, s.count > 0 {
                 Text("\(s.count) creator seller\(s.count == 1 ? "" : "s"): \(s.members.prefix(3).map(\.displayName).joined(separator: ", "))")
                     .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
-                benchRow("Paid through checkout", Intel.pct(s.checkoutShare), vs: stats.filter { $0.segment != .creatorSeller }, \.checkoutShare, pct: true)
-                benchRow("Visits from social", Intel.pct(s.socialShare), vs: stats.filter { $0.segment != .creatorSeller }, \.socialShare, pct: true)
-                benchRow("Average order", Intel.money(s.avgOrder), vs: stats.filter { $0.segment != .creatorSeller }, \.avgOrder, pct: false)
-                benchRow("Stripe connected", Intel.pct(s.stripeShare), vs: stats.filter { $0.segment != .creatorSeller }, \.stripeShare, pct: true)
-                benchRow("Sell digital products", Intel.pct(s.digitalShare), vs: stats.filter { $0.segment != .creatorSeller }, \.digitalShare, pct: true)
-                benchRow("Referred by a vendor", "\(s.referredCount) of \(s.count)", vs: [], \.avgFit, pct: false)
+                    .drill(s.drill("Vendors"))
+                benchRow(s, "Paid through checkout", Intel.pct(s.checkoutShare), vs: stats.filter { $0.segment != .creatorSeller }, \.checkoutShare, pct: true)
+                benchRow(s, "Visits from social", Intel.pct(s.socialShare), vs: stats.filter { $0.segment != .creatorSeller }, \.socialShare, pct: true)
+                benchRow(s, "Average order", Intel.money(s.avgOrder), vs: stats.filter { $0.segment != .creatorSeller }, \.avgOrder, pct: false)
+                benchRow(s, "Stripe connected", Intel.pct(s.stripeShare), vs: stats.filter { $0.segment != .creatorSeller }, \.stripeShare, pct: true)
+                benchRow(s, "Sell digital products", Intel.pct(s.digitalShare), vs: stats.filter { $0.segment != .creatorSeller }, \.digitalShare, pct: true)
+                benchRow(s, "Referred by a vendor", "\(s.referredCount) of \(s.count)", vs: [], \.avgFit, pct: false)
                 Divider()
                 Text("Top traffic source: \(topSource(s.members)). Look-alikes score high on ICP fit in the table below.")
                     .font(.system(size: 11)).foregroundStyle(DS.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    .drill(s.drill("Visits from social"))
             } else {
                 Text("No creator sellers yet.").font(.system(size: 12)).foregroundStyle(DS.textTertiary)
             }
@@ -176,7 +178,7 @@ struct CustomerPictureView: View {
         .cardStyle()
     }
 
-    private func benchRow(_ label: String, _ value: String, vs others: [SegmentStats],
+    private func benchRow(_ icp: SegmentStats, _ label: String, _ value: String, vs others: [SegmentStats],
                           _ kp: KeyPath<SegmentStats, Double>, pct: Bool) -> some View {
         let restMembers = others.flatMap(\.members)
         let rest = SegmentStats(segment: .orderBook, members: restMembers)
@@ -185,10 +187,12 @@ struct CustomerPictureView: View {
             Text(label).font(.system(size: 12)).foregroundStyle(DS.textSecondary)
             Spacer()
             Text(value).font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(DS.textPrimary)
+                .drill(icp.drill(label))
             if !others.isEmpty {
                 Text("others \(pct ? Intel.pct(restValue) : Intel.money(restValue))")
                     .font(.system(size: 10)).monospacedDigit().foregroundStyle(DS.textTertiary)
                     .frame(width: 92, alignment: .trailing)
+                    .drill(rest.drill(label, group: "Everyone else"))
             } else {
                 Color.clear.frame(width: 92, height: 1)
             }
@@ -234,9 +238,9 @@ struct CustomerPictureView: View {
                 Text(s.segment.summary).font(.system(size: 11)).foregroundStyle(DS.textSecondary)
                     .fixedSize(horizontal: false, vertical: true).lineLimit(3)
                 HStack(spacing: 14) {
-                    mini("Order value", Intel.money(s.value))
-                    mini("Through checkout", Intel.pct(s.checkoutShare))
-                    mini("Avg order", Intel.money(s.avgOrder))
+                    mini("Order value", Intel.money(s.value)).drill(s.drill("Order value"))
+                    mini("Through checkout", Intel.pct(s.checkoutShare)).drill(s.drill("Paid through checkout"))
+                    mini("Avg order", Intel.money(s.avgOrder)).drill(s.drill("Average order"))
                 }
                 if !s.members.isEmpty {
                     Text(s.members.prefix(3).map(\.displayName).joined(separator: " · ") + (s.count > 3 ? " +\(s.count - 3)" : ""))
@@ -301,6 +305,7 @@ struct CustomerPictureView: View {
                             ForEach(cols) { c in
                                 Text(row.1(c)).font(.system(size: 12, weight: c.segment == .creatorSeller ? .bold : .regular))
                                     .monospacedDigit().foregroundStyle(DS.textPrimary)
+                                    .drill(c.drill(row.0))
                                     .frame(width: 150, alignment: .leading)
                             }
                         }

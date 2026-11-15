@@ -237,16 +237,16 @@ struct CPCohortView: View {
     private var kpis: some View {
         let s = stats
         return HStack(spacing: 12) {
-            tile("Vendors", "\(s.count)", "\(Intel.pct(Double(s.count) / Double(max(1, profiles.count)))) of all")
-            tile("Order value", Intel.money(s.value), "\(Intel.money(s.value90)) in 90 days")
-            tile("Through checkout", Intel.pct(s.checkoutShare), Intel.money(s.checkout))
-            tile("Average order", Intel.money(s.avgOrder), "\(s.orders) orders")
-            tile("Visits from social", Intel.pct(s.socialShare), "\(s.visits) storefront visits")
-            tile("Average ICP fit", String(format: "%.0f", s.avgFit), "\(s.members.filter { $0.icpFit.score >= 60 }.count) strong fits")
+            tile("Vendors", "\(s.count)", "\(Intel.pct(Double(s.count) / Double(max(1, profiles.count)))) of all", s.drill("Vendors", group: "This group"))
+            tile("Order value", Intel.money(s.value), "\(Intel.money(s.value90)) in 90 days", s.drill("Order value", group: "This group"))
+            tile("Through checkout", Intel.pct(s.checkoutShare), Intel.money(s.checkout), s.drill("Paid through checkout", group: "This group"))
+            tile("Average order", Intel.money(s.avgOrder), "\(s.orders) orders", s.drill("Average order", group: "This group"))
+            tile("Visits from social", Intel.pct(s.socialShare), "\(s.visits) storefront visits", s.drill("Visits from social", group: "This group"))
+            tile("Average ICP fit", String(format: "%.0f", s.avgFit), "\(s.members.filter { $0.icpFit.score >= 60 }.count) strong fits", s.drill("Average ICP fit", group: "This group"))
         }
     }
 
-    private func tile(_ label: String, _ value: String, _ sub: String) -> some View {
+    private func tile(_ label: String, _ value: String, _ sub: String, _ drill: DrillTarget) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(DS.textTertiary)
             Text(value).font(DS.display(22)).monospacedDigit().foregroundStyle(DS.textPrimary).lineLimit(1).minimumScaleFactor(0.6)
@@ -254,6 +254,7 @@ struct CPCohortView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle(padding: 14)
+        .drill(drill)
     }
 
     /// This cohort against the ICP and everyone, trait by trait.
@@ -285,8 +286,11 @@ struct CPCohortView: View {
                     GridRow {
                         Text(r.0).font(.system(size: 11.5)).foregroundStyle(DS.textSecondary)
                         Text(fmt(stats[keyPath: r.1], r.2, r.0)).font(.system(size: 12, weight: .bold)).monospacedDigit()
+                            .drill(stats.drill(r.0, group: "This group"))
                         Text(fmt(icp[keyPath: r.1], r.2, r.0)).font(.system(size: 12)).monospacedDigit().foregroundStyle(DS.berry)
+                            .drill(icp.drill(r.0, group: "ICP"))
                         Text(fmt(everyone[keyPath: r.1], r.2, r.0)).font(.system(size: 12)).monospacedDigit().foregroundStyle(DS.textSecondary)
+                            .drill(everyone.drill(r.0, group: "Everyone"))
                     }
                 }
             }
@@ -463,11 +467,14 @@ struct CPVendorView: View {
         return VStack(alignment: .leading, spacing: 12) {
             SectionLabel(text: "Sales")
             HStack(spacing: 18) {
-                stat("Order value", Intel.money(vendor.value_total))
+                stat("Order value", Intel.money(vendor.value_total)).drill(orders("orders"))
                 stat("Last 90 days", Intel.money(vendor.value_90))
-                stat("Orders", "\(vendor.orders_total)")
+                    .drill(orders("orders, last 90 days", from: Date().addingTimeInterval(-90 * 86_400)))
+                stat("Orders", "\(vendor.orders_total)").drill(orders("orders"))
                 stat("Average order", vendor.orders_total > 0 ? Intel.money(vendor.avgOrder) : "—")
+                    .drill(orders("orders", note: "Average order = their total ÷ \(vendor.orders_total) orders."))
                 stat("Months selling", "\(vendor.active_months)")
+                    .drill(orders("orders", note: "Months selling = the number of different months these orders fall in."))
             }
             if vendor.value_total > 0 {
                 GeometryReader { g in
@@ -482,14 +489,19 @@ struct CPVendorView: View {
                     facetLink("\(Intel.money(vendor.value_checkout)) through checkout", .checkout(CPDimension.checkout.values(vendor)[0]))
                     Spacer()
                     Text("\(Intel.money(offline)) paid outside Bakerï").font(.system(size: 11)).foregroundStyle(DS.textSecondary)
+                        .drill(orders("orders paid outside Bakerï", flag: "offline"))
                 }
             }
             HStack(spacing: 18) {
                 stat("Buyers", "\(vendor.buyers)")
+                    .drill(.query("\(vendor.displayName): buyers", "vendor_buyers", key: vendor.id.uuidString,
+                                  note: "Value = orders from each buyer.", unit: .count, noun: ("buyer", "buyers")))
                 stat("Repeat buyers", "\(vendor.repeat_buyers)")
-                stat("Quotes", "\(vendor.quotes)")
-                stat("Deposits", "\(vendor.deposits)")
-                stat("Form orders", "\(vendor.form_orders)")
+                    .drill(.query("\(vendor.displayName): repeat buyers", "vendor_buyers", key: vendor.id.uuidString + ":repeat",
+                                  note: "Buyers with more than one order.", unit: .count, noun: ("buyer", "buyers")))
+                stat("Quotes", "\(vendor.quotes)").drill(orders("quotes", flag: "quotes"))
+                stat("Deposits", "\(vendor.deposits)").drill(orders("deposit orders", flag: "deposits"))
+                stat("Form orders", "\(vendor.form_orders)").drill(orders("form orders", flag: "forms"))
             }
             HStack(spacing: 6) {
                 Text("Activity:").font(.system(size: 11)).foregroundStyle(DS.textSecondary)
@@ -509,28 +521,41 @@ struct CPVendorView: View {
             SectionLabel(text: "What they sell · click to find others")
             HStack(spacing: 8) {
                 ForEach(kinds.filter { $0.1 > 0 }, id: \.0) { k in
-                    Button { path.append(.cohort(CPQuery(facets: [.listing(k.0)]))) } label: {
-                        Text("\(CPFacet.listingLabel(k.0)) · \(k.1)").font(.system(size: 11, weight: .medium))
-                            .padding(.horizontal, 9).padding(.vertical, 4).background(DS.chip, in: Capsule())
+                    HStack(spacing: 4) {
+                        Button { path.append(.cohort(CPQuery(facets: [.listing(k.0)]))) } label: {
+                            Text(CPFacet.listingLabel(k.0)).font(.system(size: 11, weight: .medium))
+                        }
+                        .buttonStyle(.plain)
+                        Text("· \(k.1)").font(.system(size: 11, weight: .medium))
+                            .drill(.query("\(vendor.displayName): \(CPFacet.listingLabel(k.0).lowercased()) listings", "listings",
+                                          key: "\(vendor.id.uuidString):\(k.0)", unit: .money, noun: ("listing", "listings")))
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, 9).padding(.vertical, 4).background(DS.chip, in: Capsule())
                 }
                 if kinds.allSatisfy({ $0.1 == 0 }) { Text("No listings").font(.system(size: 11)).foregroundStyle(DS.textTertiary) }
             }
-            SectionLabel(text: "Where their storefront visits come from · \(vendor.visits_total) total")
+            HStack(spacing: 4) {
+                SectionLabel(text: "Where their storefront visits come from ·")
+                Text("\(vendor.visits_total) total").font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.textSecondary)
+                    .drill(visitors("storefront visitors", nil))
+            }
             ForEach(sources, id: \.0) { s in
-                Button { path.append(.cohort(CPQuery(facets: [.source(s.0)]))) } label: {
-                    HStack(spacing: 8) {
-                        Text(s.0).font(.system(size: 11)).foregroundStyle(DS.brand).frame(width: 80, alignment: .leading)
-                        GeometryReader { g in
-                            Capsule().fill(DS.ink.opacity(0.75)).frame(width: s.1 > 0 ? max(4, g.size.width * CGFloat(s.1) / CGFloat(maxV)) : 0)
+                HStack(spacing: 8) {
+                    Button { path.append(.cohort(CPQuery(facets: [.source(s.0)]))) } label: {
+                        HStack(spacing: 8) {
+                            Text(s.0).font(.system(size: 11)).foregroundStyle(DS.brand).frame(width: 80, alignment: .leading)
+                            GeometryReader { g in
+                                Capsule().fill(DS.ink.opacity(0.75)).frame(width: s.1 > 0 ? max(4, g.size.width * CGFloat(s.1) / CGFloat(maxV)) : 0)
+                            }
+                            .frame(height: 7)
                         }
-                        .frame(height: 7)
-                        Text("\(s.1)").font(.system(size: 11)).monospacedDigit().frame(width: 36, alignment: .trailing)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    Text("\(s.1)").font(.system(size: 11)).monospacedDigit().frame(width: 36, alignment: .trailing)
+                        .drill(visitors("visitors from \(s.0)", ["Instagram": "instagram,ig", "TikTok": "tiktok",
+                                                                 "Facebook": "facebook", "Direct": "direct"][s.0]))
                 }
-                .buttonStyle(.plain)
             }
         }
         .cardStyle()
@@ -598,6 +623,19 @@ struct CPVendorView: View {
                           onOpenSegment: { path.append(.cohort(CPQuery(segment: $0))) })
         }
         .cardStyle()
+    }
+
+    /// This vendor's storefront visitors (optionally from some sources only).
+    private func visitors(_ what: String, _ sources: String?) -> DrillTarget {
+        .query("\(vendor.displayName): \(what)", "shop_visitors",
+               key: [vendor.id.uuidString, sources].compactMap { $0 }.joined(separator: ":"),
+               note: "Value = page views; together they make the visits number.", unit: .count, noun: ("visitor", "visitors"))
+    }
+
+    /// This vendor's orders (optionally one kind), for drill-downs.
+    private func orders(_ what: String, flag: String? = nil, from: Date? = nil, note: String? = nil) -> DrillTarget {
+        .query("\(vendor.displayName): \(what)", "orders", from: from, to: from == nil ? nil : Date(),
+               key: [vendor.id.uuidString, flag].compactMap { $0 }.joined(separator: ":"), note: note, unit: .money)
     }
 
     private func stat(_ label: String, _ value: String) -> some View {
