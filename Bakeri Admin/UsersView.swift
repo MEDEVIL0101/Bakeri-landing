@@ -20,6 +20,7 @@ struct UsersView: View {
         KeyPathComparator(\.lastActiveSortDate, order: .reverse)
     ]
     @State private var isLoading = false
+    @State private var loadError: String?
     @ObservedObject private var starred = StarredUsers.shared
     @State private var starredOnly = false
 
@@ -114,6 +115,9 @@ struct UsersView: View {
                         .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
                     Text(planSummary)
                         .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
+                    if let loadError {
+                        Text(loadError).font(.system(size: 11, weight: .medium)).foregroundStyle(DS.danger)
+                    }
                 }
                 Spacer()
                 if isLoading { ProgressView().scaleEffect(0.7) }
@@ -357,7 +361,13 @@ struct UsersView: View {
         let authUsers   = (try? await authFetch)    ?? []
         let profiles    = (try? await profileFetch) ?? []
         let presenceMap = (try? await presenceFetch) ?? [:]
-        let planMap     = (try? await planFetch) ?? [:]
+        // Plans decide who completed sign-up: without them, show an error
+        // rather than label everyone an abandoned sign-up.
+        guard let planMap = try? await planFetch else {
+            loadError = "Couldn’t load plans, so sign-up status is unknown. Refresh to try again."
+            return
+        }
+        loadError = nil
         let webMap      = (try? await webFetch) ?? [:]
         let partnerIds  = (try? await partnerFetch) ?? []
         if authUsers.isEmpty { users = []; return }   // real accounts only — never sample data

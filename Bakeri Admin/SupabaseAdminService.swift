@@ -715,13 +715,22 @@ final class SupabaseAdminService: ObservableObject {
             "id": "eq.\(id.uuidString)",
             "select": "id,user_name,email,business_name,bio,location,specialty_tags,community_handle,follower_count,following_count,baker_type,marketplace_onboarded,updated_at"
         ])
+        let planReq = request(path: "/rest/v1/vendor_plans", query: [
+            "user_id": "eq.\(id.uuidString)",
+            "select": "user_id,tier,status,billing_interval,stripe_customer_id,stripe_subscription_id,current_period_end,trial_end,trial_used_at,cancel_at_period_end,grandfathered_starter,past_due_since,first_paid_at,lifetime_pro"
+        ])
         async let authFetch    = URLSession.shared.data(for: authReq)
         async let profileFetch = URLSession.shared.data(for: profileReq)
+        // The plan decides whether they completed sign-up (AdminUser.signedUpAt)
+        // and what Plan shows, so it must load wherever a user is opened.
+        async let planFetch    = checked(planReq)
+        async let partnerFetch = fetchGrowthPartnerIds()
         let (authData, _)    = try await authFetch
         let (profileData, _) = try await profileFetch
         guard let auth = try? JSONDecoder().decode(AuthUserRecord.self, from: authData) else { return nil }
         let profile = (try? JSONDecoder().decode([BakeriProfile].self, from: profileData))?.first
-        return AdminUser(
+        let plan = try JSONDecoder().decode([VendorPlan].self, from: try await planFetch).first
+        var user = AdminUser(
             id: auth.id,
             email: auth.email ?? "—",
             profile: profile,
@@ -729,6 +738,13 @@ final class SupabaseAdminService: ObservableObject {
             lastSignInAt: auth.last_sign_in_at.flatMap { parseAuthDate($0) },
             isBanned: auth.banned_until != nil
         )
+        user.plan = plan
+        user.isPartner = (try? await partnerFetch)?.contains(auth.id) ?? false
+        let presence = try? await fetchPresence()
+        user.lastSeenAt = presence?[auth.id]?.lastSeenAt
+        user.appVersion = presence?[auth.id]?.appVersion
+        user.webLastSeenAt = (try? await fetchWebPresence())?[auth.id]
+        return user
     }
 
     private func parseAuthDate(_ s: String) -> Date? {
