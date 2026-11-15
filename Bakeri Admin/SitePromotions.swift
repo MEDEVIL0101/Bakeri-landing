@@ -112,11 +112,18 @@ struct PromotionsCard: View {
                         Text(subtitle(p)).font(.system(size: 11)).foregroundStyle(DS.textSecondary)
                     }
                     Spacer()
-                    if p.campaign != nil {
-                        stat("\(p.visitors)", "visitors")
+                    if let campaign = p.campaign {
+                        let visitors = DrillTarget.query("\(p.name): visitors", "site_visitors", key: "campaign=\(campaign)",
+                                                         note: "Everyone whose visit carried the utm_campaign “\(campaign)”.")
+                        stat("\(p.visitors)", "visitors").drill(visitors)
                         stat("\(p.signups)", "sign-ups")
+                            .drill(.query("\(p.name): sign-ups", "site_visitors", key: "completed=1&session_campaign=\(campaign)",
+                                          note: "Completed sign-ups from visits tagged “\(campaign)”."))
                         if let spend = p.spend, spend > 0 {
                             stat(p.visitors > 0 ? String(format: "$%.2f", spend / Double(p.visitors)) : "–", "per visitor")
+                                .drill(DrillTarget(title: visitors.title,
+                                                   note: String(format: "Cost per visitor = $%.2f spend ÷ these %d visitors.", spend, p.visitors),
+                                                   source: visitors.source, noun: visitors.noun))
                         }
                     }
                     if p.is_sale {
@@ -255,8 +262,14 @@ struct SiteDayPanel: View {
                 Text(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(DS.textPrimary)
                 if let d = data {
-                    Text("\(d.visitors) visitors · \(d.views) page views · \(d.signups) sign-ups")
-                        .font(.system(size: 12)).foregroundStyle(DS.textSecondary)
+                    HStack(spacing: 4) {
+                        Text("\(d.visitors) visitors").drill(site("Visitors", [:]))
+                        Text("·")
+                        Text("\(d.views) page views").drill(site("Page views", "event=page_view", unit: .count))
+                        Text("·")
+                        Text("\(d.signups) sign-ups").drill(site("Sign-ups", "event=signup_done&completed=1"))
+                    }
+                    .font(.system(size: 12)).foregroundStyle(DS.textSecondary)
                 }
                 Spacer()
                 Button { onClose() } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
@@ -277,7 +290,9 @@ struct SiteDayPanel: View {
                         if d.sources.isEmpty { muted("No visits.") }
                         let top = max(d.sources.first?.visitors ?? 1, 1)
                         ForEach(d.sources) { s in
-                            bar(s.source.capitalized, s.visitors, top, signups: s.signups, color: SitePromotion.color(for: s.source))
+                            bar(s.source.capitalized, s.visitors, top, signups: s.signups, color: SitePromotion.color(for: s.source),
+                                visitors: site("Visitors from \(s.source.capitalized)", "first_source=\(s.source)"),
+                                signedUp: site("Sign-ups from \(s.source.capitalized)", "first_source=\(s.source)&completed=1"))
                         }
                     }
                     column("Campaign tags") {
@@ -285,7 +300,9 @@ struct SiteDayPanel: View {
                         let top = max(d.campaigns.first?.visitors ?? 1, 1)
                         ForEach(d.campaigns) { c in
                             bar("\(c.campaign) (\(c.source ?? "?"))", c.visitors, top, signups: c.signups,
-                                color: SitePromotion.color(for: c.source ?? ""))
+                                color: SitePromotion.color(for: c.source ?? ""),
+                                visitors: site("Visitors: \(c.campaign)", "first_campaign=\(c.campaign)&first_source=\(c.source ?? "direct")"),
+                                signedUp: site("Sign-ups: \(c.campaign)", "first_campaign=\(c.campaign)&first_source=\(c.source ?? "direct")&completed=1"))
                         }
                     }
                 }
@@ -314,14 +331,27 @@ struct SiteDayPanel: View {
         Text(s).font(.system(size: 12)).foregroundStyle(DS.textTertiary)
     }
 
-    private func bar(_ label: String, _ n: Int, _ top: Int, signups: Int, color: Color) -> some View {
+    /// This day in Toronto, for drill-downs: site visitors matching `key`.
+    private func site(_ title: String, _ key: String, unit: DrillTarget.Unit = .none) -> DrillTarget {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Toronto")!
+        let comps = Calendar.current.dateComponents([.year, .month, .day], from: day)
+        let start = cal.date(from: comps)!
+        return .query("\(title), \(day.formatted(.dateTime.month(.abbreviated).day()))", "site_visitors",
+                      from: start, to: cal.date(byAdding: .day, value: 1, to: start)!,
+                      key: key.isEmpty ? nil : key, unit: unit)
+    }
+
+    private func bar(_ label: String, _ n: Int, _ top: Int, signups: Int, color: Color,
+                     visitors: DrillTarget, signedUp: DrillTarget) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack {
+            HStack(spacing: 4) {
                 Text(label).font(.system(size: 12)).foregroundStyle(DS.textPrimary).lineLimit(1)
                 Spacer()
-                Text(signups > 0 ? "\(n) · \(signups) signed up" : "\(n)")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(DS.textSecondary).monospacedDigit()
+                Text("\(n)").drill(visitors)
+                if signups > 0 { Text("·"); Text("\(signups) signed up").drill(signedUp) }
             }
+            .font(.system(size: 11, weight: .medium)).foregroundStyle(DS.textSecondary).monospacedDigit()
             GeometryReader { g in
                 RoundedRectangle(cornerRadius: 2).fill(color.opacity(0.8))
                     .frame(width: max(3, g.size.width * CGFloat(n) / CGFloat(top)))

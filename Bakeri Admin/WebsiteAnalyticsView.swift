@@ -18,6 +18,9 @@ struct SiteStats: Decodable {
         var bounceRate = 0.0, avgSessionSeconds = 0.0, pagesPerSession = 0.0
         var ctaClicks = 0, signupForms = 0, signupViews = 0, signups = 0, checkouts = 0
         var newAccounts = 0, trialsStarted = 0, payingNow = 0, trialingNow = 0
+        /// signups = completed sign-ups. accountsCreated = entered their details on
+        /// the site; abandonedSignups = started but never completed sign-up.
+        var accountsCreated = 0, abandonedSignups = 0
 
         enum CodingKeys: String, CodingKey {
             case visitors, views, sessions, signups, checkouts
@@ -26,6 +29,7 @@ struct SiteStats: Decodable {
             case signupForms = "signup_forms", signupViews = "signup_views"
             case newAccounts = "new_accounts", trialsStarted = "trials_started"
             case payingNow = "paying_now", trialingNow = "trialing_now"
+            case accountsCreated = "accounts_created", abandonedSignups = "abandoned_signups"
         }
     }
     struct Previous: Decodable { var visitors = 0, views = 0, signups = 0 }
@@ -147,34 +151,49 @@ struct WebsiteAnalyticsView: View {
                         funnel
                         HStack(alignment: .top, spacing: 16) {
                             table("Top pages", cols: ["PAGE", "VIEWS", "VISITORS"],
-                                  rows: stats.pages.map { [pageName($0.path), "\($0.views)", "\($0.visitors)"] })
+                                  rows: stats.pages.map { p in [Cell(pageName(p.path)),
+                                      Cell("\(p.views)", site("Page views: \(pageName(p.path))", ["event": "page_view", "path": p.path], unit: .count)),
+                                      Cell("\(p.visitors)", site("Visitors: \(pageName(p.path))", ["event": "page_view", "path": p.path]))] })
                             table("Landing pages", cols: ["PAGE", "SESSIONS", "BOUNCE"],
-                                  rows: stats.landing.map { [pageName($0.path), "\($0.sessions)", pct($0.bounceRate)] })
+                                  rows: stats.landing.map { l in [Cell(pageName(l.path)),
+                                      Cell("\(l.sessions)", visits("Visits that started on \(pageName(l.path))", "landing=\(enc(l.path))")),
+                                      Cell(pct(l.bounceRate), visits("Visits that started on \(pageName(l.path))", "landing=\(enc(l.path))",
+                                                                   note: "Bounce = visits that saw only this page (1 page)."))] })
                         }
                         HStack(alignment: .top, spacing: 16) {
                             table("Sources", cols: ["SOURCE", "VISITORS", "SIGN-UPS"],
-                                  rows: stats.sources.map { [$0.source.capitalized, "\($0.visitors)", "\($0.signups)"] })
+                                  rows: stats.sources.map { x in [Cell(x.source.capitalized),
+                                      Cell("\(x.visitors)", site("Visitors from \(x.source.capitalized)", ["source": x.source])),
+                                      Cell("\(x.signups)", site("Sign-ups from \(x.source.capitalized)", ["source": x.source, "completed": "1"]))] })
                             table("Referring sites", cols: ["SITE", "VISITORS"],
-                                  rows: stats.referrers.map { [$0.host, "\($0.visitors)"] })
+                                  rows: stats.referrers.map { r in [Cell(r.host),
+                                      Cell("\(r.visitors)", site("Visitors from \(r.host)", ["referrer": r.host]))] })
                         }
                         HStack(alignment: .top, spacing: 16) {
                             table("Campaigns (UTM)", cols: ["CAMPAIGN", "SOURCE / MEDIUM", "VISITORS", "SIGN-UPS"],
-                                  rows: stats.campaigns.map { [$0.campaign, [$0.source, $0.medium].compactMap { $0 }.joined(separator: " / "), "\($0.visitors)", "\($0.signups)"] },
+                                  rows: stats.campaigns.map { c in
+                                      let f = ["campaign": c.campaign, "source": c.source ?? "", "medium": c.medium ?? ""]
+                                      return [Cell(c.campaign), Cell([c.source, c.medium].compactMap { $0 }.joined(separator: " / ")),
+                                              Cell("\(c.visitors)", site("Visitors: \(c.campaign)", f)),
+                                              Cell("\(c.signups)", site("Sign-ups: \(c.campaign)", f.merging(["completed": "1"]) { $1 }))] },
                                   empty: "Add ?utm_source=…&utm_campaign=… to links you share to see them here.")
                             table("Referral codes", cols: ["CODE", "VISITORS", "SIGN-UPS"],
-                                  rows: stats.referralCodes.map { [$0.code, "\($0.visitors)", "\($0.signups)"] },
+                                  rows: stats.referralCodes.map { c in [Cell(c.code),
+                                      Cell("\(c.visitors)", site("Visitors with code \(c.code)", ["ref_code": c.code])),
+                                      Cell("\(c.signups)", site("Sign-ups with code \(c.code)", ["ref_code": c.code, "completed": "1"]))] },
                                   empty: "Visits that arrive with a ?ref= referral link.")
                         }
                         HStack(alignment: .top, spacing: 16) {
                             table("Button clicks", cols: ["BUTTON", "PAGE", "CLICKS"],
-                                  rows: stats.ctas.map { [$0.label, pageName($0.path), "\($0.clicks)"] })
+                                  rows: stats.ctas.map { c in [Cell(c.label), Cell(pageName(c.path)),
+                                      Cell("\(c.clicks)", site("Clicks: \(c.label)", ["event": "cta_click", "ref": c.label, "path": c.path], unit: .count))] })
                             scrollDepth
                         }
                         HStack(alignment: .top, spacing: 16) {
-                            breakdown("Devices", stats.devices)
-                            breakdown("Browsers", stats.browsers)
-                            breakdown("Operating systems", stats.os)
-                            breakdown("Countries", stats.countries.map { .init(name: countryName($0.name), visitors: $0.visitors) })
+                            breakdown("Devices", stats.devices, field: "device")
+                            breakdown("Browsers", stats.browsers, field: "browser")
+                            breakdown("Operating systems", stats.os, field: "os")
+                            breakdown("Countries", stats.countries, field: "country", label: countryName)
                         }
                         hourChart
                         Text("Bots and crawlers are filtered out. No cookies: returning visitors are recognised by a random browser id, except visitors in the EU/UK, who are counted once per day. Add ?notrack=1 to a URL to browse without being counted.")
@@ -198,6 +217,8 @@ struct WebsiteAnalyticsView: View {
                     LiveIndicator()
                     Text("\(stats.liveVisitors) on the site now")
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(DS.textSecondary)
+                        .drill(.query("On the site now", "site_visitors", from: Date().addingTimeInterval(-300), to: Date().addingTimeInterval(60),
+                                      note: "Visitors seen in the last 5 minutes."))
                 }
                 Text(lastUpdated.map { "bakeriapp.com traffic · updated \($0.formatted(date: .omitted, time: .shortened))" } ?? "bakeriapp.com traffic")
                     .font(.system(size: 12)).foregroundStyle(DS.textTertiary)
@@ -218,28 +239,75 @@ struct WebsiteAnalyticsView: View {
 
     private var kpis: some View {
         let t = stats.totals
+        let b = siteBounds
+        let signups = DrillTarget.query("Sign-ups — \(range.rawValue.lowercased())", "plan_signups", from: b.from, to: b.to,
+                                        note: "People who completed sign-up (their plan started), by the date they signed up.")
         return VStack(spacing: 14) {
             HStack(spacing: 14) {
                 KPICard(title: "Visitors", value: "\(t.visitors)", subtitle: "unique people",
-                        icon: "person.2.fill", iconColor: DS.brand, trend: trend(t.visitors, stats.previous.visitors))
+                        icon: "person.2.fill", iconColor: DS.brand, trend: trend(t.visitors, stats.previous.visitors),
+                        drill: site("Visitors", [:]))
                 KPICard(title: "Page views", value: "\(t.views)", subtitle: String(format: "%.1f pages per visit", t.pagesPerSession),
-                        icon: "doc.text.fill", iconColor: DS.info, trend: trend(t.views, stats.previous.views))
+                        icon: "doc.text.fill", iconColor: DS.info, trend: trend(t.views, stats.previous.views),
+                        drill: site("Page views", ["event": "page_view"], unit: .count))
                 KPICard(title: "Bounce rate", value: pct(t.bounceRate), subtitle: "left after one page",
-                        icon: "arrow.uturn.left", iconColor: DS.warning)
+                        icon: "arrow.uturn.left", iconColor: DS.warning,
+                        drill: visits("Visits that left after one page", "bounced",
+                                      note: "Bounce rate = these visits ÷ all \(t.sessions) visits."))
                 KPICard(title: "Visit length", value: duration(t.avgSessionSeconds), subtitle: "average, multi-page visits",
-                        icon: "clock.fill", iconColor: DS.gold)
+                        icon: "clock.fill", iconColor: DS.gold,
+                        drill: visits("Multi-page visits", "multipage", note: "Visit length = the average of these visits’ lengths."))
             }
             HStack(spacing: 14) {
-                KPICard(title: "Sign-ups", value: "\(t.signups)", subtitle: "accounts started on the web",
-                        icon: "person.badge.plus", iconColor: DS.success, trend: trend(t.signups, stats.previous.signups))
+                KPICard(title: "Sign-ups", value: "\(t.signups)", subtitle: "completed sign-ups",
+                        icon: "person.badge.plus", iconColor: DS.success, trend: trend(t.signups, stats.previous.signups),
+                        drill: signups)
                 KPICard(title: "Conversion", value: t.visitors == 0 ? "–" : pct(100.0 * Double(t.signups) / Double(t.visitors)),
-                        subtitle: "visitors who signed up", icon: "target", iconColor: DS.success)
-                KPICard(title: "Trials started", value: "\(t.trialsStarted)", subtitle: "\(t.trialingNow) on a trial right now",
-                        icon: "sparkles", iconColor: DS.brand)
+                        subtitle: "visitors who signed up", icon: "target", iconColor: DS.success,
+                        drill: DrillTarget(title: signups.title, note: "Conversion = these \(t.signups) sign-ups ÷ \(t.visitors) visitors.",
+                                           source: signups.source, noun: signups.noun))
+                KPICard(title: "Abandoned sign-ups", value: "\(t.abandonedSignups)", subtitle: "started, never completed",
+                        icon: "person.crop.circle.badge.xmark", iconColor: DS.warning,
+                        drill: .query("Abandoned sign-ups — \(range.rawValue.lowercased())", "users", from: b.from, to: b.to, key: "abandoned",
+                                      note: "Started signing up but never completed it. Not users."))
+                KPICard(title: "On a trial", value: "\(t.trialingNow)", subtitle: "signed up, before first payment",
+                        icon: "sparkles", iconColor: DS.brand,
+                        drill: .query("On a trial right now", "trialing_now"))
                 KPICard(title: "Paying plans", value: "\(t.payingNow)", subtitle: "active subscriptions now",
-                        icon: "creditcard.fill", iconColor: DS.brandDark)
+                        icon: "creditcard.fill", iconColor: DS.brandDark,
+                        drill: .query("Paying plans right now", "paying_now"))
             }
         }
+    }
+
+    // MARK: Drill-downs (Drill.swift)
+
+    /// The screen's range as Toronto days: [start of first day, start of tomorrow).
+    private var siteBounds: (from: Date, to: Date) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Toronto")!
+        let today = cal.startOfDay(for: Date())
+        return (cal.date(byAdding: .day, value: -range.days, to: today)!, cal.date(byAdding: .day, value: 1, to: today)!)
+    }
+    /// A filter value, safe inside admin_drill's "a=b&c=d" key.
+    private func enc(_ v: String) -> String { v.replacingOccurrences(of: "&", with: "%26") }
+    /// Site visitors whose events match `filter` (see admin_drill 'site_visitors').
+    private func site(_ title: String, _ filter: [String: String], note: String? = nil,
+                      unit: DrillTarget.Unit = .none, from: Date? = nil, to: Date? = nil) -> DrillTarget {
+        let key = filter.map { "\($0.key)=\(enc($0.value))" }.sorted().joined(separator: "&")
+        return .query(title, "site_visitors", from: from ?? siteBounds.from, to: to ?? siteBounds.to,
+                      key: key.isEmpty ? nil : key, note: note, unit: unit)
+    }
+    /// Site visits (sessions): key bounced | multipage | landing=/path.
+    private func visits(_ title: String, _ key: String, note: String? = nil) -> DrillTarget {
+        .query(title, "site_sessions", from: siteBounds.from, to: siteBounds.to, key: key, note: note,
+               unit: key == "multipage" ? .count : .none)
+    }
+
+    struct Cell {
+        var text: String
+        var drill: DrillTarget?
+        init(_ text: String, _ drill: DrillTarget? = nil) { self.text = text; self.drill = drill }
     }
 
     // MARK: Charts
@@ -372,6 +440,10 @@ struct WebsiteAnalyticsView: View {
                     }
                 }
                 .frame(height: 140)
+                .chartDrill(String.self) { label in
+                    guard let h = (0..<24).first(where: { hourLabel($0) == label }) else { return nil }
+                    return site("Page views, \(label) (Toronto)", ["event": "page_view", "hour": "\(h)"], unit: .count)
+                }
             }
         }
         .cardStyle()
@@ -381,13 +453,17 @@ struct WebsiteAnalyticsView: View {
 
     private var funnel: some View {
         let t = stats.totals
-        let steps: [(String, Int)] = [
-            ("Visited the site", t.visitors),
-            ("Clicked a sign-up button", t.ctaClicks + t.signupForms),
-            ("Opened sign-up", t.signupViews),
-            ("Created an account", t.signups),
-            ("Went to checkout", t.checkouts),
-            ("Started a trial", t.trialsStarted),
+        let b = siteBounds
+        let steps: [(String, Int, DrillTarget)] = [
+            ("Visited the site", t.visitors, site("Visited the site", [:])),
+            ("Clicked a sign-up button", t.ctaClicks + t.signupForms,
+             site("Clicked a sign-up button", ["event": "cta_click|signup_form"], note: "Counts clicks, not people.", unit: .count)),
+            ("Opened sign-up", t.signupViews, site("Opened sign-up", ["event": "signup_view"])),
+            ("Entered their details", t.accountsCreated, site("Entered their details", ["event": "signup_done"],
+                                                              note: "Each is marked signed up or abandoned sign-up.")),
+            ("Went to checkout", t.checkouts, site("Went to checkout", ["event": "checkout_start"])),
+            ("Signed up", t.signups, .query("Sign-ups", "plan_signups", from: b.from, to: b.to,
+                                            note: "Completed sign-ups: their plan started.")),
         ]
         let top = max(steps.first?.1 ?? 0, 1)
         return VStack(alignment: .leading, spacing: 12) {
@@ -404,12 +480,13 @@ struct WebsiteAnalyticsView: View {
                     .frame(height: 18)
                     Text("\(step.1)").font(.system(size: 12, weight: .bold, design: .default))
                         .frame(width: 54, alignment: .trailing)
+                        .drill(step.2)
                     Text(i == 0 ? "" : pct(100.0 * Double(step.1) / Double(top)))
                         .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
                         .frame(width: 54, alignment: .trailing)
                 }
             }
-            Text("Button clicks count clicks, not people. New accounts from any source (web, iPhone app) in this range: \(t.newAccounts).")
+            Text("Button clicks count clicks, not people. Someone who entered their details but never completed sign-up is an abandoned sign-up (\(t.abandonedSignups) in this range).")
                 .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
         }
         .cardStyle()
@@ -441,6 +518,8 @@ struct WebsiteAnalyticsView: View {
                                 .padding(.vertical, 6)
                                 .background(DS.brand.opacity(0.06 + 0.3 * Double(n) / Double(total)))
                                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .drill(site("Scrolled \(d)% of \(pageName(path))", ["event": "scroll_depth", "path": path, "ref": d],
+                                            note: "\(n) of the \(total) visitors to this page."))
                             }
                         }
                     }
@@ -453,7 +532,7 @@ struct WebsiteAnalyticsView: View {
 
     // MARK: Building blocks
 
-    private func table(_ title: String, cols: [String], rows: [[String]], empty: String = "Nothing yet.") -> some View {
+    private func table(_ title: String, cols: [String], rows: [[Cell]], empty: String = "Nothing yet.") -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: title)
             if rows.isEmpty {
@@ -472,11 +551,12 @@ struct WebsiteAnalyticsView: View {
                     ForEach(Array(rows.prefix(12).enumerated()), id: \.offset) { _, row in
                         HStack(spacing: 8) {
                             ForEach(Array(row.enumerated()), id: \.offset) { i, cell in
-                                Text(cell).font(.system(size: 12, weight: i == 0 ? .medium : .regular, design: i == 0 ? .default : .rounded))
+                                Text(cell.text).font(.system(size: 12, weight: i == 0 ? .medium : .regular, design: i == 0 ? .default : .rounded))
                                     .foregroundStyle(i == 0 ? DS.textPrimary : DS.textSecondary)
                                     .lineLimit(1).truncationMode(.middle)
                                     .frame(maxWidth: i == 0 ? .infinity : nil, alignment: i == 0 ? .leading : .trailing)
                                     .frame(width: i == 0 ? nil : ((cols[safe: i]?.count ?? 0) > 10 ? 120 : 70), alignment: .trailing)
+                                    .drill(cell.drill)
                             }
                         }
                         .padding(.vertical, 7)
@@ -489,7 +569,8 @@ struct WebsiteAnalyticsView: View {
         .cardStyle()
     }
 
-    private func breakdown(_ title: String, _ items: [SiteStats.Named]) -> some View {
+    private func breakdown(_ title: String, _ items: [SiteStats.Named], field: String,
+                           label: @escaping (String) -> String = { $0 }) -> some View {
         let total = max(items.map(\.visitors).reduce(0, +), 1)
         return VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: title)
@@ -497,11 +578,13 @@ struct WebsiteAnalyticsView: View {
             ForEach(items.prefix(8)) { item in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(item.name.isEmpty ? "Unknown" : item.name.capitalized(with: nil))
+                        Text(item.name.isEmpty ? "Unknown" : label(item.name).capitalized(with: nil))
                             .font(.system(size: 12, weight: .medium)).lineLimit(1)
                         Spacer()
                         Text(pct(100.0 * Double(item.visitors) / Double(total)))
                             .font(.system(size: 11, design: .default)).foregroundStyle(DS.textSecondary)
+                            .drill(site("\(title): \(item.name.isEmpty ? "Unknown" : label(item.name))", [field: item.name],
+                                        note: "\(item.visitors) visitors (\(pct(100.0 * Double(item.visitors) / Double(total))) of visitors)."))
                     }
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
