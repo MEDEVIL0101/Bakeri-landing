@@ -24,7 +24,8 @@ struct UsersView: View {
     @State private var starredOnly = false
 
     private var filtered: [AdminUser] {
-        var r = users
+        // Growth Partners aren't app users: they live on the Growth Partners screen.
+        var r = users.filter { !$0.isPartner }
         // Abandoned sign-ups aren't users: only their own filter shows them.
         switch roleFilter {
         case .bakers: r = r.filter { $0.isBaker && !$0.abandonedSignup }

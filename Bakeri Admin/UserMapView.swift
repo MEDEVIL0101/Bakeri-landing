@@ -340,8 +340,12 @@ struct UserMapView: View {
         async let applicationsFetch = SupabaseAdminService.shared.fetchVendorApplicationLocations()
         async let authUsersFetch = SupabaseAdminService.shared.fetchAuthUsers()
         async let registrationFetch = SupabaseAdminService.shared.fetchRegistrationEvents()
+        async let usersFetch = SupabaseAdminService.shared.fetchDrill(metric: "users", from: nil, to: nil, key: nil)
 
-        let profiles = (try? await profilesFetch) ?? []
+        // Users only: people who completed sign-up. Not Growth Partners (their
+        // link pages have profiles), abandoned sign-ups or team accounts.
+        let userIds = Set(((try? await usersFetch) ?? []).compactMap(\.user_id))
+        let profiles = ((try? await profilesFetch) ?? []).filter { userIds.contains($0.id) }
         let applicationLocations = (try? await applicationsFetch) ?? [:]
         let authUsers = (try? await authUsersFetch) ?? []
         let registrationEvents = (try? await registrationFetch) ?? [:]

@@ -103,8 +103,11 @@ struct OnlineNowCard: View {
         let api = SupabaseAdminService.shared
         async let webFetch = api.fetchWebPresence()
         async let appFetch = api.fetchPresence()
-        let webMap = (try? await webFetch) ?? [:]
-        let appMap = (try? await appFetch) ?? [:]
+        async let partnerFetch = api.fetchGrowthPartnerIds()
+        // Growth Partners aren't app users, so they aren't listed here.
+        let partners = (try? await partnerFetch) ?? []
+        let webMap = ((try? await webFetch) ?? [:]).filter { !partners.contains($0.key) }
+        let appMap = ((try? await appFetch) ?? [:]).filter { !partners.contains($0.key) }
         let now = Date()
         let webOnline = webMap.filter { now.timeIntervalSince($0.value) < AdminUser.onlineWindow }
         let appOnline = appMap.filter { now.timeIntervalSince($0.value.lastSeenAt) < AdminUser.onlineWindow }
@@ -129,11 +132,8 @@ struct OnlineNowCard: View {
         }
         func people(_ seen: [UUID: Date]) -> [Person] {
             seen.map { Person(id: $0.key, name: names[$0.key]?.name ?? "Unknown user", detail: names[$0.key]?.detail ?? "", lastSeen: $0.value) }
-                // Starred people first, then most recently active.
-                .sorted { a, b in
-                    let sa = StarredUsers.shared.contains(a.id), sb = StarredUsers.shared.contains(b.id)
-                    return sa != sb ? sa : a.lastSeen > b.lastSeen
-                }
+                // Most recently active first; nothing pinned.
+                .sorted { $0.lastSeen > $1.lastSeen }
         }
         web = people(webOnline)
         app = people(appOnline.mapValues { $0.lastSeenAt })
