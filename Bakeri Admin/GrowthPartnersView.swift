@@ -339,14 +339,38 @@ struct GrowthPartnersView: View {
         }
     }
 
+    /// A partner as a drill-down row (partners aren't users: no dossier link).
+    private func partnerRow(_ p: GPPartner) -> DrillRow {
+        DrillRow(id: p.user_id.uuidString, title: p.company.map { "\(p.name) · \($0)" } ?? p.name,
+                 subtitle: "\(p.code ?? "no code") · \(p.referred) referred · \(p.paying) paying · \(p.payouts_ready ? "payouts set up" : "no payouts yet")",
+                 at: gpParse(p.created_at))
+    }
+    private func gpParse(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+    }
+
     private var kpis: some View {
         let active = snap.partners.filter { $0.status == "active" }
         return HStack(spacing: 14) {
-            KPICard(title: "New applications", value: "\(pendingCount)", subtitle: "\(snap.applications.filter { $0.status == "waitlisted" }.count) on the waitlist", icon: "tray.full", iconColor: DS.brand) { tab = .applications; appFilter = .pending }
-            KPICard(title: "Active partners", value: "\(active.count)", subtitle: "\(snap.partners.filter { $0.payouts_ready }.count) with payouts set up", icon: "person.2.wave.2", iconColor: DS.success) { tab = .partners }
-            KPICard(title: "Vendors referred", value: "\(snap.partners.reduce(0) { $0 + $1.referred })", subtitle: "\(snap.partners.reduce(0) { $0 + $1.paying }) paying now", icon: "storefront", iconColor: DS.gold)
-            KPICard(title: "Partner commission", value: money(snap.partners.reduce(0) { $0 + $1.earned_cents }), subtitle: "Earned all time", icon: "dollarsign.circle", iconColor: DS.info)
-            KPICard(title: "Custom rates", value: "\(snap.custom_terms.count)", subtitle: "Referrers not on 20% / no end", icon: "percent", iconColor: DS.warning) { tab = .terms }
+            KPICard(title: "New applications", value: "\(pendingCount)", subtitle: "\(snap.applications.filter { $0.status == "waitlisted" }.count) on the waitlist", icon: "tray.full", iconColor: DS.brand,
+                    drill: .rows("Applications", snap.applications.filter { $0.status == "pending" }.map {
+                        let a = $0
+                        return DrillRow(id: a.id.uuidString, title: a.company.map { "\(a.name) · \($0)" } ?? a.name,
+                                        subtitle: [a.status.capitalized, a.email, a.instagram, a.audience_size].compactMap { $0 }.joined(separator: " · "),
+                                        at: gpParse(a.created_at))
+                    }, noun: ("application", "applications")))
+            KPICard(title: "Active partners", value: "\(active.count)", subtitle: "\(snap.partners.filter { $0.payouts_ready }.count) with payouts set up", icon: "person.2.wave.2", iconColor: DS.success,
+                    drill: .rows("Active partners", active.map(partnerRow), noun: ("partner", "partners")))
+            KPICard(title: "Vendors referred", value: "\(snap.partners.reduce(0) { $0 + $1.referred })", subtitle: "\(snap.partners.reduce(0) { $0 + $1.paying }) paying now", icon: "storefront", iconColor: DS.gold,
+                    drill: .query("Vendors referred by Growth Partners", "referrals", key: "partners", noun: ("vendor", "vendors")))
+            KPICard(title: "Partner commission", value: money(snap.partners.reduce(0) { $0 + $1.earned_cents }), subtitle: "Earned all time", icon: "dollarsign.circle", iconColor: DS.info,
+                    drill: .query("Partner commission", "referral_earnings", key: "partners", unit: .money, noun: ("commission", "commissions")))
+            KPICard(title: "Custom rates", value: "\(snap.custom_terms.count)", subtitle: "Referrers not on 20% / no end", icon: "percent", iconColor: DS.warning,
+                    drill: .rows("Custom rates", snap.custom_terms.map {
+                        DrillRow(id: $0.user_id.uuidString, userId: $0.is_partner ? nil : $0.user_id, title: $0.name ?? $0.email ?? "Referrer",
+                                 subtitle: "\($0.code ?? "no code") · \(pctText($0.commission_rate)) · \(termText($0.commission_months))\($0.is_partner ? " · Growth Partner" : "")")
+                    }, noun: ("referrer", "referrers")))
         }
     }
 
@@ -489,6 +513,7 @@ struct GrowthPartnersView: View {
                             VStack(alignment: .trailing, spacing: 3) {
                                 partnerStatusPill(p.status)
                                 Text("\(p.paying)/\(p.referred) paying").font(.system(size: 10.5)).foregroundStyle(DS.textTertiary)
+                                    .drill(.query("\(p.name): vendors referred", "referrals", key: p.user_id.uuidString, noun: ("vendor", "vendors")))
                             }
                         }
                         .padding(.vertical, 4)
@@ -540,9 +565,12 @@ struct GrowthPartnersView: View {
                 }
 
                 HStack(spacing: 12) {
-                    KPICard(title: "Referred", value: "\(p.referred)", subtitle: "\(p.paying) paying", icon: "storefront", iconColor: DS.gold)
-                    KPICard(title: "Earned", value: money(p.earned_cents), subtitle: "All time", icon: "dollarsign.circle", iconColor: DS.success)
-                    KPICard(title: "Outreach", value: "\(p.leads)", subtitle: "Shops on their list", icon: "envelope", iconColor: DS.brand)
+                    KPICard(title: "Referred", value: "\(p.referred)", subtitle: "\(p.paying) paying", icon: "storefront", iconColor: DS.gold,
+                            drill: .query("\(p.name): vendors referred", "referrals", key: p.user_id.uuidString, noun: ("vendor", "vendors")))
+                    KPICard(title: "Earned", value: money(p.earned_cents), subtitle: "All time", icon: "dollarsign.circle", iconColor: DS.success,
+                            drill: .query("\(p.name): commission", "referral_earnings", key: p.user_id.uuidString, unit: .money, noun: ("commission", "commissions")))
+                    KPICard(title: "Outreach", value: "\(p.leads)", subtitle: "Shops on their list", icon: "envelope", iconColor: DS.brand,
+                            drill: .query("\(p.name): outreach list", "partner_leads", key: p.user_id.uuidString, noun: ("shop", "shops")))
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
