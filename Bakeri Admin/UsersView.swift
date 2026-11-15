@@ -25,11 +25,12 @@ struct UsersView: View {
 
     private var filtered: [AdminUser] {
         var r = users
+        // Abandoned sign-ups aren't users: only their own filter shows them.
         switch roleFilter {
-        case .bakers: r = r.filter { $0.isBaker }
-        case .buyers:  r = r.filter { !$0.isBaker && !$0.setupUnfinished && !$0.isPartner }
-        case .unfinished: r = r.filter { $0.setupUnfinished }
-        case .all:     break
+        case .bakers: r = r.filter { $0.isBaker && !$0.abandonedSignup }
+        case .buyers:  r = r.filter { !$0.isBaker && !$0.abandonedSignup && !$0.isPartner }
+        case .abandoned: r = r.filter { $0.abandonedSignup }
+        case .all:     r = r.filter { !$0.abandonedSignup }
         }
         switch planFilter {
         case .all:         break
@@ -48,12 +49,10 @@ struct UsersView: View {
             }
         }
         r.sort(using: sortOrder)
-        // Team accounts first (unless collapsed), then starred, then everyone
-        // else — each group in the current sort order.
-        // (A search still finds collapsed team accounts.)
-        let team = starred.teamCollapsed && searchText.isEmpty ? [] : r.filter { starred.isTeam($0.id) }
-        let rest = r.filter { !starred.isTeam($0.id) }
-        return team + rest.filter { starred.contains($0.id) } + rest.filter { !starred.contains($0.id) }
+        // Always exactly the sort order: nothing is pinned (Harvey 2026-11-15).
+        // Collapsed team accounts are hidden (a search still finds them).
+        if starred.teamCollapsed && searchText.isEmpty { r = r.filter { !starred.isTeam($0.id) } }
+        return r
     }
 
     private var selectionBinding: Binding<UUID?> {
@@ -110,7 +109,7 @@ struct UsersView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("All Users").font(.system(size: 18, weight: .bold)).foregroundStyle(DS.textPrimary)
-                    Text("\(filtered.count) shown · \(users.filter { $0.isBaker }.count) bakers · \(users.filter(\.setupUnfinished).count) didn't finish setup · \(users.filter { !$0.isBaker && !$0.setupUnfinished }.count) buyers")
+                    Text("\(filtered.count) shown · \(users.filter { !$0.abandonedSignup && !$0.isPartner }.count) users · \(users.filter { $0.isBaker && !$0.abandonedSignup }.count) bakers · \(users.filter(\.abandonedSignup).count) abandoned sign-ups")
                         .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
                     Text(planSummary)
                         .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
@@ -141,12 +140,12 @@ struct UsersView: View {
                 Picker("Role", selection: $roleFilter) {
                     Text("All").tag(RoleFilter.all)
                     Text("Bakers").tag(RoleFilter.bakers)
-                    Text("Setup unfinished").tag(RoleFilter.unfinished)
+                    Text("Abandoned sign-ups").tag(RoleFilter.abandoned)
                     Text("Buyers").tag(RoleFilter.buyers)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 330)
+                .frame(width: 360)
 
                 Picker("Plan", selection: $planFilter) {
                     Text("All plans").tag(PlanFilter.all)
@@ -159,7 +158,7 @@ struct UsersView: View {
                 .labelsHidden()
                 .frame(width: 140)
 
-                // Team accounts: show/hide them all at the top of the list.
+                // Team accounts: show or hide them.
                 Button {
                     starred.teamCollapsed.toggle()
                 } label: {
@@ -179,6 +178,7 @@ struct UsersView: View {
     }
 
     private var planSummary: String {
+        let users = self.users.filter { !$0.abandonedSignup && !$0.isPartner }
         let pro = users.filter { $0.planBadgeKind == .pro }.count
         let starter = users.filter { $0.planBadgeKind == .starter }.count
         let free = users.filter { $0.planBadgeKind == .freeStarter }.count
@@ -234,7 +234,7 @@ struct UsersView: View {
             .width(min: 220, ideal: 300)
 
             TableColumn("Role", sortUsing: KeyPathComparator(\.roleSortKey)) { user in
-                RoleBadge(isBaker: user.isBaker, setupUnfinished: user.setupUnfinished, isPartner: user.isPartner).fixedSize()
+                RoleBadge(isBaker: user.isBaker, abandonedSignup: user.abandonedSignup, isPartner: user.isPartner).fixedSize()
             }
             .width(min: 70, ideal: 110, max: 140)
 
@@ -283,8 +283,8 @@ struct UsersView: View {
             }
             .width(min: 110, ideal: 170, max: 260)
 
-            TableColumn("Joined", sortUsing: KeyPathComparator(\.createdAt)) { user in
-                Text(fmtDate(user.createdAt))
+            TableColumn("Joined", sortUsing: KeyPathComparator(\.joinedSortDate)) { user in
+                Text(user.signedUpAt.map(fmtDate) ?? "Abandoned \(fmtDate(user.createdAt))")
                     .font(.system(size: 11))
                     .foregroundStyle(DS.textSecondary)
                     .lineLimit(1)
@@ -404,6 +404,6 @@ struct UsersView: View {
         return nil
     }
 
-    enum RoleFilter { case all, bakers, unfinished, buyers }
+    enum RoleFilter { case all, bakers, abandoned, buyers }
     enum PlanFilter { case all, pro, starter, freeStarter, trialing, none }
 }
