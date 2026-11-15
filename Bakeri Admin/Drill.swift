@@ -36,11 +36,14 @@ struct DrillRow: Decodable, Identifiable, Hashable {
         self.at = at.map { ISO8601DateFormatter().string(from: $0) }
     }
 
+    private static let fracISO: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
+    }()
+    private static let plainISO = ISO8601DateFormatter()
     var date: Date? {
         guard let at else { return nil }
-        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return f.date(from: at) ?? ISO8601DateFormatter().date(from: at)
-            ?? ISO8601DateFormatter().date(from: at.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression))
+        return Self.fracISO.date(from: at) ?? Self.plainISO.date(from: at)
+            ?? Self.plainISO.date(from: at.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression))
     }
 }
 
@@ -115,25 +118,27 @@ extension View {
     }
 }
 
+// Kept light on purpose — screens have hundreds of these: a tap and a link
+// pointer only. The sheet itself is presented once, by ContentView
+// (adminShowDrill), not by each number.
 private struct DrillModifier: ViewModifier {
     let make: () -> DrillTarget?
-    @State private var shown: DrillTarget?
-    @State private var hovering = false
+    @Environment(\.adminShowDrill) private var show
 
     func body(content: Content) -> some View {
         content
             .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                // A hairline under the number while hovering: it can be clicked.
-                if hovering { Rectangle().fill(DS.brand.opacity(0.5)).frame(height: 1).offset(y: 1) }
-            }
-            .onHover { inside in
-                hovering = inside
-                if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-            }
-            .onTapGesture { shown = make() }
-            .help("Click to see what this number is made of")
-            .sheet(item: $shown) { DrillSheet(target: $0) }
+            .pointerStyle(.link)
+            .onTapGesture { if let t = make() { show?(t) } }
+    }
+}
+
+private struct ShowDrillKey: EnvironmentKey { static let defaultValue: ((DrillTarget) -> Void)? = nil }
+extension EnvironmentValues {
+    /// Presents a drill-down sheet (set once by ContentView).
+    var adminShowDrill: ((DrillTarget) -> Void)? {
+        get { self[ShowDrillKey.self] }
+        set { self[ShowDrillKey.self] = newValue }
     }
 }
 
@@ -354,7 +359,7 @@ extension View {
 
 private struct ChartDrillModifier<X: Plottable>: ViewModifier {
     let make: (X) -> DrillTarget?
-    @State private var shown: DrillTarget?
+    @Environment(\.adminShowDrill) private var show
 
     func body(content: Content) -> some View {
         content
@@ -364,13 +369,11 @@ private struct ChartDrillModifier<X: Plottable>: ViewModifier {
                         .onTapGesture { location in
                             guard let plot = proxy.plotFrame else { return }
                             let x = location.x - g[plot].origin.x
-                            if let v: X = proxy.value(atX: x) { shown = make(v) }
+                            if let v: X = proxy.value(atX: x), let t = make(v) { show?(t) }
                         }
-                        .onHover { inside in if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
+                        .pointerStyle(.link)
                 }
             }
-            .help("Click a point to see what it's made of")
-            .sheet(item: $shown) { DrillSheet(target: $0) }
     }
 }
 

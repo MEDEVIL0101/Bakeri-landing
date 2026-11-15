@@ -20,6 +20,8 @@ struct ContentView: View {
     /// Bumped on every sidebar click so the screen rebuilds at its top level,
     /// however deep it was (drill-downs, open dossiers, detail panes).
     @State private var navReset = 0
+    /// The one drill-down sheet (Drill.swift): every clickable number asks for it.
+    @State private var drillShown: DrillTarget?
 
     @State private var stats = BakeriDashboardStats()
     @State private var isLoadingStats = false
@@ -110,6 +112,11 @@ struct ContentView: View {
         }
         // Drill-down rows open a user's dossier from any screen.
         .environment(\.adminOpenUser, { id in Task { await navigateToUser(id) } })
+        .environment(\.adminShowDrill, { drillShown = $0 })
+        .sheet(item: $drillShown) { target in
+            DrillSheet(target: target)
+                .environment(\.adminOpenUser, { id in Task { await navigateToUser(id) } })
+        }
         .task {
             await loadStats()
             while !Task.isCancelled {
