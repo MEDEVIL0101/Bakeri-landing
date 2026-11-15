@@ -33,6 +33,27 @@ struct AcquisitionView: View {
     private var recent: [AcqWeek] { Array(weeks.suffix(window)) }
     private func total(_ step: AcqFunnelStep) -> Int { recent.map { step.value($0) }.reduce(0, +) }
 
+    // MARK: Drill-downs (Drill.swift)
+
+    /// Server weeks start Monday 00:00 UTC.
+    private func weekStart(_ w: AcqWeek) -> Date { ISO8601DateFormatter().date(from: "\(w.week)T00:00:00Z") ?? (w.date ?? Date()) }
+    private var windowPhrase: String { window == 1 ? "this week" : "last \(window) weeks" }
+    /// The rows behind a funnel step over the window: one query per week, so
+    /// the rows add up to the weekly counts exactly.
+    private func drill(_ step: AcqFunnelStep, note: String? = nil) -> DrillTarget {
+        DrillTarget(title: "\(step.label) — \(windowPhrase)", note: note,
+                    source: .queries(recent.map { w in
+                        let s = weekStart(w); return step.drill(from: s, to: s.addingTimeInterval(7 * 86_400)) }),
+                    noun: ["creators_added", "contacted", "replied"].contains(step.rawValue) ? ("prospect", "prospects")
+                        : step == .site_visitors || step == .plan_views ? ("visitor", "visitors") : ("person", "people"))
+    }
+    private var abandonedDrill: DrillTarget {
+        DrillTarget(title: "Abandoned sign-ups — \(windowPhrase)", note: "Started signing up but never completed it. Not users.",
+                    source: .queries(recent.map { w in
+                        let s = weekStart(w); return ("users", s, s.addingTimeInterval(7 * 86_400), "abandoned") }),
+                    noun: ("person", "people"))
+    }
+
     var body: some View {
         ZStack {
             DS.pageBg.ignoresSafeArea()
@@ -104,20 +125,36 @@ struct AcquisitionView: View {
         let lookalikes = profiles.filter { $0.segment != .creatorSeller && $0.icpFit.score >= 50 }
         let done = roadmap.filter(\.isDone).count
         return HStack(spacing: 14) {
-            kpi("Creators emailed", "\(total(.contacted))", sub: "\(total(.creators_added)) added · \(total(.replied)) replied", accent: DS.pink)
-            kpi("Sign-ups", "\(total(.signups))", sub: "\(total(.plan_views)) reached the plan page", accent: DS.brand)
+            kpi("Creators emailed", "\(total(.contacted))", sub: "\(total(.creators_added)) added · \(total(.replied)) replied", accent: DS.pink,
+                drill: drill(.contacted))
+            kpi("Sign-ups", "\(total(.signups))",
+                sub: "\(recent.map { $0.abandoned ?? 0 }.reduce(0, +)) abandoned sign-ups", accent: DS.brand,
+                drill: drill(.signups, note: "Completed sign-ups: their plan started."))
             kpi("Paying + first checkout sale", "\(total(.paid)) · \(total(.first_checkout_sales))",
-                sub: "\(total(.trials)) trials started", accent: DS.success)
-            Button(action: onOpenCustomers) {
-                kpi("ICP customers", "\(icp.count)", sub: "\(lookalikes.count) more look like them", accent: DS.berry)
-            }
-            .buttonStyle(.plain)
+                sub: "first payment · first sale through checkout", accent: DS.success,
+                drill: DrillTarget(title: "Paying + first checkout sale — \(windowPhrase)", note: "First plan payments, then first checkout sales.",
+                                   source: .queries(recent.flatMap { w -> [(metric: String, from: Date?, to: Date?, key: String?)] in
+                                       let s = weekStart(w), e = s.addingTimeInterval(7 * 86_400)
+                                       return [AcqFunnelStep.paid.drill(from: s, to: e), AcqFunnelStep.first_checkout_sales.drill(from: s, to: e)]
+                                   }), noun: ("row", "rows")))
+            kpi("ICP customers", "\(icp.count)", sub: "\(lookalikes.count) more look like them", accent: DS.berry,
+                drill: .rows("ICP customers (creator sellers)", icp.map {
+                    DrillRow(id: $0.id.uuidString, userId: $0.id, title: $0.displayName,
+                             subtitle: "ICP fit \($0.icpFit.score) · \(Intel.money($0.value_total)) in orders", value: $0.value_total)
+                } + lookalikes.map {
+                    DrillRow(id: $0.id.uuidString, userId: $0.id, title: $0.displayName,
+                             subtitle: "Look-alike · ICP fit \($0.icpFit.score) · \($0.segment.label)", value: $0.value_total)
+                }, note: "Creator sellers first, then look-alikes (ICP fit 50+). Value = order value.", unit: .money, noun: ("vendor", "vendors")))
             kpi("Roadmap", "\(done) of \(roadmap.count)",
-                sub: "\(roadmap.filter(\.isOverdue).count) overdue", accent: DS.gold)
+                sub: "\(roadmap.filter(\.isOverdue).count) overdue", accent: DS.gold,
+                drill: .rows("Roadmap", roadmap.map {
+                    DrillRow(id: $0.id.uuidString, title: $0.title,
+                             subtitle: [$0.acqPhase.label, $0.isDone ? "done" : ($0.isOverdue ? "overdue" : "open")].joined(separator: " · "))
+                }, noun: ("item", "items")))
         }
     }
 
-    private func kpi(_ label: String, _ value: String, sub: String, accent: Color) -> some View {
+    private func kpi(_ label: String, _ value: String, sub: String, accent: Color, drill: DrillTarget) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(DS.textTertiary)
             Text(value).font(DS.display(24)).tracking(-0.4).monospacedDigit().foregroundStyle(DS.textPrimary)
@@ -126,6 +163,7 @@ struct AcquisitionView: View {
         }
         .cardStyle()
         .frame(maxWidth: .infinity)
+        .drill(drill)
     }
 
     // MARK: - Funnel
@@ -158,6 +196,7 @@ struct AcquisitionView: View {
                     }
                     .frame(height: 10)
                     Text("\(n)").font(.system(size: 12, weight: .bold)).monospacedDigit().frame(width: 40, alignment: .trailing)
+                        .drill(drill(step))
                     Text(prev.map { $0 > 0 ? Intel.pct(Double(n) / Double($0)) : "—" } ?? "")
                         .font(.system(size: 10)).monospacedDigit().foregroundStyle(DS.textTertiary).frame(width: 44, alignment: .trailing)
                 }
@@ -190,6 +229,14 @@ struct AcquisitionView: View {
                 }
             }
             .chartForegroundStyleScale(["Creators emailed": DS.pink, "Sign-ups": DS.brand, "Paying / first sale": DS.success])
+            .chartDrill(Date.self) { d in
+                guard let w = weeks.last(where: { weekStart($0) <= d.addingTimeInterval(86_400) }) else { return nil }
+                let s = weekStart(w), e = s.addingTimeInterval(7 * 86_400)
+                return DrillTarget(title: "Week of \(drillDayTitle(s))", note: "Creators emailed, sign-ups, then first payments and first sales.",
+                                   source: .queries([AcqFunnelStep.contacted.drill(from: s, to: e), AcqFunnelStep.signups.drill(from: s, to: e),
+                                                     AcqFunnelStep.paid.drill(from: s, to: e), AcqFunnelStep.first_checkout_sales.drill(from: s, to: e)]),
+                                   noun: ("row", "rows"))
+            }
             .chartLegend(position: .bottom)
             .frame(height: 230)
         }
@@ -355,6 +402,10 @@ struct AcquisitionView: View {
                                 let v = s.value(w)
                                 Text(v == 0 ? "·" : "\(v)").font(.system(size: 12, weight: v > 0 ? .semibold : .regular))
                                     .monospacedDigit().foregroundStyle(v > 0 ? DS.textPrimary : DS.textTertiary)
+                                    .drill(v == 0 ? nil : {
+                                        let st = weekStart(w), q = s.drill(from: st, to: st.addingTimeInterval(7 * 86_400))
+                                        return .query("\(s.label), week of \(drillDayTitle(st))", q.metric, from: q.from, to: q.to, key: q.key)
+                                    }())
                             }
                         }
                     }

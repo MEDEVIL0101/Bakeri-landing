@@ -231,6 +231,7 @@ struct AcqWeek: Decodable, Identifiable, Hashable {
     let plan_views: Int
     let checkout_starts: Int
     let trials: Int
+    var abandoned: Int? = nil
     let paid: Int
     let first_checkout_sales: Int
     var id: String { week }
@@ -238,7 +239,8 @@ struct AcqWeek: Decodable, Identifiable, Hashable {
 }
 
 enum AcqFunnelStep: String, CaseIterable, Identifiable {
-    case creators_added, contacted, replied, site_visitors, signups, plan_views, trials, paid, first_checkout_sales
+    // Sign-up = completed sign-up (plan started), so there's no separate trial step.
+    case creators_added, contacted, replied, site_visitors, plan_views, signups, paid, first_checkout_sales
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -246,11 +248,23 @@ enum AcqFunnelStep: String, CaseIterable, Identifiable {
         case .contacted:            return "Creators emailed"
         case .replied:              return "Replied"
         case .site_visitors:        return "Website visitors"
-        case .signups:              return "Sign-ups"
+        case .signups:              return "Signed up"
         case .plan_views:           return "Reached the plan page"
-        case .trials:               return "Started a trial"
         case .paid:                 return "Paying"
         case .first_checkout_sales: return "First checkout sale"
+        }
+    }
+    /// The admin_drill query for one week of this step (Drill.swift).
+    func drill(from: Date, to: Date) -> (metric: String, from: Date?, to: Date?, key: String?) {
+        switch self {
+        case .creators_added:       return ("crm_added", from, to, nil)
+        case .contacted:            return ("crm_contacted", from, to, nil)
+        case .replied:              return ("crm_replied", from, to, nil)
+        case .site_visitors:        return ("site_visitors", from, to, "raw=1&site_page=1")
+        case .plan_views:           return ("site_visitors", from, to, "event=plan_view&raw=1")
+        case .signups:              return ("plan_signups", from, to, nil)
+        case .paid:                 return ("first_paid", from, to, nil)
+        case .first_checkout_sales: return ("first_checkout_sales", from, to, nil)
         }
     }
     func value(_ w: AcqWeek) -> Int {
@@ -261,7 +275,6 @@ enum AcqFunnelStep: String, CaseIterable, Identifiable {
         case .site_visitors:        return w.site_visitors
         case .signups:              return w.signups
         case .plan_views:           return w.plan_views
-        case .trials:               return w.trials
         case .paid:                 return w.paid
         case .first_checkout_sales: return w.first_checkout_sales
         }
@@ -269,8 +282,8 @@ enum AcqFunnelStep: String, CaseIterable, Identifiable {
     var group: String {
         switch self {
         case .creators_added, .contacted, .replied: return "Outreach"
-        case .site_visitors, .signups, .plan_views: return "Website"
-        case .trials, .paid, .first_checkout_sales: return "Revenue"
+        case .site_visitors, .plan_views, .signups: return "Website"
+        case .paid, .first_checkout_sales:          return "Revenue"
         }
     }
 }

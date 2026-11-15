@@ -53,6 +53,9 @@ struct DrillTarget: Identifiable {
         case rows([DrillRow])
         /// Stripe balance transactions behind Bakerï revenue. category: fees | subscriptions | costs | payouts | all
         case revenue(category: String, from: Date?, to: Date?)
+        /// Several admin_drill queries added together (e.g. one per week, when a
+        /// number is the sum of weekly counts).
+        case queries([(metric: String, from: Date?, to: Date?, key: String?)])
     }
     /// How each row's value reads: a count, a dollar amount, or not shown.
     enum Unit { case count, money, none }
@@ -323,6 +326,13 @@ struct DrillSheet: View {
                 rows = try await SupabaseAdminService.shared.fetchDrill(metric: metric, from: from, to: to, key: key)
             case let .revenue(category, from, to):
                 rows = try await SupabaseAdminService.shared.fetchRevenueLines(category: category, from: from, to: to)
+            case .queries(let parts):
+                var all: [DrillRow] = []
+                for (i, q) in parts.enumerated() {
+                    let part = try await SupabaseAdminService.shared.fetchDrill(metric: q.metric, from: q.from, to: q.to, key: q.key)
+                    all += part.map { var r = $0; r.id = "\(i):\(r.id)"; return r }
+                }
+                rows = all
             }
             error = nil
         } catch {
