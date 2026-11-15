@@ -263,7 +263,7 @@ struct SiteDayPanel: View {
                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(DS.textPrimary)
                 if let d = data {
                     HStack(spacing: 4) {
-                        Text("\(d.visitors) visitors").drill(site("Visitors", [:]))
+                        Text("\(d.visitors) visitors").drill(site("Visitors", ""))
                         Text("·")
                         Text("\(d.views) page views").drill(site("Page views", "event=page_view", unit: .count))
                         Text("·")
