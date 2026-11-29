@@ -53,6 +53,14 @@ Deno.serve(async (req: Request) => {
   const orderId = String(body.order_id ?? "").trim();
   if (!orderId) return json({ error: "Invalid request." }, 400);
 
+  // Partial refund (refund-order-partial): the amount given back + the
+  // vendor's optional note. Absent = the original full-refund email.
+  const rawCents = Number(body.amount_cents);
+  const partialCents = Number.isInteger(rawCents) && rawCents > 0 ? rawCents : null;
+  const partialReason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+  const partialMoney = partialCents ? `$${(partialCents / 100).toFixed(2)}` : "";
+  const logType = partialCents ? "guest_order_partial_refund" : "guest_order_refunded";
+
   const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
   try {
@@ -90,7 +98,8 @@ Deno.serve(async (req: Request) => {
     const refundedHtml = `
       <div style="margin:18px 0;padding:18px 16px;background:#F7F2E9;border-radius:10px;text-align:center;">
         <div style="font-size:11.5px;font-weight:700;letter-spacing:.02em;color:#A89B8C;text-transform:uppercase;">Refunded</div>
-        <div style="font-size:22px;font-weight:700;color:#241712;margin-top:6px;">A full refund has been issued</div>
+        <div style="font-size:22px;font-weight:700;color:#241712;margin-top:6px;">${partialCents ? `${escapeHtml(partialMoney)} has been refunded` : "A full refund has been issued"}</div>
+        ${partialReason ? `<div style="font-size:13.5px;color:#6B5F54;margin-top:8px;">“${escapeHtml(partialReason)}”</div>` : ""}
       </div>
     `;
 
@@ -109,11 +118,11 @@ Deno.serve(async (req: Request) => {
       bakerName,
       bakerUrl,
       metaRowsHtml: [
-        metaRow("", escapeHtml(formatDate(order.refunded_at ?? new Date().toISOString()))),
+        metaRow("", escapeHtml(formatDate(partialCents ? new Date().toISOString() : (order.refunded_at ?? new Date().toISOString())))),
         metaRow("Order ID", escapeHtml(order.invoice_code || order.id.slice(0, 8).toUpperCase())),
         metaRow("Email", escapeHtml(order.customer_email)),
       ].join(""),
-      heading: "Your order has been refunded",
+      heading: partialCents ? `You've been refunded ${partialMoney}` : "Your order has been refunded",
       itemsHtml,
       afterItemsHtml: refundedHtml,
       sectionTitle: "Order Details",
@@ -133,7 +142,7 @@ Deno.serve(async (req: Request) => {
         from: identity.from,
         reply_to: identity.reply_to,
         to: order.customer_email,
-        subject: "Your order has been refunded — " + (order.order_name || "your order"),
+        subject: (partialCents ? `You've been refunded ${partialMoney} — ` : "Your order has been refunded — ") + (order.order_name || "your order"),
         html,
       }),
     });
@@ -142,7 +151,7 @@ Deno.serve(async (req: Request) => {
       throw new Error(`resend_failed: ${(await resendRes.text()).slice(0, 500)}`);
     }
 
-    await logNotification(db, orderId, "guest_order_refunded", "sent");
+    await logNotification(db, orderId, logType, "sent");
     return json({ ok: true });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
