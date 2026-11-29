@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
 import { isBasic } from '../../lib/plans';
@@ -7,7 +7,7 @@ import {
   acceptOrder, cancelOrRefund, completeOrder, declineOrder, effectiveTotal, markDelivered, markOutForDelivery,
   markQuotePaidManually, markReadyForPickup, markShipped, resendDigitalDownload, resendQuoteEmail,
   resendReadyNotification, retractQuote, setShippingStatus, shortTime, submitQuote, undoCompletion,
-  effectiveDue, requestedDate,
+  effectiveDue, requestedDate, partialRefundInfo, refundPart, PARTIAL_REFUND_STATUSES, type PartialRefundInfo,
 } from '../../lib/orders';
 import { formatDate, formatMoney, fromLocalInput, parseNumber, toDateInput } from '../../lib/format';
 import type { Order } from '../../lib/types';
@@ -193,6 +193,7 @@ export function StorefrontActions({ order, onChanged }: { order: Order; onChange
   return (
     <div className="actions-panel">
       {body}
+      {PARTIAL_REFUND_STATUSES.includes(s ?? '') && <PartialRefundSection order={order} onChanged={onChanged} />}
       {isDigital && !['pending', 'declined', 'cancelled', 'refunded'].includes(s ?? '') && (
         <div className="btn-row">
           <Button
@@ -242,6 +243,70 @@ export function StorefrontActions({ order, onChanged }: { order: Order; onChange
       )}
       {dialog === 'delivered' && <DeliveredDialog order={order} onClose={close} onDone={done} />}
     </div>
+  );
+}
+
+/** Give the customer back part of what they paid; the order carries on. */
+function PartialRefundSection({ order, onChanged }: { order: Order; onChanged: () => void }) {
+  const toast = useToast();
+  const [info, setInfo] = useState<PartialRefundInfo | null>(null);
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    partialRefundInfo(order).then((r) => { if (live) setInfo(r); }).catch(() => { /* hide the option */ });
+    return () => { live = false; };
+  }, [order.id, order.updated_at]);
+
+  if (!info || (!info.can_refund && info.refunds.length === 0)) return null;
+  const remaining = info.remaining_cents / 100;
+  const cents = Math.round(parseNumber(amount) * 100);
+  const tooMuch = cents > info.remaining_cents;
+
+  return (
+    <>
+      {info.refunds.length > 0 && (
+        <div className="small muted">
+          {info.refunds.map((r) => (
+            <p key={r.id}>Refunded {formatMoney(r.amount_cents / 100)} on {formatDate(r.created_at)}{r.reason ? ` — “${r.reason}”` : ''}</p>
+          ))}
+        </div>
+      )}
+      {info.can_refund && (
+        <div className="btn-row">
+          <Button variant="secondary" onClick={() => { setAmount(''); setReason(''); setOpen(true); }}>Refund part of this order</Button>
+        </div>
+      )}
+      {open && (
+        <ConfirmModal
+          title="Refund part of this order"
+          body={`The customer gets this amount back on their card and is notified. You can refund up to ${formatMoney(remaining)}.`}
+          confirmLabel={cents > 0 && !tooMuch ? `Refund ${formatMoney(cents / 100)}` : 'Refund'}
+          onClose={() => setOpen(false)}
+          onConfirm={async () => {
+            if (cents <= 0) throw new Error('Enter an amount to refund.');
+            if (tooMuch) throw new Error(`You can refund up to ${formatMoney(remaining)}.`);
+            const r = await refundPart(order, cents, reason);
+            setOpen(false);
+            toast(r.incomplete
+              ? `Only ${formatMoney(r.refunded_cents / 100)} could be refunded. Please try the rest again.`
+              : r.notified === false
+                ? `Refunded ${formatMoney(r.refunded_cents / 100)}, but the customer couldn’t be notified. Please let them know.`
+                : `Refunded ${formatMoney(r.refunded_cents / 100)}. The customer has been notified.`);
+            onChanged();
+          }}
+        >
+          <Field label="Amount" error={tooMuch ? `Up to ${formatMoney(remaining)}` : null}>
+            <Input inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </Field>
+          <Field label="Note to the customer (optional)">
+            <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Refund for the extra loaf you already had." />
+          </Field>
+        </ConfirmModal>
+      )}
+    </>
   );
 }
 

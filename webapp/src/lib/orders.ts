@@ -397,6 +397,27 @@ export async function cancelOrRefund(o: Order): Promise<{ refunded?: boolean; no
   return callFunction('cancel-order', { order_id: o.id });
 }
 
+// ── Partial refunds (refund-order-partial) ────────────────────────────────
+
+export const PARTIAL_REFUND_STATUSES = [
+  'confirmed', 'ready_for_pickup', 'out_for_delivery',
+  'awaiting_shipment', 'preparing', 'shipped', 'delivered', 'completed',
+];
+
+export interface PartialRefundInfo {
+  can_refund: boolean;
+  remaining_cents: number;
+  refunds: { id: string; amount_cents: number; reason: string | null; created_at: string }[];
+}
+
+export async function partialRefundInfo(o: Order): Promise<PartialRefundInfo> {
+  return callFunction('refund-order-partial', { order_id: o.id, preview: true });
+}
+
+export async function refundPart(o: Order, amountCents: number, reason: string): Promise<{ refunded_cents: number; incomplete?: boolean; notified?: boolean }> {
+  return callFunction('refund-order-partial', { order_id: o.id, amount_cents: amountCents, reason: reason.trim() || null });
+}
+
 export async function resendDigitalDownload(o: Order): Promise<string> {
   const res = await callFunction<{ orders?: { customer_email?: string; downloads?: unknown[]; emailed?: boolean; error?: string }[] }>(
     'resend-digital-download', { order_id: o.id },
