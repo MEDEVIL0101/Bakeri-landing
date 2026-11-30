@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<title>Bakeri</title>
+<!--
+  Hidden helper for community.bakeriapp.com. The forum loads this page in an invisible
+  iframe; if you're signed in to Bakeri here, it asks the community-sso function for a
+  single-use sign-in token and hands it ONLY to the forum origin. It never shares this
+  site's session itself. See supabase/functions/community-sso.
+-->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+<script>
+(function () {
+  var FORUM = 'https://community.bakeriapp.com';
+  var URL_ = 'https://aqhebjxaynvtvurwedrl.supabase.co';
+  var ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFxaGVianhheW52dHZ1cndlZHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4MTgwOTMsImV4cCI6MjA5MTM5NDA5M30.XgkgwDM5nyrmoJtNNNRDiBQePcBFGew13TbK76y_aOI';
+  if (window.parent === window) return; // only works embedded by the forum
+
+  // Same client settings + default storage key as the web app, so this reads (and, if
+  // needed, refreshes) the very session bakeriapp.com/app uses.
+  var sb = window.supabase.createClient(URL_, ANON, {
+    auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: false, detectSessionInUrl: false }
+  });
+
+  function reply(source, msg) { try { source.postMessage(msg, FORUM); } catch (e) { /* ignore */ } }
+
+  window.addEventListener('message', function (e) {
+    if (e.origin !== FORUM || !e.data || e.data.type !== 'bakeri-sso-request') return;
+    var nonce = String(e.data.nonce || '');
+    var source = e.source;
+    sb.auth.getSession().then(function (r) {
+      var s = r && r.data && r.data.session;
+      if (!s) return reply(source, { type: 'bakeri-sso', nonce: nonce, none: true });
+      return fetch(URL_ + '/functions/v1/community-sso', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + s.access_token, 'apikey': ANON, 'Content-Type': 'application/json' },
+        body: '{}'
+      }).then(function (res) { return res.json(); }).then(function (d) {
+        reply(source, d && d.token_hash
+          ? { type: 'bakeri-sso', nonce: nonce, token_hash: d.token_hash }
+          : { type: 'bakeri-sso', nonce: nonce, none: true });
+      });
+    }).catch(function () { reply(source, { type: 'bakeri-sso', nonce: nonce, none: true }); });
+  });
+
+  reply(window.parent, { type: 'bakeri-sso-ready' });
+})();
+</script>
+</body>
+</html>

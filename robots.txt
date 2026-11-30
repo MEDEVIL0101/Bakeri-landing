@@ -6,6 +6,7 @@ Allow: /
 # Private design sandbox — a copy of the storefront for testing layout
 # changes. Not a real page; keep it out of every index.
 Disallow: /baker-lab/
+Disallow: /community-sso.html
 
 # Listed explicitly so intent is unambiguous to each crawler's operator,
 # even though the wildcard rule above already allows them.
