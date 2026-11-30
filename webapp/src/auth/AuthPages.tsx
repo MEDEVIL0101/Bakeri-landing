@@ -1,6 +1,6 @@
 import { rememberedReferralCode } from '../lib/referralMemory';
 import { LOGO } from '../lib/brand';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { trackSite } from '../lib/siteTrack';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { appURL, supabase } from '../lib/supabase';
@@ -256,13 +256,30 @@ export function ResetPasswordPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(params.get('error_description'));
   const [waited, setWaited] = useState(false);
+  // ?token_hash= links are made by the team (admin generate_link) — e.g. a
+  // "set your password" email for a shop we built for someone. Unlike the
+  // ?code= links from Forgot password, they work on any device or browser.
+  const tokenHash = params.get('token_hash');
+  const welcome = params.get('welcome') === '1';
+  const [verifying, setVerifying] = useState(!!tokenHash);
+  const verifyStarted = useRef(false);
+
+  useEffect(() => {
+    if (!tokenHash || verifyStarted.current) return;
+    verifyStarted.current = true; // the token works once — never verify twice
+    supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' }).then(({ error }) => {
+      if (error) setError('This link has expired or was already used.');
+      navigate(welcome ? '/reset-password?welcome=1' : '/reset-password', { replace: true });
+      setVerifying(false);
+    });
+  }, [tokenHash, welcome, navigate]);
 
   // detectSessionInUrl exchanges ?code= in the background; give it a moment
   // before deciding the link didn't work.
   useEffect(() => { const t = setTimeout(() => setWaited(true), 2500); return () => clearTimeout(t); }, []);
 
-  if (session === undefined || (!session && !waited && !error)) {
-    return <AuthLayout title="Reset your password"><Spinner label="Checking your link…" /></AuthLayout>;
+  if (verifying || session === undefined || (!session && !waited && !error)) {
+    return <AuthLayout title={welcome ? 'Set your password' : 'Reset your password'}><Spinner label="Checking your link…" /></AuthLayout>;
   }
 
   if (!session) {
@@ -288,9 +305,10 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthLayout title="Choose a new password">
+    <AuthLayout title={welcome ? 'Set your password' : 'Choose a new password'}>
       <form onSubmit={submit} className="stack">
-        <Field label="New password">
+        {welcome && <p className="muted">Signing in as {session.user.email}</p>}
+        <Field label={welcome ? 'Password' : 'New password'}>
           <Input type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <PasswordRules password={password} />
