@@ -30,9 +30,10 @@ struct UsersView: View {
         // Abandoned sign-ups aren't users: only their own filter shows them.
         switch roleFilter {
         case .bakers: r = r.filter { $0.isBaker && !$0.abandonedSignup }
-        case .buyers:  r = r.filter { !$0.isBaker && !$0.abandonedSignup && !$0.isPartner }
+        case .buyers:  r = r.filter { !$0.isBaker && !$0.abandonedSignup && !$0.isPartner && !$0.isForumOnly }
         case .abandoned: r = r.filter { $0.abandonedSignup }
-        case .all:     r = r.filter { !$0.abandonedSignup }
+        case .forum:   r = r.filter { $0.isForumOnly }
+        case .all:     r = r.filter { !$0.abandonedSignup && !$0.isForumOnly }
         }
         switch planFilter {
         case .all:         break
@@ -111,7 +112,7 @@ struct UsersView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("All Users").font(.system(size: 18, weight: .bold)).foregroundStyle(DS.textPrimary)
-                    Text("\(filtered.count) shown · \(users.filter { !$0.abandonedSignup && !$0.isPartner }.count) users · \(users.filter { $0.isBaker && !$0.abandonedSignup }.count) bakers · \(users.filter(\.abandonedSignup).count) abandoned sign-ups")
+                    Text("\(filtered.count) shown · \(users.filter { !$0.abandonedSignup && !$0.isPartner && !$0.isForumOnly }.count) users · \(users.filter { $0.isBaker && !$0.abandonedSignup }.count) bakers · \(users.filter(\.abandonedSignup).count) abandoned sign-ups · \(users.filter(\.isForumOnly).count) forum members")
                         .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
                     Text(planSummary)
                         .font(.system(size: 11)).foregroundStyle(DS.textTertiary)
@@ -147,10 +148,11 @@ struct UsersView: View {
                     Text("Bakers").tag(RoleFilter.bakers)
                     Text("Abandoned sign-ups").tag(RoleFilter.abandoned)
                     Text("Buyers").tag(RoleFilter.buyers)
+                    Text("Forum").tag(RoleFilter.forum)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 360)
+                .frame(width: 430)
 
                 Picker("Plan", selection: $planFilter) {
                     Text("All plans").tag(PlanFilter.all)
@@ -183,7 +185,7 @@ struct UsersView: View {
     }
 
     private var planSummary: String {
-        let users = self.users.filter { !$0.abandonedSignup && !$0.isPartner }
+        let users = self.users.filter { !$0.abandonedSignup && !$0.isPartner && !$0.isForumOnly }
         let pro = users.filter { $0.planBadgeKind == .pro }.count
         let starter = users.filter { $0.planBadgeKind == .starter }.count
         let free = users.filter { $0.planBadgeKind == .freeStarter }.count
@@ -240,7 +242,7 @@ struct UsersView: View {
             .width(min: 220, ideal: 300)
 
             TableColumn("Role", sortUsing: KeyPathComparator(\.roleSortKey)) { user in
-                RoleBadge(isBaker: user.isBaker, abandonedSignup: user.abandonedSignup, isPartner: user.isPartner).fixedSize()
+                RoleBadge(isBaker: user.isBaker, abandonedSignup: user.abandonedSignup, isPartner: user.isPartner, isForumMember: user.isForumOnly).fixedSize()
             }
             .width(min: 70, ideal: 110, max: 140)
 
@@ -290,7 +292,7 @@ struct UsersView: View {
             .width(min: 110, ideal: 170, max: 260)
 
             TableColumn("Joined", sortUsing: KeyPathComparator(\.joinedSortDate)) { user in
-                Text(user.signedUpAt.map(fmtDate) ?? "Abandoned \(fmtDate(user.createdAt))")
+                Text(user.signedUpAt.map(fmtDate) ?? (user.isForumOnly ? "Forum \(fmtDate(user.createdAt))" : "Abandoned \(fmtDate(user.createdAt))"))
                     .font(.system(size: 11))
                     .foregroundStyle(DS.textSecondary)
                     .lineLimit(1)
@@ -388,6 +390,7 @@ struct UsersView: View {
             user.plan       = planMap[auth.id]
             user.webLastSeenAt = webMap[auth.id]
             user.isPartner     = partnerIds.contains(auth.id)
+            user.isForumMember = auth.user_metadata?.signup_source == "community"
             return user
         }
     }
@@ -414,6 +417,6 @@ struct UsersView: View {
         return nil
     }
 
-    enum RoleFilter { case all, bakers, abandoned, buyers }
+    enum RoleFilter { case all, bakers, abandoned, buyers, forum }
     enum PlanFilter { case all, pro, starter, freeStarter, trialing, none }
 }

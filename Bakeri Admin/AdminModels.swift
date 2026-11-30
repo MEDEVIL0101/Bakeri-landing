@@ -324,6 +324,17 @@ struct AuthUserRecord: Codable {
     var last_sign_in_at: String?
     var email_confirmed_at: String?
     var banned_until: String?
+    var user_metadata: AuthUserMeta?
+}
+
+/// The only sign-up metadata the admin reads. Decoded leniently so an
+/// unexpected value never drops the whole user record.
+struct AuthUserMeta: Codable {
+    var signup_source: String?
+    init(from decoder: Decoder) throws {
+        let c = try? decoder.container(keyedBy: CodingKeys.self)
+        signup_source = (try? c?.decodeIfPresent(String.self, forKey: .signup_source)) ?? nil
+    }
 }
 
 // MARK: - Combined admin user (join of auth + profile)
@@ -339,6 +350,7 @@ struct AdminUser: Identifiable {
     var webLastSeenAt: Date?    // from web_presence (web app, ~1/min while open)
     var plan: VendorPlan?       // nil = no vendor_plans row (no plan)
     var isPartner = false       // a Community Growth Partner (growth_partners row)
+    var isForumMember = false   // signed up on Bakeri Community (signup_source = community)
     var isBanned: Bool
     var bannedUntil: Date?
 
@@ -354,7 +366,10 @@ struct AdminUser: Identifiable {
     }
     /// An abandoned sign-up: started signing up but never completed it. Not a
     /// user, never counted as one (Harvey 2026-11-15). Growth Partners aside.
-    var abandonedSignup: Bool { signedUpAt == nil && !isPartner }
+    var abandonedSignup: Bool { signedUpAt == nil && !isPartner && !isForumMember }
+    /// Joined the Bakeri Community forum and hasn't started a shop plan: a
+    /// forum member, not a user and not an abandoned sign-up.
+    var isForumOnly: Bool { isForumMember && signedUpAt == nil && !isPartner }
     /// Sort key for "Joined": sign-up date; abandoned sign-ups by when they started.
     var joinedSortDate: Date { signedUpAt ?? createdAt }
     var location: String     { profile?.location ?? "Unknown" }

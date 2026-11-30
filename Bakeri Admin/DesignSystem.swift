@@ -206,8 +206,20 @@ struct RoleBadge: View {
     let isBaker: Bool
     var abandonedSignup: Bool = false
     var isPartner: Bool = false
+    var isForumMember: Bool = false
     var body: some View {
-        if isPartner {
+        if isForumMember {
+            HStack(spacing: 4) {
+                Image(systemName: "bubble.left.and.bubble.right.fill").font(.system(size: 9, weight: .bold))
+                Text("Forum").font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(DS.textSecondary)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(DS.textSecondary.opacity(0.10))
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(DS.textSecondary.opacity(0.25), lineWidth: 0.5))
+            .help("Bakeri Community forum member — no shop plan")
+        } else if isPartner {
             HStack(spacing: 4) {
                 Image(systemName: "person.2.fill").font(.system(size: 9, weight: .bold))
                 Text("Partner").font(.system(size: 10, weight: .semibold))

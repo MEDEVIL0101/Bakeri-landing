@@ -740,6 +740,7 @@ final class SupabaseAdminService: ObservableObject {
         )
         user.plan = plan
         user.isPartner = (try? await partnerFetch)?.contains(auth.id) ?? false
+        user.isForumMember = auth.user_metadata?.signup_source == "community"
         let presence = try? await fetchPresence()
         user.lastSeenAt = presence?[auth.id]?.lastSeenAt
         user.appVersion = presence?[auth.id]?.appVersion
