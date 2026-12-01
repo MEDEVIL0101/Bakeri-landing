@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { SortableList } from '../../components/Sortable';
 import { ImageCropModal } from '../../components/ImageCropModal';
 import { Button, ErrorBanner, Field, Input, Select, Textarea, Toggle } from '../../components/ui';
 import { compressImage } from '../../lib/menu';
+import { callFunction } from '../../lib/api';
 import { STORAGE_PUBLIC_URL } from '../../lib/supabase';
 import { up } from '../../lib/format';
 import {
@@ -201,8 +202,15 @@ export function LinksEditor({ draft, set, data, userId, v2 }: EditorProps) {
   const sections = [...new Set(others.map((l) => l.section).filter(Boolean))];
   const [open, setOpen] = useState<string | null>(null);
 
+  // Reads the latest links, not this render's: a link preview lands a
+  // second or two after the vendor typed the URL, and must not undo
+  // whatever they changed in between.
+  const linksRef = useRef(draft.links);
+  linksRef.current = draft.links;
   function update(id: string, patch: Partial<Link>) {
-    set({ links: draft.links.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
+    const next = linksRef.current.map((l) => (l.id === id ? { ...l, ...patch } : l));
+    linksRef.current = next;
+    set({ links: next });
   }
   function reorder(next: Link[]) {
     set({ links: [...draft.links.filter(isSocial), ...next] });
@@ -240,7 +248,28 @@ function LinkForm({ link, sections, update, data, userId, v2, draft, set }: {
   draft: StorefrontDraft; set: EditorProps['set'];
 }) {
   const [err, setErr] = useState<string | null>(null);
+  const [fetchingPreview, setFetchingPreview] = useState(false);
+  const lastPreviewed = useRef<string | null>(null);
   const designKey = link.id.toLowerCase();
+
+  // Like Instagram: a pasted web link brings its own preview picture (the
+  // page's og:image, copied into our storage by link-preview). Only while
+  // the card has no photo — never over one the vendor chose.
+  async function grabPreview(raw?: string) {
+    const url = (raw ?? link.url).trim();
+    if (link.target_type !== 'url' || link.image_url || !url || url === lastPreviewed.current) return;
+    if (!/^(https?:\/\/)?[^\s/]+\.[^\s]+/i.test(url)) return;
+    lastPreviewed.current = url;
+    setFetchingPreview(true);
+    try {
+      const res = await callFunction<{ image_url: string | null; title: string | null }>('link-preview', { url });
+      const patch: Partial<Link> = {};
+      if (res.image_url) patch.image_url = res.image_url;
+      if (res.title && !link.label.trim()) patch.label = res.title;
+      if (Object.keys(patch).length) update(patch);
+    } catch { /* no preview is fine — they can still add a photo */ }
+    finally { setFetchingPreview(false); }
+  }
   const ld: LinkDesign = draft.storefront_design?.links?.[designKey] ?? {};
   function setLd(patch: Partial<LinkDesign>) {
     const design = draft.storefront_design ?? {};
@@ -265,7 +294,10 @@ function LinkForm({ link, sections, update, data, userId, v2, draft, set }: {
           </Select>
         </Field>
       ) : (
-        <Field label="Link"><Input type="url" placeholder="https://" value={link.url} onChange={(e) => update({ url: e.target.value })} /></Field>
+        <Field label="Link" hint={fetchingPreview ? 'Getting the link’s picture…' : undefined}>
+          <Input type="url" placeholder="https://" value={link.url} onChange={(e) => update({ url: e.target.value })}
+            onBlur={() => grabPreview()} onPaste={(e) => grabPreview(e.clipboardData.getData('text'))} />
+        </Field>
       )}
       <Field label="Group" hint="Links with the same group appear together; a group of 3 or more becomes a tile that opens it.">
         <Input list="link-sections" value={link.section} onChange={(e) => update({ section: e.target.value })} />
