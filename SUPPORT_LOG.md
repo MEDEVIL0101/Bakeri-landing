@@ -21,6 +21,33 @@ Entry format:
 
 ---
 
+## 2026-12-04 — Scaled recipe wouldn't save to an order (Designer Cakes By Karissa)
+
+**Reported by:** Karissa (Designer Cakes By Karissa), support message relayed by Harvey.
+
+**Symptom:** She scaled her Red Velvet recipe 5× from the order's Scale button
+for a 52-serving wedding cake, but the order's ingredient cost stayed at one
+batch. She ended up with two "Red Velvet cake (×5)" recipes and tried editing
+the base recipe and renaming the order line.
+
+**Root cause:** Not a data bug: the order's Scale button opened the calculator,
+whose only save created a separate recipe that was never linked to the order.
+Linking it wouldn't have helped either, because order cost = recipe × (qty ÷ yield)
+and the ×5 copy also has 5× the yield, so it cancels out.
+
+**Fix:** `order_items.recipe_multiplier` (migration 20261204000001, APPLIED).
+From an order, the calculator now shows only "Save to Order", which sets the
+line's batches. Costs, Financials and the Schedule bake list multiply by it;
+the line shows "5× recipe". iOS 8dace3f (ships next update); web costs live
+in 5599788.
+
+**Affected users:** Anyone costing multi-batch orders. Her order still counts
+1 batch until she sets it in the updated app.
+
+**Follow-up:** The web order editor can't set batches yet (it only keeps them).
+
+---
+
 ## 2026-11-09 — Deleted listings still showing on a storefront (Cakes By Eve)
 
 **Reported by:** Eve Peggie (Cakes By Eve), Instagram DM to Harvey.
