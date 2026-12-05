@@ -1,9 +1,9 @@
 import { OrderMessages } from './OrderMessages';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Badge, Button, Card, ConfirmModal, EmptyState, ErrorBanner, Field, PageHeader, Select, Spinner, useLoad, useToast } from '../../components/ui';
+import { Badge, Button, Card, ConfirmModal, EmptyState, ErrorBanner, Field, PageHeader, Spinner, useLoad, useToast } from '../../components/ui';
 import {
-  MANUAL_STATUS_FLOW, createInvoice, deleteOrder, effectiveTotal, emailInvoice, getOrder, invoiceURL, isStorefrontOrder,
+  MANUAL_STATUS_FLOW, deleteOrder, effectiveTotal, getOrder, isStorefrontOrder,
   itemsTotal, setManualStatus, setOrderPrice, setPaid, statusLabel, statusTone, dueText, effectiveDue, setDueDate,
 } from '../../lib/orders';
 import { STORAGE_PUBLIC_URL } from '../../lib/supabase';
@@ -15,8 +15,9 @@ import { OrderPackagingCard } from './OrderPackagingCard';
 import { OrderFinancialsCard } from './OrderFinancialsCard';
 import { OrderTextsCard } from './OrderTextsCard';
 import { OrderVendorNotesCard } from './OrderVendorNotesCard';
-import { SendToCustomerModal, SentToCustomerCard, previewCustomerEmail, type CustomerEmail } from '../../components/SendToCustomer';
-import { useUserId } from '../../auth/AuthProvider';
+import { OrderPaymentsCard } from '../../components/OrderPayments';
+import { useAuth, useUserId } from '../../auth/AuthProvider';
+import { isBasic } from '../../lib/plans';
 import { addOrderContact, hasContact } from '../../lib/data';
 
 export function OrderDetailPage() {
@@ -25,6 +26,7 @@ export function OrderDetailPage() {
   const toast = useToast();
   const { data: order, loading, error, reload } = useLoad(() => getOrder(id!), [id]);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const { profile, plan } = useAuth();
 
   if (loading && !order) return <div className="page"><Spinner /></div>;
   if (error) return <div className="page"><ErrorBanner message={error} onRetry={reload} /></div>;
@@ -90,8 +92,11 @@ export function OrderDetailPage() {
           <PaymentCard order={order} onChanged={reload} />
           <OrderFinancialsCard order={order} onChanged={reload} />
           {order.fulfillment_type !== 'Digital' && <OrderPackagingCard userId={order.user_id} orderId={order.id} />}
-          {!storefront && <InvoiceCard order={order} onChanged={reload} />}
-          {(!storefront || order.lead_channel === 'website') && <SentToCustomerCard orderId={order.id} />}
+          {/* Record manual payment / Invoice this customer / Quotes, invoices & payment records */}
+          <OrderPaymentsCard order={order} onChanged={reload}
+            kind={!storefront ? 'manual' : isOpenQuote(order) ? 'quote' : 'records'}
+            canInvoice={!isBasic(plan)}
+            businessName={profile?.business_name || profile?.user_name || undefined} />
         </div>
       </div>
 
@@ -107,6 +112,12 @@ export function OrderDetailPage() {
       )}
     </div>
   );
+}
+
+/** A website quote that's been sent and not closed: it can be paid by hand or have its balance invoiced. */
+function isOpenQuote(o: Order): boolean {
+  return o.lead_channel === 'website' && o.quoted_price != null
+    && !['pending_quote', 'declined', 'cancelled', 'refunded'].includes(o.marketplace_status ?? '');
 }
 
 function formatAddress(a: any): string {
@@ -226,92 +237,15 @@ function ManualControls({ order, onChanged }: { order: Order; onChanged: () => v
             ))}
           </div>
           <div className="btn-row">
-            <Button variant={order.is_paid ? 'secondary' : 'primary'} loading={busy} onClick={() => run(() => setPaid(order, !order.is_paid), order.is_paid ? 'Marked unpaid' : 'Marked paid')}>
-              {order.is_paid ? 'Mark unpaid' : 'Mark paid'}
-            </Button>
+            {/* Paying is under Payments → Record manual payment. */}
+            {order.is_paid && (
+              <Button variant="secondary" loading={busy} onClick={() => run(() => setPaid(order, false), 'Marked unpaid')}>Mark unpaid</Button>
+            )}
             <Button variant="ghost" disabled={busy} onClick={() => run(() => setManualStatus(order, 'Cancelled'), 'Order cancelled')}>Cancel order</Button>
           </div>
           {order.status === 'Completed' && <p className="small muted">Completed — delivered and paid.</p>}
         </>
       )}
-      {err && <ErrorBanner message={err} />}
-    </Card>
-  );
-}
-
-function InvoiceCard({ order, onChanged }: { order: Order; onChanged: () => void }) {
-  const toast = useToast();
-  const [type, setType] = useState<'full' | 'deposit' | 'balance'>('full');
-  const [depositStr, setDepositStr] = useState(order.deposit_amount ? String(order.deposit_amount) : '');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [email, setEmail] = useState<CustomerEmail | null>(null);
-
-  if (order.is_paid) return null;
-  const requestName = order.invoice_type === 'deposit' ? 'deposit request' : order.invoice_type === 'balance' ? 'balance request' : 'payment request';
-
-  async function run(key: string, fn: () => Promise<void>) {
-    setBusy(key); setErr(null);
-    try { await fn(); } catch (e: any) { setErr(e.message); } finally { setBusy(null); }
-  }
-
-  if (order.invoice_code) {
-    const url = invoiceURL(order.invoice_code);
-    return (
-      <Card title="Payment link">
-        <p className="small muted">Send this link so the customer can pay by card ({order.invoice_type} payment).</p>
-        <div className="copy-row">
-          <code className="ellipsis">{url}</code>
-          <Button variant="secondary" onClick={() => { navigator.clipboard.writeText(url); toast('Link copied'); }}>Copy</Button>
-        </div>
-        <div className="btn-row">
-          {order.customer_email && (
-            <Button variant="secondary" loading={busy === 'email'} onClick={() => run('email', async () => { setEmail(await previewCustomerEmail('send-invoice-email', order.id)); })}>
-              Email to customer
-            </Button>
-          )}
-        </div>
-        {err && <ErrorBanner message={err} />}
-        {email && (
-          <SendToCustomerModal email={email}
-            sendLabel={`Send ${requestName}`}
-            sentTitle={`${requestName[0].toUpperCase()}${requestName.slice(1)} sent`}
-            onSend={() => emailInvoice(order)}
-            onClose={() => setEmail(null)}
-            onDone={() => { setEmail(null); toast(`Emailed to ${email.to}`); }} />
-        )}
-      </Card>
-    );
-  }
-
-  const total = effectiveTotal(order);
-  return (
-    <Card title="Request payment">
-      <p className="small muted">Create a link your customer can use to pay by card.</p>
-      <Field label="Amount">
-        <Select value={type} onChange={(e) => setType(e.target.value as typeof type)}>
-          <option value="full">Full amount ({formatMoney(total)})</option>
-          <option value="deposit">Deposit</option>
-          <option value="balance">Remaining balance</option>
-        </Select>
-      </Field>
-      {type === 'deposit' && (
-        <Field label="Deposit amount"><input className="input" inputMode="decimal" value={depositStr} onChange={(e) => setDepositStr(e.target.value)} /></Field>
-      )}
-      <Button
-        loading={busy === 'create'}
-        disabled={total <= 0}
-        onClick={() => run('create', async () => {
-          const cents = Math.round(parseNumber(depositStr) * 100);
-          if (type === 'deposit' && cents <= 0) throw new Error('Enter the deposit amount.');
-          await createInvoice(order, type, cents);
-          toast('Payment link created');
-          onChanged();
-        })}
-      >
-        Create payment link
-      </Button>
-      {total <= 0 && <p className="small muted">Add item prices to this order first.</p>}
       {err && <ErrorBanner message={err} />}
     </Card>
   );

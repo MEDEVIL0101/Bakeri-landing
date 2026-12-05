@@ -191,6 +191,9 @@ export async function saveOrder(userId: string, draft: OrderDraft, existing?: Or
     paid_at: paidAt,
     payment_note: draft.payment_note,
     deposit_amount: draft.deposit_amount,
+    // The server takes deposit_amount_cents off the total for a balance
+    // invoice; without it a deposit recorded here was charged again.
+    ...(draft.deposit_amount > 0 ? { deposit_amount_cents: Math.round(draft.deposit_amount * 100) } : {}),
     deposit_paid_at: depositPaidAt,
     deposit_note: draft.deposit_note,
     quoted_price: draft.total_price && draft.total_price > 0 ? draft.total_price : null,
@@ -337,7 +340,34 @@ export async function resendQuoteEmail(o: Order): Promise<void> {
 /** Payment collected outside Stripe (e-transfer, cash) for a quote. */
 export async function markQuotePaidManually(o: Order): Promise<void> {
   const now = nowISO();
-  await patchOrder(o, { is_paid: true, paid_at: now, marketplace_status: 'confirmed' });
+  // Paying a quote that's still waiting confirms it; one further along keeps its status.
+  await patchOrder(o, { is_paid: true, paid_at: now, ...(o.marketplace_status === 'quote_provided' ? { marketplace_status: 'confirmed' } : {}) });
+}
+
+/**
+ * A deposit on a quote collected outside the app (MarketplaceOrderSheet
+ * recordQuoteDeposit): the same state as a deposit paid through the quote
+ * link, minus every Stripe field, so payouts never treat it as held money.
+ */
+export async function recordQuoteDeposit(o: Order, cents: number, note: string): Promise<void> {
+  await patchOrder(o, {
+    deposit_amount: cents / 100, deposit_amount_cents: cents, deposit_paid_at: nowISO(), deposit_note: note,
+    payment_flow: 'deposit_and_save', payment_status: 'deposit_paid',
+    ...(o.marketplace_status === 'quote_provided' ? { marketplace_status: 'confirmed' } : {}),
+  } as Partial<Order>);
+}
+
+/** Record Manual Payment → Record a deposit, on a manual order. */
+export async function recordManualDeposit(o: Order, amount: number, note: string): Promise<void> {
+  await patchOrder(o, {
+    deposit_amount: amount, deposit_amount_cents: Math.round(amount * 100),
+    deposit_paid_at: o.deposit_paid_at ?? nowISO(), deposit_note: note,
+  } as Partial<Order>);
+}
+
+/** Record Manual Payment → Mark this order as Paid in full, on a manual order. */
+export async function markManualPaidInFull(o: Order, note: string): Promise<void> {
+  await patchOrder(o, { is_paid: true, paid_at: o.paid_at ?? nowISO(), payment_note: note, status: autoStatus(o.status, true) });
 }
 
 /** iOS sends DateFormatter .short times, e.g. "2:30 PM". */
@@ -435,10 +465,15 @@ const INVOICE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export async function createInvoice(o: Order, type: 'full' | 'deposit' | 'balance', depositCents?: number): Promise<string> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = Array.from({ length: 7 }, () => INVOICE_ALPHABET[Math.floor(Math.random() * INVOICE_ALPHABET.length)]).join('');
-    // deposit_amount_cents is only written for a deposit invoice — a balance
-    // invoice must not overwrite the real deposit figure.
+    // deposit_amount_cents is the deposit: a deposit invoice sets what it
+    // asks for; a balance invoice sends the deposit already on file (never
+    // the balance), so one recorded by hand is taken off too.
     const patch: Record<string, unknown> = { invoice_code: code, invoice_type: type };
     if (type === 'deposit') patch.deposit_amount_cents = depositCents ?? 0;
+    if (type === 'balance') {
+      const onFile = o.deposit_amount_cents || Math.round(Number(o.deposit_amount || 0) * 100);
+      if (onFile > 0) patch.deposit_amount_cents = onFile;
+    }
     const { error } = await supabase.from('orders').update(patch).eq('id', o.id);
     if (!error) return code;
   }

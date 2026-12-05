@@ -6,7 +6,7 @@ import { Button, ConfirmModal, ErrorBanner, Field, Input, Modal, Textarea, Toggl
 import { SendToCustomerModal, previewCustomerEmail, type CustomerEmail } from '../../components/SendToCustomer';
 import {
   acceptOrder, cancelOrRefund, completeOrder, declineOrder, effectiveTotal, markDelivered, markOutForDelivery,
-  markQuotePaidManually, markReadyForPickup, markShipped, resendDigitalDownload, resendQuoteEmail,
+  markReadyForPickup, markShipped, resendDigitalDownload, resendQuoteEmail,
   resendReadyNotification, retractQuote, setShippingStatus, shortTime, submitQuote, undoCompletion,
   effectiveDue, requestedDate, partialRefundInfo, refundPart, PARTIAL_REFUND_STATUSES, type PartialRefundInfo,
 } from '../../lib/orders';
@@ -14,7 +14,7 @@ import { formatDate, formatMoney, fromLocalInput, parseNumber, toDateInput } fro
 import type { Order } from '../../lib/types';
 
 type Dialog =
-  | 'decline' | 'quote' | 'ready' | 'complete' | 'cancel' | 'ship' | 'delivered' | 'undo' | 'accept-delivery' | 'retract' | 'paid-manually'
+  | 'decline' | 'quote' | 'ready' | 'complete' | 'cancel' | 'ship' | 'delivered' | 'undo' | 'accept-delivery' | 'retract'
   | null;
 
 /**
@@ -92,7 +92,6 @@ export function StorefrontActions({ order, onChanged }: { order: Order; onChange
           {order.quote_note && <p className="quote-note">“{order.quote_note}”</p>}
           <div className="btn-row">
             <Button variant="secondary" loading={busy === 'resend'} onClick={() => run('resend', async () => setResendEmail(await previewCustomerEmail('send-guest-quote-email', order.id)))}>Resend quote email</Button>
-            <Button variant={payDirect ? 'primary' : 'secondary'} onClick={() => setDialog('paid-manually')}>Mark paid (cash / e-transfer)</Button>
             <Button variant="ghost" onClick={() => setDialog('retract')}>Retract quote</Button>
           </div>
         </>
@@ -231,10 +230,6 @@ export function StorefrontActions({ order, onChanged }: { order: Order; onChange
       {dialog === 'retract' && (
         <ConfirmModal title="Retract this quote?" body="The customer won’t be able to pay it, and the request goes back to ‘Quote requested’." confirmLabel="Retract quote"
           onClose={close} onConfirm={async () => { await retractQuote(order); done('Quote retracted'); }} />
-      )}
-      {dialog === 'paid-manually' && (
-        <ConfirmModal title="Mark as paid?" body={`Use this when the customer paid ${formatMoney(order.quoted_price)} outside Bakeri (cash, e-transfer). The order moves to Accepted.`} confirmLabel="Mark paid"
-          onClose={close} onConfirm={async () => { await markQuotePaidManually(order); done('Marked paid'); }} />
       )}
       {dialog === 'cancel' && (
         <ConfirmModal
