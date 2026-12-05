@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
 import { isBasic } from '../../lib/plans';
 import { Button, ConfirmModal, ErrorBanner, Field, Input, Modal, Textarea, Toggle, useToast } from '../../components/ui';
+import { SendToCustomerModal, previewCustomerEmail, type CustomerEmail } from '../../components/SendToCustomer';
 import {
   acceptOrder, cancelOrRefund, completeOrder, declineOrder, effectiveTotal, markDelivered, markOutForDelivery,
   markQuotePaidManually, markReadyForPickup, markShipped, resendDigitalDownload, resendQuoteEmail,
@@ -30,6 +31,7 @@ export function StorefrontActions({ order, onChanged }: { order: Order; onChange
   const canQuote = payDirect || !!profile?.stripe_connect_onboarding_complete;
   const toast = useToast();
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [resendEmail, setResendEmail] = useState<CustomerEmail | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const s = order.marketplace_status;
@@ -89,7 +91,7 @@ export function StorefrontActions({ order, onChanged }: { order: Order; onChange
           </p>
           {order.quote_note && <p className="quote-note">“{order.quote_note}”</p>}
           <div className="btn-row">
-            <Button variant="secondary" loading={busy === 'resend'} onClick={() => run('resend', () => resendQuoteEmail(order), 'Quote email sent')}>Resend quote email</Button>
+            <Button variant="secondary" loading={busy === 'resend'} onClick={() => run('resend', async () => setResendEmail(await previewCustomerEmail('send-guest-quote-email', order.id)))}>Resend quote email</Button>
             <Button variant={payDirect ? 'primary' : 'secondary'} onClick={() => setDialog('paid-manually')}>Mark paid (cash / e-transfer)</Button>
             <Button variant="ghost" onClick={() => setDialog('retract')}>Retract quote</Button>
           </div>
@@ -208,6 +210,12 @@ export function StorefrontActions({ order, onChanged }: { order: Order; onChange
       {error && <ErrorBanner message={error} />}
 
       {dialog === 'decline' && <DeclineDialog order={order} onClose={close} onDone={() => done('Order declined — the customer has been notified')} />}
+      {resendEmail && (
+        <SendToCustomerModal email={resendEmail} sendLabel="Resend quote" sentTitle="Quote resent"
+          onSend={() => resendQuoteEmail(order)}
+          onClose={() => setResendEmail(null)}
+          onDone={() => { setResendEmail(null); onChanged(); }} />
+      )}
       {dialog === 'quote' && <QuoteDialog order={order} onClose={close} onDone={() => done('Quote sent')} />}
       {dialog === 'ready' && <ReadyDialog order={order} onClose={close} onDone={done} />}
       {dialog === 'accept-delivery' && <AcceptDeliveryDialog order={order} onClose={close} onDone={() => done('Order accepted')} />}
@@ -336,13 +344,36 @@ function QuoteDialog({ order, onClose, onDone }: { order: Order; onClose: () => 
   const [address, setAddress] = useState(order.delivery_address ?? '');
   // Starts on the customer's requested date (their request form).
   const [due, setDue] = useState(toDateInput(effectiveDue(order)));
+  // Send → the exact email first (SendToCustomerModal), then it goes out.
+  const [email, setEmail] = useState<CustomerEmail | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const total = parseNumber(deposit) + parseNumber(balance);
+  const send = () => submitQuote(order, { deposit: parseNumber(deposit), balance: parseNumber(balance), note, isDelivery: delivery, deliveryAddress: address, dueDate: due ? fromLocalInput(due) : '' });
+
+  if (email) {
+    return (
+      <SendToCustomerModal email={email} sendLabel={`Send ${formatMoney(total)} quote`} sentTitle="Quote sent"
+        onSend={send}
+        onClose={() => setEmail(null)}
+        onDone={() => { onClose(); onDone(); }} />
+    );
+  }
   return (
-    <ConfirmModal title="Send a quote" confirmLabel={`Send ${formatMoney(total)} quote`} onClose={onClose}
-      onConfirm={async () => {
-        await submitQuote(order, { deposit: parseNumber(deposit), balance: parseNumber(balance), note, isDelivery: delivery, deliveryAddress: address, dueDate: due ? fromLocalInput(due) : '' });
-        onDone();
-      }}
+    <Modal title="Send a quote" onClose={onClose}
+      footer={<>
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button loading={previewing} onClick={async () => {
+          if (total <= 0) { setErr('Enter a price for this quote.'); return; }
+          if (delivery && !address.trim()) { setErr('Add the delivery address.'); return; }
+          setPreviewing(true); setErr(null);
+          try {
+            setEmail(await previewCustomerEmail('send-guest-quote-email', order.id, {
+              quoted_price: total, deposit_amount_cents: Math.round(parseNumber(deposit) * 100), quote_note: note,
+            }));
+          } catch (e: any) { setErr(e.message); } finally { setPreviewing(false); }
+        }}>Preview & send</Button>
+      </>}
     >
       <p className="muted small">The customer gets an email with a link to pay. Quotes expire after 72 hours.</p>
       <div className="grid-2">
@@ -365,7 +396,8 @@ function QuoteDialog({ order, onClose, onDone }: { order: Order; onClose: () => 
           <Input value={address} onChange={(e) => setAddress(e.target.value)} />
         </Field>
       )}
-    </ConfirmModal>
+      {err && <ErrorBanner message={err} />}
+    </Modal>
   );
 }
 

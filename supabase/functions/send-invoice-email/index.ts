@@ -10,6 +10,9 @@ import {
   renderReceiptShell,
 } from "../_shared/receiptEmailStyle.ts";
 import { customerEmailIdentity } from "../_shared/senderIdentity.ts";
+import { recordSentMessage, type SentMessageKind } from "../_shared/sentMessages.ts";
+// `preview: true` returns { to, subject, html } without sending, for the
+// app's send pop-up; every real send keeps a copy in order_sent_messages.
 import { vendorOnBasic } from "../_shared/vendorPlan.ts";
 
 // Baker-triggered: "Email Invoice" button on OrderDetailView. Requires the
@@ -58,7 +61,8 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const { order_id }: { order_id: string } = await req.json();
+    const { order_id, preview }: { order_id: string; preview?: boolean } = await req.json();
+    const isPreview = preview === true;
     if (!order_id) throw new Error("Missing order_id");
 
     const { data: order, error: orderErr } = await supabase
@@ -201,6 +205,13 @@ Deno.serve(async (req: Request) => {
       legalHtml,
     });
 
+    const subject = `Invoice from ${bakerName} — ${formatCents(amountCents)}`;
+    if (isPreview) {
+      return new Response(JSON.stringify({ preview: true, to: customerEmail, subject, html, amount_cents: amountCents }), {
+        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+      });
+    }
+
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -211,7 +222,7 @@ Deno.serve(async (req: Request) => {
         from: identity.from,
         reply_to: identity.reply_to,
         to: customerEmail,
-        subject: `Invoice from ${bakerName} — ${formatCents(amountCents)}`,
+        subject,
         html,
       }),
     });
@@ -221,6 +232,13 @@ Deno.serve(async (req: Request) => {
       console.error(`Resend send failed for ${customerEmail}: ${res.status} ${errText}`);
       throw new Error("send_failed");
     }
+
+    const kind: SentMessageKind = invoiceType === "deposit" ? "invoice_deposit"
+      : invoiceType === "balance" ? "invoice_balance" : "invoice_full";
+    await recordSentMessage(supabase, {
+      orderId: order.id, userId: order.user_id, kind,
+      toEmail: customerEmail, subject, html, amountCents,
+    });
 
     return new Response(JSON.stringify({ sent: true, email: customerEmail }), {
       headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },

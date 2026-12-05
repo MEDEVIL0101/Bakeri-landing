@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { logNotification } from "../_shared/notificationLog.ts";
+import { recordSentMessage } from "../_shared/sentMessages.ts";
 import { customerEmailIdentity } from "../_shared/senderIdentity.ts";
 import { vendorOnBasic } from "../_shared/vendorPlan.ts";
 import {
@@ -21,6 +22,11 @@ import {
 //   2. Manual — MarketplaceOrderSheet's "Resend Quote Email" button, via the
 //      baker's own JWT, for when the guest lost the original email or the
 //      baker wants to resend after editing the quote.
+//   3. Preview — `preview: true` (baker JWT only) returns { to, subject, html }
+//      without sending, so the send pop-up shows exactly what goes out.
+//      quoted_price / deposit_amount_cents / quote_note in the body stand in
+//      for the quote the baker is about to send (not yet on the order).
+// Every real send keeps a copy in order_sent_messages.
 //
 // Built on receiptEmailStyle.ts's shared shell (2026-08-07) — same
 // wordmark/doc-type/meta block/item-row/"Billing and Payment" shape as
@@ -126,6 +132,8 @@ Deno.serve(async (req: Request) => {
 
   const orderId = String(body.order_id ?? "").trim();
   if (!orderId) return json({ error: "Invalid request." }, 400);
+  const isPreview = body.preview === true;
+  if (isPreview && !requestingUserId) return json({ error: "Unauthorized" }, 401);
 
   const { data: order, error: orderErr } = await db
     .from("orders")
@@ -134,12 +142,18 @@ Deno.serve(async (req: Request) => {
     .single();
 
   if (orderErr || !order) return json({ error: "Order not found." }, 400);
+  if (isPreview) {
+    if (body.quoted_price !== undefined) order.quoted_price = Number(body.quoted_price);
+    if (body.deposit_amount_cents !== undefined) order.deposit_amount_cents = Number(body.deposit_amount_cents);
+    if (body.quote_note !== undefined) order.quote_note = String(body.quote_note ?? "").trim() || null;
+  }
   if (requestingUserId && order.user_id !== requestingUserId) return json({ error: "Forbidden" }, 403);
   if (order.buyer_profile_id !== null || order.lead_channel !== "website") {
     return json({ error: "Not a guest order." }, 400);
   }
   const customerEmail = (order.customer_email ?? "").trim();
   if (!customerEmail) {
+    if (isPreview) return json({ error: "no_email_on_file" }, 400);
     await logNotification(db, orderId, "guest_quote_provided", "failed", "no_email_on_file");
     return json({ error: "no_email_on_file" }, 400);
   }
@@ -246,6 +260,9 @@ Deno.serve(async (req: Request) => {
     legalHtml,
   });
 
+  const subject = `Your quote from ${bakerName} — ${formatCents(totalCents)} ${cur}`;
+  if (isPreview) return json({ preview: true, to: customerEmail, subject, html, amount_cents: payNowCents });
+
   const resendRes = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -256,7 +273,7 @@ Deno.serve(async (req: Request) => {
       from: identity.from,
       reply_to: identity.reply_to,
       to: customerEmail,
-      subject: `Your quote from ${bakerName} — ${formatCents(totalCents)} ${cur}`,
+      subject,
       html,
     }),
   });
@@ -269,5 +286,9 @@ Deno.serve(async (req: Request) => {
   }
 
   await logNotification(db, orderId, "guest_quote_provided", "sent");
+  await recordSentMessage(db, {
+    orderId, userId: order.user_id, kind: "quote",
+    toEmail: customerEmail, subject, html, amountCents: payNowCents,
+  });
   return json({ ok: true, email: customerEmail });
 });

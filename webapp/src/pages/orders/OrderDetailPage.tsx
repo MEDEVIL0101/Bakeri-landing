@@ -15,6 +15,7 @@ import { OrderPackagingCard } from './OrderPackagingCard';
 import { OrderFinancialsCard } from './OrderFinancialsCard';
 import { OrderTextsCard } from './OrderTextsCard';
 import { OrderVendorNotesCard } from './OrderVendorNotesCard';
+import { SendToCustomerModal, SentToCustomerCard, previewCustomerEmail, type CustomerEmail } from '../../components/SendToCustomer';
 import { useUserId } from '../../auth/AuthProvider';
 import { addOrderContact, hasContact } from '../../lib/data';
 
@@ -90,6 +91,7 @@ export function OrderDetailPage() {
           <OrderFinancialsCard order={order} onChanged={reload} />
           {order.fulfillment_type !== 'Digital' && <OrderPackagingCard userId={order.user_id} orderId={order.id} />}
           {!storefront && <InvoiceCard order={order} onChanged={reload} />}
+          {(!storefront || order.lead_channel === 'website') && <SentToCustomerCard orderId={order.id} />}
         </div>
       </div>
 
@@ -243,8 +245,10 @@ function InvoiceCard({ order, onChanged }: { order: Order; onChanged: () => void
   const [depositStr, setDepositStr] = useState(order.deposit_amount ? String(order.deposit_amount) : '');
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [email, setEmail] = useState<CustomerEmail | null>(null);
 
   if (order.is_paid) return null;
+  const requestName = order.invoice_type === 'deposit' ? 'deposit request' : order.invoice_type === 'balance' ? 'balance request' : 'payment request';
 
   async function run(key: string, fn: () => Promise<void>) {
     setBusy(key); setErr(null);
@@ -262,12 +266,20 @@ function InvoiceCard({ order, onChanged }: { order: Order; onChanged: () => void
         </div>
         <div className="btn-row">
           {order.customer_email && (
-            <Button variant="secondary" loading={busy === 'email'} onClick={() => run('email', async () => { await emailInvoice(order); toast(`Emailed to ${order.customer_email}`); })}>
+            <Button variant="secondary" loading={busy === 'email'} onClick={() => run('email', async () => { setEmail(await previewCustomerEmail('send-invoice-email', order.id)); })}>
               Email to customer
             </Button>
           )}
         </div>
         {err && <ErrorBanner message={err} />}
+        {email && (
+          <SendToCustomerModal email={email}
+            sendLabel={`Send ${requestName}`}
+            sentTitle={`${requestName[0].toUpperCase()}${requestName.slice(1)} sent`}
+            onSend={() => emailInvoice(order)}
+            onClose={() => setEmail(null)}
+            onDone={() => { setEmail(null); toast(`Emailed to ${email.to}`); }} />
+        )}
       </Card>
     );
   }
