@@ -136,7 +136,7 @@ export async function deleteCustomDensity(id: string): Promise<void> {
 // ── Cost of goods (IngredientCost.swift Order extension) ──────────────────
 
 export interface CostingRecipe { id: string; name: string; yield_quantity: number; yield_unit: string; ingredients: RecipeIngredientLite[] }
-export interface CostingItem { recipe_id: string | null; recipe_ids?: string[] | null; menu_item_id?: string | null; custom_name: string; quantity: number; unit: string }
+export interface CostingItem { recipe_id: string | null; recipe_ids?: string[] | null; menu_item_id?: string | null; custom_name: string; quantity: number; unit: string; recipe_multiplier?: number | null }
 /** A listing's linked recipes, for order items that have no recipe of their own. */
 export interface CostingListing { id: string; name: string; recipe_id: string | null; recipe_ids: string[] | null }
 export interface IngredientAmount { ingredient: string; grams: number; count: number; cost: number; hasCost: boolean }
@@ -185,7 +185,9 @@ export function ingredientAmounts(items: CostingItem[], recipes: CostingRecipe[]
   for (const l of listings) if (!listingByName.has(l.name.toLowerCase())) listingByName.set(l.name.toLowerCase(), l);
   const out: IngredientAmount[] = [];
   for (const item of items) for (const recipe of itemRecipes(item, byId, byName, listingById, listingByName)) {
-    const scale = scaleFactor(item.quantity, item.unit, recipe.yield_quantity, recipe.yield_unit);
+    // × batches set from the app's Scale screen (order_items.recipe_multiplier).
+    const batches = Number(item.recipe_multiplier) > 0 ? Number(item.recipe_multiplier) : 1;
+    const scale = scaleFactor(item.quantity, item.unit, recipe.yield_quantity, recipe.yield_unit) * batches;
     for (const ing of recipe.ingredients) {
       const grams = ingredientGrams(ing) * scale;
       const count = ingredientCount(ing) * scale;

@@ -21,7 +21,7 @@ export function OrderFinancialsCard({ order, onChanged }: { order: Order; onChan
       listCostingRecipes(userId), listIngredientCosts(userId), listCostingListings(userId), listOrderPackaging(userId, order.id),
     ]);
     const amounts = ingredientAmounts((order.order_items ?? []).map((i) => ({
-      recipe_id: i.recipe_id, recipe_ids: i.recipe_ids, menu_item_id: i.menu_item_id, custom_name: i.custom_name, quantity: i.quantity, unit: i.unit,
+      recipe_id: i.recipe_id, recipe_ids: i.recipe_ids, menu_item_id: i.menu_item_id, custom_name: i.custom_name, quantity: i.quantity, unit: i.unit, recipe_multiplier: i.recipe_multiplier,
     })), recipes, costs, listings);
     return { ingredients: ingredientCost(amounts), priced: amounts.some((a) => a.hasCost), packaging: packaging.reduce((s, l) => s + lineCost(l), 0) };
   }, [userId, order.id, order.updated_at]);

@@ -131,6 +131,7 @@ function ItemsTable({ order }: { order: Order }) {
                   {breakdown?.length > 0 && <div className="small muted">{breakdown.map((b: any) => `${b.quantity}× ${b.name}`).join(', ')}</div>}
                   {i.preorder_date && <div className="small muted">For {formatDate(i.preorder_date, { weekday: 'short', month: 'short', day: 'numeric' })}</div>}
                   {i.notes && <div className="small muted prewrap">{i.notes}</div>}
+                  {Number(i.recipe_multiplier) > 0 && Number(i.recipe_multiplier) !== 1 && <div className="small muted">{Number(i.recipe_multiplier)}× recipe</div>}
                 </td>
                 <td className="num">{i.quantity} {i.unit !== 'pieces' ? i.unit : ''}</td>
                 <td className="num">{formatMoney(i.price_per_unit)}</td>

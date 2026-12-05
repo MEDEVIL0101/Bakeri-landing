@@ -109,6 +109,8 @@ export interface OrderItem {
   variant_breakdown: any;
   form_responses: any;
   preorder_date: string | null;
+  /** Batches of the recipe this line takes (set from the app's Scale screen). */
+  recipe_multiplier?: number | null;
 }
 
 export type ListingKind = 'ready_now' | 'preorder' | 'custom' | 'digital' | 'physical';
