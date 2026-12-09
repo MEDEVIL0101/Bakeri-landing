@@ -40,7 +40,7 @@ serve(async (req) => {
     const interval: BillingInterval = body.interval === "year" ? "year" : "month";
     if (!PAID_TIERS.includes(tier)) return json({ error: "Unknown plan." }, 400);
     // Basic is billed monthly only (Harvey 2026-11-15).
-    if (tier === "basic" && interval === "year") return json({ error: "Basic is billed monthly." }, 400);
+    if (tier === "basic" && interval === "year") return json({ error: "Starter is billed monthly." }, 400);
 
     const key = billingSecretKey();
     const price = priceIdFor(tier, interval);

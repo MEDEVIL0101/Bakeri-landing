@@ -129,7 +129,7 @@ export function PlanPage() {
                   </Button>
                 )}
                 <hr />
-                <p className="pk-lead">{p.tier === 'pro' ? 'All features in Creator, and' : p.tier === 'starter' ? 'All features in Basic, and' : 'Standout features:'}</p>
+                <p className="pk-lead">{p.tier === 'pro' ? 'All features in Creator, and' : p.tier === 'starter' ? 'All features in Starter, and' : 'Standout features:'}</p>
                 <ul className="pk-perks">{p.perks.map((x) => <li key={x}>{x}</li>)}</ul>
               </div>
             </section>
@@ -330,7 +330,7 @@ function SaleBanner({ sale }: { sale: PlanSale }) {
       <span className="ps-tag">{sale.label}</span>
       <b>{sale.percent_off}% off your first {sale.months} months*</b>
       <span>on monthly plans{ends ? ` · ${ends}` : ''}</span>
-      <small className="sale-foot">*Discount applies to Creator and Creator Pro plans only. Not available on Basic.</small>
+      <small className="sale-foot">*Discount applies to Creator and Creator Pro plans only. Not available on Starter.</small>
     </div>
   );
 }

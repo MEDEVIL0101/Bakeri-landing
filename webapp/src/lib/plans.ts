@@ -55,7 +55,7 @@ export interface PlanDef {
 }
 
 export const PLANS: PlanDef[] = [
-  { tier: 'basic', name: 'Basic', tagline: 'The best order management for bakers', blurb: 'Everything you need to take custom orders.', price: 3, yearPrice: 0, feePct: 0, // monthly only
+  { tier: 'basic', name: 'Starter', tagline: 'The best order management for bakers', blurb: 'Everything you need to take custom orders.', price: 3, yearPrice: 0, feePct: 0, // monthly only
     perks: ['Your storefront with custom order forms', 'Orders, quotes and invoices', 'Get paid your way: cash, e-transfer, Venmo', 'iPhone and web app'] },
   { tier: 'starter', name: 'Creator', tagline: 'Our standard plan: great order management, plus the tools you need to grow online', blurb: 'Pay as you grow.', price: 10, yearPrice: 100, feePct: 5,
     perks: ['A menu with checkout and pre-orders', 'Card payments, deposits and Tap to Pay', 'Digital downloads, courses and clubs', 'Insights and tips'] },
@@ -133,7 +133,7 @@ export function isBasic(plan: VendorPlan | null | undefined): boolean {
 /** "5% of each sale" / "nothing on Pro" style copy for the vendor's own plan. */
 export function feeDescription(plan: VendorPlan | null | undefined): string {
   return planFeeRate(plan) === 0
-    ? `Your ${effectiveTier(plan) === 'basic' ? 'Basic' : 'Creator Pro'} plan has no Bakeri service fee`
+    ? `Your ${effectiveTier(plan) === 'basic' ? 'Starter' : 'Creator Pro'} plan has no Bakeri service fee`
     : 'Bakeri’s service fee is 5% of each sale';
 }
 
@@ -178,7 +178,7 @@ export function usePlanPromo(code: string | null | undefined): PlanPromo | null 
   return promo;
 }
 
-const TIER_NAME: Record<PlanTier, string> = { basic: 'Basic', starter: 'Creator', pro: 'Creator Pro' };
+const TIER_NAME: Record<PlanTier, string> = { basic: 'Starter', starter: 'Creator', pro: 'Creator Pro' };
 export function promoLine(p: PlanPromo): string {
   return `${p.trial_days} days free on ${TIER_NAME[p.tier]}`;
 }

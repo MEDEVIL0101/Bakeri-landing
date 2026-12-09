@@ -30,7 +30,7 @@ export function PaymentsPage() {
           </span>
           <span className="grow">
             <span className="row-title">Direct Deposit</span>
-            <span className="row-sub">{basic ? 'On Basic, customers pay you directly. Connect Stripe only to receive Referral Program payouts.' : 'Get paid for storefront orders, straight to your bank. Tips too.'}</span>
+            <span className="row-sub">{basic ? 'On Starter, customers pay you directly. Connect Stripe only to receive Referral Program payouts.' : 'Get paid for storefront orders, straight to your bank. Tips too.'}</span>
           </span>
           <span className="chev" aria-hidden>›</span>
         </Link>
