@@ -61,6 +61,7 @@
 <script src="https://js.stripe.com/v3/"></script>
   <script src="theme.js"></script>
   <script src="money.js?v=1"></script>
+  <script src="ship-countries.js?v=1"></script>
   <script src="tip-picker.js"></script>
 
   <style>
@@ -194,23 +195,8 @@
   const ANON_KEY   = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFxaGVianhheW52dHZ1cndlZHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4MTgwOTMsImV4cCI6MjA5MTM5NDA5M30.XgkgwDM5nyrmoJtNNNRDiBQePcBFGew13TbK76y_aOI';
   const STRIPE_PK  = 'pk_live_51TdqbXRpI8DhqX3Ful2hqNWdNtdd4Rt0QQC6IZVhxA5Du89YIEo1638vSaJmBmk5XqRbfxcbqiYJCsMJgpRWvzoP00NUFyirgh';
 
-  // Common shipping destinations for a small home bakery, US/Canada first
-  // since that's the overwhelming majority, rest alphabetical. No pre-selected
-  // value — the baker's own country was previously (wrongly) hardcoded here,
-  // see the "Don't pre-fill guest checkout's shipping country as Canada" fix.
-  const COUNTRIES = [
-    'United States', 'Canada',
-    'Australia', 'Austria', 'Belgium', 'Brazil', 'Denmark', 'Finland', 'France',
-    'Germany', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Netherlands', 'New Zealand',
-    'Norway', 'Poland', 'Portugal', 'Singapore', 'South Korea', 'Spain', 'Sweden',
-    'Switzerland', 'United Arab Emirates', 'United Kingdom'
-  ];
-  function countrySelectHtml(id, style) {
-    return '<select id="' + id + '" autocomplete="country" style="' + style + '">' +
-      '<option value="" disabled selected>Select country</option>' +
-      COUNTRIES.map(function (c) { return '<option value="' + c + '">' + c + '</option>'; }).join('') +
-      '</select>';
-  }
+  // Only the countries this shop ships to (ship-countries.js).
+  function countrySelectHtml(id, style) { return BakeriShip.selectHtml(id, style); }
 
   const params = new URLSearchParams(window.location.search);
   const content = document.getElementById('content');
@@ -275,6 +261,7 @@
   }
   if (!Array.isArray(cart.items)) cart.items = [];
   BakeriMoney.loadFor(cart.baker, SUPABASE_URL, ANON_KEY);
+  BakeriShip.load(cart.baker, SUPABASE_URL, ANON_KEY);
 
   if (window.BakeriTheme) {
     window.BakeriTheme.apply({ selected_theme: cart.theme || params.get('theme') || 'Classic', background_pattern: cart.pattern || params.get('pattern') || 'Standard' });
@@ -338,11 +325,13 @@
   // PaymentIntent, whether or not digital items are also in that leg).
   const shipItems = Array.isArray(cart.shipItems) ? cart.shipItems : [];
   const shipItemsSubtotal = shipItems.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
-  const shipShippingFeeTotal = shipItems.reduce(function (s, i) { return s + (i.shippingFee || 0); }, 0);
-  const shipSubtotal = shipItemsSubtotal + shipShippingFeeTotal;
+  // Replaced by the server's real figure once the charge is created
+  // (create-payment-intent prices shipping, incl. any per-country extra).
+  let shipShippingFeeTotal = shipItems.reduce(function (s, i) { return s + (i.shippingFee || 0); }, 0);
+  let shipSubtotal = shipItemsSubtotal + shipShippingFeeTotal;
 
   const hasInstantLeg = digitalItems.length > 0 || shipItems.length > 0;
-  const instantSubtotal = digitalSubtotal + shipSubtotal;
+  let instantSubtotal = digitalSubtotal + shipSubtotal;
 
   // ── Tip ── on the pickup payment only, when the vendor has tips on
   // (profiles.tips_enabled). Worked out on the item subtotal before tax;
@@ -651,6 +640,9 @@
   }
 
   function renderShipAddressForm() {
+    BakeriShip.ready.then(renderShipAddressFormNow);
+  }
+  function renderShipAddressFormNow() {
     content.innerHTML =
       '<div class="eyebrow">' + legStepLabel() + 'Ships to You</div>' +
       '<div class="heading">Shipping address</div>' +
@@ -659,6 +651,7 @@
         'ust need an address for the item' + (shipItems.length > 1 ? 's' : '') + ' that ship' +
         (digitalItems.length > 0 ? ' — your digital download' + (digitalItems.length > 1 ? 's are' : ' is') + ' part of this same payment.' : '.') +
       '</p>' +
+      BakeriShip.noteHtml() +
       '<div class="field" style="margin-top:16px;"><label style="font-size:12px;color:var(--muted);">Name</label>' +
         '<input id="ship-name" type="text" autocomplete="name" style="width:100%;height:44px;margin-top:4px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink);font-size:15px;" /></div>' +
       '<div class="field" style="margin-top:10px;"><label style="font-size:12px;color:var(--muted);">Address line 1</label>' +
@@ -723,18 +716,32 @@
       body: JSON.stringify({
         items: items,
         currency: 'cad',
-        shipping_fee_cents: Math.round(shipShippingFeeTotal * 100),
+        // Where it ships — the server checks the shop ships there and
+        // prices shipping for it.
+        shipping_address: shipAddress,
         promo_code: appliedCode
       })
     })
     .then(function (r) { return r.json(); })
     .then(function (data) {
+      // Still on the address form (e.g. a country the shop doesn't ship
+      // to): show why and let the buyer change it, nothing was charged.
+      if (data.error && btn && document.body.contains(btn)) {
+        status.textContent = data.error;
+        btn.disabled = false;
+        return;
+      }
       if (data.error || !data.client_secret) {
         if (digitalItems.length > 0) digitalError = data.error || 'Something went wrong charging for your order. Please contact the baker.';
         if (shipItems.length > 0) shipError = data.error || 'Something went wrong charging for your order. Please contact the baker.';
         renderSuccess();
         return;
       }
+      if (typeof data.shipping_cents === 'number') {
+        shipShippingFeeTotal = data.shipping_cents / 100;
+        shipSubtotal = shipItemsSubtotal + shipShippingFeeTotal;
+      }
+      if (typeof data.amount_cents === 'number') instantSubtotal = data.amount_cents / 100;
       renderInstantPayment(data.client_secret, data.stripe_connect_account_id);
     })
     .catch(function () {

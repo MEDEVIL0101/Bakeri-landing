@@ -36,6 +36,7 @@ import { resolveBakerEmail } from "../_shared/bakerEmail.ts";
 import { customerEmailIdentity } from "../_shared/senderIdentity.ts";
 import { logNotification } from "../_shared/notificationLog.ts";
 import { postWithRetry } from "../_shared/postWithRetry.ts";
+import { countryCode } from "../_shared/shipping.ts";
 import { fillCourseLinks } from "../_shared/course.ts";
 import { PRESALE_COLS, claimSellLimits, presaleRelease, releaseLabel } from "../_shared/presale.ts";
 import { addonPrices } from "../_shared/addon.ts";
@@ -295,6 +296,14 @@ Deno.serve(async (req: Request) => {
   const missingFile = digitalLines.find((l) => !l.digitalFilePath && !l.isCourse && !l.releaseAt);
   if (missingFile) return refundAndFail(`"${missingFile.name}" has no file attached.`);
 
+  // The charge was priced for one destination country (create-payment-
+  // intent → metadata.ship_country); an address in another country would
+  // dodge the shop's "where you ship" rule, so it's refunded instead.
+  const pricedCountry = intent.metadata?.ship_country as string | undefined;
+  if (pricedCountry && countryCode(shipping_address.country) !== pricedCountry) {
+    return refundAndFail("The shipping country changed after payment.");
+  }
+
   // "Only N" limits on the digital side — claimed now that the charge is real.
   const overLimit = await claimSellLimits(db, digitalLines.map((l) => l.menuItemId));
   if (overLimit !== null) {
@@ -368,9 +377,14 @@ Deno.serve(async (req: Request) => {
       return sum + Math.round(feeCents * shippingAdditionalItemPercent / 100);
     }, 0);
   }
-  const shippingFeeCents = (shippingFreeOverThresholdCents > 0 && physicalSubtotalCents >= shippingFreeOverThresholdCents)
-    ? 0
-    : computeShippingFeeCents();
+  // What create-payment-intent actually charged (incl. any per-country
+  // extra) — older intents without it fall back to the item-fee rule.
+  const chargedShipping = intent.metadata?.shipping_cents;
+  const shippingFeeCents = chargedShipping != null && chargedShipping !== ""
+    ? Number(chargedShipping)
+    : (shippingFreeOverThresholdCents > 0 && physicalSubtotalCents >= shippingFreeOverThresholdCents)
+      ? 0
+      : computeShippingFeeCents();
 
   const digitalTotalCents = digitalSubtotalCents;
   const physicalTotalCents = physicalSubtotalCents + shippingFeeCents;

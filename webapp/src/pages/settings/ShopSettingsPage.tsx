@@ -3,7 +3,7 @@ import { useAuth, useUserId } from '../../auth/AuthProvider';
 import { Button, Card, ErrorBanner, Field, Input, PageHeader, Spinner, useLoad, useToast } from '../../components/ui';
 import {
   loadShopSettings, saveItemShipping, savePickupAddress, saveShippingRules, saveSlug, slugify, slugSuggestions, slugTaken,
-  type ShopSettings,
+  SHIP_COUNTRIES, shipCountryName, type ShippingCountry, type ShopSettings,
 } from '../../lib/account';
 import { listMenuItems } from '../../lib/menu';
 import { parseNumber } from '../../lib/format';
@@ -123,6 +123,7 @@ function ShippingCard({ userId, s }: { userId: string; s: ShopSettings }) {
   const [freeOver, setFreeOver] = useState(s.shipping_free_over_threshold);
   const [pct, setPct] = useState(s.shipping_additional_item_percent);
   const [fees, setFees] = useState<Record<string, { shipping_fee: number; shipping_always_full_price: boolean }>>({});
+  const [countries, setCountries] = useState<ShippingCountry[] | null>(s.shipping_countries);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -131,7 +132,9 @@ function ShippingCard({ userId, s }: { userId: string; s: ShopSettings }) {
   }, [items.data]);
 
   const changedItems = physical.filter((m) => fees[m.id] && (fees[m.id].shipping_fee !== Number(m.shipping_fee ?? 0) || fees[m.id].shipping_always_full_price !== !!m.shipping_always_full_price));
-  const dirty = freeOver !== s.shipping_free_over_threshold || pct !== s.shipping_additional_item_percent || changedItems.length > 0;
+  const dirty = freeOver !== s.shipping_free_over_threshold || pct !== s.shipping_additional_item_percent || changedItems.length > 0
+    || JSON.stringify(countries) !== JSON.stringify(s.shipping_countries);
+  const addable = SHIP_COUNTRIES.filter(([code]) => !countries?.some((c) => c.country === code));
 
   return (
     <Card title="Shipping">
@@ -163,12 +166,40 @@ function ShippingCard({ userId, s }: { userId: string; s: ShopSettings }) {
         </Field>
       </div>
       <p className="small muted">Items marked “Always full price” are never discounted when combined.</p>
+      <h3 className="h3">Where you ship</h3>
+      <div className="stack-sm">
+        <label className="check"><input type="radio" checked={countries === null} onChange={() => setCountries(null)} />Anywhere</label>
+        <label className="check"><input type="radio" checked={countries !== null}
+          onChange={() => setCountries([{ country: s.country, extra_fee: 0 }])} />Only countries I choose</label>
+      </div>
+      {countries !== null && <>
+        <ul className="list">
+          {countries.map((c, idx) => (
+            <li key={c.country} className="list-row ship-row">
+              <span className="grow row-title">{shipCountryName(c.country)}</span>
+              <span className="small muted">Extra</span>
+              <div className="money-input"><span>$</span>
+                <input className="input w-num" type="number" min="0" step="0.01" value={c.extra_fee || ''} placeholder="0.00"
+                  onChange={(e) => setCountries(countries.map((x, i) => i === idx ? { ...x, extra_fee: parseNumber(e.target.value) } : x))} />
+              </div>
+              <Button variant="ghost" onClick={() => setCountries(countries.filter((_, i) => i !== idx))}>Remove</Button>
+            </li>
+          ))}
+        </ul>
+        {addable.length > 0 && <select className="input" value="" onChange={(e) => e.target.value && setCountries([...countries, { country: e.target.value, extra_fee: 0 }])}>
+          <option value="">Add a country…</option>
+          {addable.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>}
+        <p className="small muted">{countries.length === 0
+          ? 'With no countries, customers can’t check out shipped items.'
+          : 'The extra is added once per order, on top of item shipping.'}</p>
+      </>}
       {dirty && <div><Button loading={busy} onClick={async () => {
         setBusy(true);
         try {
-          await saveShippingRules(userId, freeOver, pct);
+          await saveShippingRules(userId, freeOver, pct, countries);
           await saveItemShipping(changedItems.map((m) => ({ id: m.id, ...fees[m.id] })));
-          Object.assign(s, { shipping_free_over_threshold: freeOver, shipping_additional_item_percent: pct });
+          Object.assign(s, { shipping_free_over_threshold: freeOver, shipping_additional_item_percent: pct, shipping_countries: countries });
           toast('Shipping saved'); items.reload();
         } catch (e: any) { toast(e.message, 'error'); }
         setBusy(false);
