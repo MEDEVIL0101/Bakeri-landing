@@ -474,6 +474,9 @@
           return { listing_id: i.id, baker_id: bakerID, name: i.name, quantity: i.qty, price_from: (i.originalPrice != null ? i.originalPrice : i.price), listing_kind: 'physical', variant_id: i.variantId || null };
         }),
         currency: 'cad',
+        // Where it ships — the server checks the shop ships there and
+        // prices shipping (incl. any per-country extra) for it.
+        shipping_address: shipAddress,
         promo_code: appliedCode
       })
     })
