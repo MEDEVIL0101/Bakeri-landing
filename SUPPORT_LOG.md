@@ -21,6 +21,31 @@ Entry format:
 
 ---
 
+## 2026-12-10 — Manual deposit wouldn't save on a storefront quote (Designer Cakes By Karissa)
+
+**Reported by:** Karissa (Designer Cakes By Karissa), Instagram DM relayed by Harvey.
+
+**Symptom:** "Record a deposit" on a $175 storefront quote order (Penny
+Witcher, custom birthday cake) failed every time with "Couldn't record the
+deposit. Please try again."
+
+**Root cause:** iOS `MarketplaceOrderSheet.recordQuoteDeposit` sets
+`payment_status = 'deposit_paid'`, but the `orders_guard_sensitive_columns`
+trigger rejects any client change to `payment_status`. Every vendor recording
+a manual deposit on a storefront quote hit this; deposits on vendor-entered
+orders were unaffected.
+
+**Fix:** `20261210000001_allow_manual_quote_deposit.sql` — the guard now allows
+exactly empty/pending → `deposit_paid` when `deposit_paid_at` is set and there
+is no Stripe charge on the order; everything else stays blocked. Applied live
+2026-12-10, no app update needed.
+
+**Affected users:** Karissa retried and it worked.
+
+**Follow-up:** none.
+
+---
+
 ## 2026-12-04 — Scaled recipe wouldn't save to an order (Designer Cakes By Karissa)
 
 **Reported by:** Karissa (Designer Cakes By Karissa), support message relayed by Harvey.
