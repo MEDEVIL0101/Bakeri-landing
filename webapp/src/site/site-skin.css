@@ -1,0 +1,122 @@
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700&display=swap');
+
+/* ==========================================================================
+   Public pages skin (plans, trial, auth, partner sign-in, welcome).
+   Matches the marketing site: Figtree, ink + pastel palette, square black
+   buttons, square section cards on a white page. Everything is scoped
+   under .site-skin so the vendor dashboard is untouched.
+   Keep in step with /assets/site-v4/site-pages.css on the static site.
+   ========================================================================== */
+.site-skin{
+  --ss-ink:#1A1A1A;--ss-ink-2:#555;--ss-ink-3:#8a8a8a;--ss-line:#E7E5E2;
+  --ss-blue:#EEF3FA;--ss-blue-2:#DCE9F8;--ss-cream:#FAF7F2;--ss-blush:#FBF1F4;--ss-grey:#F6F5F3;
+  --ss-green:#2F6B4F;--ss-royal:#2B5BD7;--ss-pink:#DB2F62;
+  --ss-font:"Figtree","Helvetica Neue",Arial,sans-serif;
+  /* remap the app tokens these pages use */
+  --bg:#fff;--surface:#fff;--surface-2:var(--ss-cream);--ink:var(--ss-ink);--ink-2:var(--ss-ink-2);--muted:var(--ss-ink-3);
+  --line:var(--ss-line);--line-strong:#D6D3CE;--display:var(--ss-font);--shadow:none;--shadow-lg:none;
+  min-height:100vh;display:flex;flex-direction:column;background:#fff;color:var(--ss-ink);font-family:var(--ss-font);-webkit-font-smoothing:antialiased
+}
+.site-skin *{font-style:normal}
+
+/* ---------- announcement + header ---------- */
+.ss-announce{background:var(--ss-blue-2);color:var(--ss-ink);text-align:center;font-size:14px;padding:11px 18px;line-height:1.4}
+.ss-star{display:inline-block;margin:0 12px;font-size:10px;vertical-align:1px}
+.ss-nav{position:sticky;top:0;z-index:60;background:rgba(255,255,255,.96);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--ss-line)}
+.ss-nav-in{width:min(1200px,100% - 48px);margin:0 auto;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:96px}
+.ss-links{display:flex;gap:34px}
+.ss-links a{font-size:11.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;text-decoration:none;color:var(--ss-ink);padding:6px 0}
+.ss-links a:hover{text-decoration:underline;text-underline-offset:6px}
+.ss-brand{justify-self:center;display:block}
+.ss-brand img{display:block;height:70px;width:auto}
+.ss-auth{justify-self:end;display:flex;align-items:center;gap:12px}
+.ss-auth a{display:inline-flex;align-items:center;min-height:32px;padding:0 16px;border-radius:999px;border:1px solid var(--ss-royal);font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap}
+.ss-signin{color:var(--ss-royal)}
+.ss-signin:hover{background:var(--ss-blue)}
+.ss-signup{background:var(--ss-royal);color:#fff}
+.ss-signup:hover{background:#1F4BC0;border-color:#1F4BC0}
+@media(max-width:960px){
+  .ss-nav-in{grid-template-columns:auto 1fr;height:68px;width:calc(100% - 36px)}
+  .ss-links{display:none}
+  .ss-brand{justify-self:start}.ss-brand img{height:48px}
+  .ss-auth{gap:8px}
+}
+@media(max-width:700px){.ss-announce{font-size:12.5px}.ss-star{margin:0 6px}.ss-hide-sm{display:none}}
+@media(max-width:380px){.ss-auth a{padding:0 12px;font-size:13px}}
+
+/* ---------- main: the page sits in a square cream card ---------- */
+.ss-main{flex:1;display:flex;flex-direction:column;margin:0 20px 20px;background:var(--ss-cream)}
+.site-skin .auth-page{min-height:0;flex:1;background:transparent;padding:72px 20px 96px}
+.site-skin .full-center{min-height:50vh}
+.site-skin .auth-logo{display:none}
+@media(max-width:600px){.ss-main{margin:0 12px 12px}.site-skin .auth-page{padding:48px 16px 64px}}
+
+/* ---------- type ---------- */
+.site-skin h1,.site-skin .plan-page .plan-head h1,.site-skin .trial-title,.site-skin .auth-card h1{font-family:var(--ss-font);font-weight:400;letter-spacing:-.02em;color:var(--ss-ink)}
+.site-skin .plan-page .plan-head h1{font-size:clamp(32px,4vw,48px);line-height:1.1}
+.site-skin .trial-title{font-size:clamp(34px,5vw,52px);line-height:1.08}
+.site-skin .auth-card h1{font-size:28px}
+.site-skin h2,.site-skin h3{font-family:var(--ss-font);font-weight:500;letter-spacing:-.01em}
+.site-skin a{color:var(--ss-ink)}
+.site-skin .muted,.site-skin .auth-footer{color:var(--ss-ink-2)}
+
+/* ---------- buttons: crisp, square, small caps ---------- */
+.site-skin .btn{border-radius:2px;font-family:var(--ss-font);font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;min-height:46px}
+.site-skin .btn-primary,.site-skin .pk-pro .btn-primary{background:var(--ss-ink);border-color:var(--ss-ink);color:#fff}
+.site-skin .btn-primary:hover:not(:disabled){background:#000}
+.site-skin .btn-secondary{background:transparent;border-color:var(--ss-ink);color:var(--ss-ink)}
+.site-skin .btn-secondary:hover:not(:disabled){background:var(--ss-ink);color:#fff}
+.site-skin .pk .pk-btn{border-radius:2px}
+.site-skin .link-btn{color:var(--ss-ink);text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- cards ---------- */
+.site-skin .auth-card{background:#fff;border:1px solid var(--ss-line);border-radius:14px;box-shadow:none;padding:32px}
+.site-skin input,.site-skin select,.site-skin textarea{font-family:var(--ss-font);border-radius:8px}
+.site-skin .pk{background:#fff;border:1px solid var(--ss-line);border-radius:14px;box-shadow:none}
+.site-skin .pk-head{background:transparent;border-radius:14px 14px 0 0;padding:26px 26px 8px}
+.site-skin .pk-head h2{font-family:var(--ss-font);font-weight:400;font-size:28px;letter-spacing:-.02em;color:var(--ss-ink)}
+.site-skin .pk-price b{font-family:var(--ss-font);font-weight:300;font-size:40px;letter-spacing:-.02em}
+.site-skin .pk-pro{border:1.5px solid var(--ss-ink);box-shadow:none}
+.site-skin .pk-pro .pk-head{background:transparent}
+.site-skin .pk-pro .pk-head h2{color:var(--ss-ink)}
+.site-skin .pk-pro .pk-body{background:#fff;border-radius:0 0 14px 14px}
+.site-skin .pk-badge{background:var(--ss-ink);color:#fff;font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;border-radius:2px}
+.site-skin .pk-perks li::before,.site-skin .pk-pro .pk-perks li::before{background:transparent;color:var(--ss-green)}
+.site-skin .pk-cycle button,.site-skin .pk-cycle [role=tab]{font-family:var(--ss-font)}
+
+/* ---------- trial page ---------- */
+.site-skin .trial-page{position:relative}
+.site-skin .trial-back{color:var(--ss-ink)}
+.site-skin .cycle-opt{border-radius:14px;background:#fff}
+.site-skin .cycle-opt.on{border:1.5px solid var(--ss-ink);background:#fff;padding:15.5px 17.5px}
+.site-skin .cycle-opt b{font-family:var(--ss-font);font-weight:400}
+.site-skin .cycle-save{background:var(--ss-ink);border-radius:2px;letter-spacing:.08em;text-transform:uppercase}
+.site-skin .welcome-app{background:#fff;border:1px solid var(--ss-line)}
+
+/* ---------- footer ---------- */
+.ss-foot{margin:0 20px 20px;background:var(--ss-grey);color:var(--ss-ink-2);padding:80px 0 36px}
+.ss-foot-in{width:min(1200px,100% - 64px);margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:36px;text-align:center}
+.ss-foot-mark{display:block;width:min(260px,70%);aspect-ratio:1100/582;background:var(--ss-ink);-webkit-mask:url(/assets/brand/bakeri-wordmark-filigree.png) center/contain no-repeat;mask:url(/assets/brand/bakeri-wordmark-filigree.png) center/contain no-repeat}
+.ss-foot-links{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 34px;max-width:860px}
+.ss-foot-links a{font-size:12px;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;color:var(--ss-ink-2)}
+.ss-foot-links a:hover{color:var(--ss-ink)}
+.ss-foot-bot{display:flex;flex-direction:column;gap:8px;width:100%;padding-top:24px;border-top:1px solid var(--ss-line);font-size:12.5px;color:var(--ss-ink-3)}
+@media(max-width:600px){.ss-foot{margin:0 12px 12px;padding:56px 0 28px}.ss-foot-in{width:calc(100% - 36px)}.ss-foot-links{gap:12px 22px}}
+
+/* ---------- plan picker v2 details: ink instead of purple ---------- */
+.site-skin .pk-cycle button{font-family:var(--ss-font);font-weight:400;letter-spacing:-.01em}
+.site-skin .pk-save,.site-skin .cycle-save{background:var(--ss-ink);border-radius:2px;font-family:var(--ss-font);font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.site-skin .pk-pro{border:1.5px solid var(--ss-ink);background:#fff}
+.site-skin .pk-head h2,.site-skin .pk-pro .pk-head h2{font-family:var(--ss-font);font-weight:400;font-size:28px;letter-spacing:-.02em}
+.site-skin .pk-grow,.site-skin .pk-saving{color:var(--ss-ink)}
+.site-skin .trial-back{color:var(--ss-ink)}
+.site-skin .ts-dot.hot{background:var(--ss-ink)}
+.site-skin .trial-foot .trial-btn,.site-skin .trial-account .btn-block{background:var(--ss-ink);border-color:var(--ss-ink);border-radius:2px;font-size:12px}
+.site-skin .aio{border-radius:14px;box-shadow:none}
+.site-skin .aio h2{font-family:var(--ss-font);font-weight:400;letter-spacing:-.015em}
+.site-skin .aio .aio-check,.site-skin .aio .aio-us th,.site-skin .aio .aio-us td{color:var(--ss-green)}
+.site-skin .aio .aio-us th,.site-skin .aio .aio-us td{font-weight:600}
+.site-skin .aio-save{font-weight:600}
+.site-skin .trial-due b{font-weight:500}
+.site-skin .trial-brand img{display:none}.site-skin .trial-brand{font-size:12px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--ss-ink-2)}
+.site-skin .ss-signup,.site-skin .ss-signup:hover{color:#fff}.site-skin .ss-signin{color:var(--ss-royal)}.site-skin .ss-foot-links a{color:var(--ss-ink-2)}

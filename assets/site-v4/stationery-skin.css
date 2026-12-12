@@ -1,0 +1,267 @@
+/* Stationery skin over Harvey's v1 layout (Dec 2026).
+   Layout stays v1; fonts, font sizes and colours come from the stationery
+   version (index-stationery.html). Loaded after holiday.css. */
+:root{
+  --sk-ink:#1A1A1A;--sk-ink-2:#555;--sk-ink-3:#8a8a8a;--sk-line:#E7E5E2;
+  --sk-blue:#EEF3FA;--sk-peach:#FDF3EA;--sk-cream:#FAF7F2;--sk-blush:#FBF1F4;
+  --sk-green:#2F6B4F;--sk-royal:#2B5BD7;--sk-pink:#DB2F62;
+  --serif:"Figtree","Helvetica Neue",Arial,sans-serif;
+  --sans:"Figtree","Helvetica Neue",Arial,sans-serif;
+  --ink:var(--sk-ink);--ink-2:var(--sk-ink-2);
+}
+body{background:#fff;color:var(--sk-ink);font-size:16px;line-height:1.55}
+*,*::before,*::after{font-style:normal!important}
+
+/* ---------- Type: light headings, sentence case, tiny spaced caps ---------- */
+.h2{font-weight:400;font-size:clamp(28px,3vw,38px);line-height:1.2;letter-spacing:-.015em;color:var(--sk-ink)}
+.h2 em,.on-ivory .h2 em,.sec-ever .h2 em,.sec-olive .h2 em{background:none;-webkit-background-clip:initial;background-clip:initial;color:var(--sk-ink);font-weight:400}
+.lede{font-size:16px;color:var(--sk-ink-2)}
+.kick{font-size:12px;font-weight:600;letter-spacing:.22em;color:var(--sk-ink-2)}
+.kick::before,.kick::after{display:none}
+.why h4,.step h4,.vs-card h3,.door h3,.kind h4,.card-head{font-family:var(--sans);font-weight:500;letter-spacing:-.005em;color:inherit}
+.why h4{font-size:18px}.step h4{font-size:19px}.vs-card h3{font-size:22px}.door h3{font-size:24px}.kind h4{font-size:19px;color:var(--sk-ink)}.card-head{font-size:24px}
+.why p,.step p,.kind p{font-size:15px;color:var(--sk-ink-2)}
+.step .num{font-family:var(--sans);font-size:15px;font-weight:600;color:var(--sk-ink)}
+.door-price b{font-family:var(--sans);font-weight:300;font-size:40px;letter-spacing:-.02em}
+.door-kick{font-size:12px;letter-spacing:.22em;color:var(--sk-ink-2)}
+.rev blockquote{font-family:var(--sans);font-size:18px;font-weight:300;line-height:1.5}
+.who b{font-size:12px;letter-spacing:.14em}
+.window-label,.foot-greet{font-family:var(--sans);font-size:14px}
+.note{font-family:var(--sans);font-size:14px;font-weight:600}
+
+/* ---------- Buttons: crisp, square, small caps ---------- */
+.btn{border-radius:2px;min-height:46px;padding:0 26px;font-size:12px;font-weight:600;letter-spacing:.16em;background:var(--sk-ink);border-color:var(--sk-ink);color:#fff}
+.btn:hover{background:#000;border-color:#000}
+.btn-line{background:transparent;color:var(--sk-ink);border-color:var(--sk-ink)}
+.btn-line:hover{background:var(--sk-ink);color:#fff}
+
+/* ---------- Announcement + nav ---------- */
+.announce{background:#DCE9F8;color:var(--sk-ink);font-size:14px;letter-spacing:0;text-transform:none}
+.announce .star{color:var(--sk-ink)}
+.announce a{color:var(--sk-ink);border-bottom-color:var(--sk-ink);font-weight:600}
+.nav{background:rgba(255,255,255,.96);border-bottom-color:var(--sk-line)}
+.nav-links a{font-size:11.5px;font-weight:600;letter-spacing:.16em;color:var(--sk-ink)}
+.nav-links a::after{background:var(--sk-ink)}
+.nav-auth .signin{display:inline-flex;align-items:center;min-height:32px;padding:0 16px;border-radius:999px;border:1px solid var(--sk-royal);color:var(--sk-royal);font-size:14px;font-weight:500;letter-spacing:0;text-transform:none}
+.nav-auth .signin::after{display:none}
+.nav-auth .btn{min-height:32px;padding:0 16px;border-radius:999px;background:var(--sk-royal);border-color:var(--sk-royal);font-size:14px;font-weight:500;letter-spacing:0;text-transform:none}
+.nav-auth .btn:hover{background:#1F4BC0;border-color:#1F4BC0}
+
+/* ---------- Hero: moody plum with soft bokeh, white light type ---------- */
+.hero{color:#fff;background:radial-gradient(120% 140% at 70% 30%,#4A2445 0%,#2A1630 45%,#170C1B 100%)}
+.hero::before{opacity:1;-webkit-mask-image:none;mask-image:none;background:
+  radial-gradient(circle at 12% 22%,rgba(255,255,255,.16) 0 34px,transparent 36px),
+  radial-gradient(circle at 26% 78%,rgba(219,47,98,.22) 0 52px,transparent 55px),
+  radial-gradient(circle at 44% 12%,rgba(255,255,255,.1) 0 22px,transparent 24px),
+  radial-gradient(circle at 58% 64%,rgba(129,216,208,.14) 0 64px,transparent 68px),
+  radial-gradient(circle at 86% 18%,rgba(255,255,255,.14) 0 44px,transparent 47px),
+  radial-gradient(circle at 93% 82%,rgba(219,47,98,.18) 0 38px,transparent 41px),
+  radial-gradient(circle at 6% 92%,rgba(255,255,255,.08) 0 60px,transparent 64px);filter:blur(6px)}
+.hero::after{background:none}
+.hb-kick{font-size:12px;font-weight:600;letter-spacing:.22em;color:rgba(255,255,255,.8)}
+.hb-h{font-weight:400;font-size:clamp(38px,4.6vw,62px);line-height:1.08;letter-spacing:-.02em;color:#fff}
+.hb-h2{display:block;background:none;-webkit-background-clip:initial;background-clip:initial;color:#fff;padding-bottom:0}
+.hb-sub{font-size:18px;color:rgba(255,255,255,.78)}
+.hb-do{font-size:11.5px;font-weight:600;letter-spacing:.16em;color:rgba(255,255,255,.62)}
+.hb-note{color:rgba(255,255,255,.6)}
+.btn-gold{background:#fff;border-color:#fff;color:var(--sk-ink);box-shadow:none}
+.btn-gold:hover{background:#f1f1f1;border-color:#f1f1f1;color:var(--sk-ink)}
+.btn-line-light{background:transparent;border-color:rgba(255,255,255,.55);color:#fff}
+.btn-line-light:hover{background:transparent;border-color:#fff;color:#fff}
+.hb-deal{background:#fff;color:var(--sk-ink);border-color:#fff}
+.hb-deal::before{display:none}
+.hb-deal-tag{color:var(--sk-pink)}.hb-deal-big{font-family:var(--sans);color:var(--sk-ink)}
+.window-arch{box-shadow:0 0 0 1px rgba(255,255,255,.6),0 0 0 10px rgba(255,255,255,.06),0 0 0 11px rgba(255,255,255,.35),0 40px 70px -30px rgba(0,0,0,.7)}
+.window-plinth{background:linear-gradient(180deg,#fff,#cfd3d6);box-shadow:0 20px 40px -12px rgba(0,0,0,.6)}
+.window-label{color:rgba(255,255,255,.75)}
+@media(max-width:600px){.window-arch{box-shadow:0 0 0 1px rgba(255,255,255,.6),0 0 0 5px rgba(255,255,255,.06),0 0 0 6px rgba(255,255,255,.35),0 30px 50px -20px rgba(0,0,0,.7)}}
+@media(max-width:960px){.hb-h{font-size:clamp(26px,5.4vw,52px)}.hb-sub{font-size:clamp(13px,2.2vw,18px)}}
+
+/* ---------- Section colours: white + soft pastel blocks ---------- */
+.sec,.sec.on-ivory{background:#fff;color:var(--sk-ink)}
+#reviews.sec,.sec-olive{background:var(--sk-peach);color:var(--sk-ink)}
+#link.sec,.sec-cream{background:var(--sk-blue)}
+#simpler.sec{background:var(--sk-cream)}
+#build.sec{background:var(--sk-blush)}
+#checkout.sec,.sec-ever{background:var(--sk-peach);color:var(--sk-ink)}
+#trial.sec,.apply{background:var(--sk-blue)}
+.sec-ever .h2,.sec-olive .h2{color:var(--sk-ink)}
+.sec-ever .lede{color:var(--sk-ink-2)}
+.sec-ever .kick,.sec-olive .kick{color:var(--sk-ink-2)}
+
+/* Features */
+.whys{background:#fff}
+.why{background:#fff;border-color:var(--sk-line)}
+.why:hover{background:var(--sk-cream)}
+.why::after{font-family:var(--sans);font-size:14px;color:var(--sk-ink-3)}
+.why-ic{border:0;background:var(--sk-blush);color:var(--sk-pink)}
+.why:hover .why-ic{background:var(--sk-pink);color:#fff}
+.pro-tag{background:var(--sk-ink);border-radius:2px}
+.car-bar{background:var(--sk-line)}.car-bar span{background:var(--sk-ink)}
+.car-count{font-family:var(--sans);color:var(--sk-ink-2)}
+.car-btn{border-color:var(--sk-ink);color:var(--sk-ink)}
+
+/* Reviews on peach */
+.rev{background:#fff;border-color:var(--sk-line)}
+.rev::before{background:var(--sk-peach);color:var(--sk-ink);font-family:var(--sans)}
+.rev blockquote{color:var(--sk-ink)}
+.stars{color:#E2A93B}
+.who b,.sec-olive .who b{color:var(--sk-ink)}
+.who span,.sec-olive .who span{color:var(--sk-ink-2)}
+
+/* Storefront + steps artwork panels */
+.stage{background:#F3DCE4;box-shadow:0 0 0 1px var(--sk-line)}
+.stage::before{opacity:.25;background-image:radial-gradient(#fff 1px,transparent 1.5px)}
+.step{background:#fff;border-color:var(--sk-line)}
+.step .shot{background:#E3ECF8}
+.steps .step:nth-child(2) .shot{background:#F6E6DA}
+.steps .step:nth-child(3) .shot{background:#F3DCE4}
+.kinds,.kind{border-color:var(--sk-line)}
+.kind h4 .fn{color:var(--sk-ink-3)}
+.bio{border-color:var(--sk-line)}.bio span{color:var(--sk-pink)}
+
+/* With / without + plans */
+.vs-card{background:#fff;border-color:var(--sk-line)}
+.vs-new{background:#fff;color:var(--sk-ink);border:1.5px solid var(--sk-ink)}
+.vs-new::before{display:none}
+.vs-new h3{color:var(--sk-ink)}
+.vs-new li{border-top-color:var(--sk-line)}
+.vs-new li svg,.door li svg,.apply-pts li svg{color:var(--sk-green)}
+.door{background:#fff;border-color:var(--sk-line)}
+.door-grow{background:#fff;color:var(--sk-ink);border:1.5px solid var(--sk-ink)}
+.door-grow::before{display:none}
+.door-grow .door-kick{color:var(--sk-ink-2)}
+.door-grow .door-price,.door-grow .door-price span,.door-grow .door-price small{color:var(--sk-ink)}
+.door-grow li svg{color:var(--sk-green)}
+.door-grow .gift{background:linear-gradient(90deg,#C9A24D,#F3DD9C 45%,#B88F38);opacity:.9}
+.door-grow h3,.door-grow ul{padding-right:44px}
+.doors-fine{color:var(--sk-ink-3)}
+
+/* Checkout on peach */
+.pay .pay-list{border-top-color:var(--sk-line)}
+.pay-list li{color:var(--sk-ink);border-bottom-color:var(--sk-line)}
+.pay-list li svg{color:var(--sk-green)}
+.pay-stage .ring{border-color:rgba(26,26,26,.15)}
+.pay-stage .ring.r2{border-color:rgba(26,26,26,.12)}
+.pay-stage .phone{border-color:#1B1A17}
+.note{border-color:var(--sk-line);color:var(--sk-ink)}
+.note .ic{background:var(--sk-green);color:#fff}
+.note.n2 .ic{background:var(--sk-pink)}
+
+/* Sign-up card: white stationery card on blue */
+.apply-pts li{color:var(--sk-ink)}
+.card{background:#fff;color:var(--sk-ink);box-shadow:0 1px 2px rgba(0,0,0,.06),0 18px 40px -20px rgba(0,0,0,.25)}
+.card::before{border-color:var(--sk-line)}
+.card .ribbon-h{background:linear-gradient(180deg,#C9A24D,#F3DD9C 45%,#B88F38);opacity:.9}
+.card-tag,.fd label{color:var(--sk-ink-2)}
+.card-head{color:var(--sk-ink)}
+.fd input{border-color:#cfd6e0;background:#fff;color:var(--sk-ink);border-radius:2px}
+.fd input::placeholder{color:var(--sk-ink-3)}
+.fd input:focus{border-color:var(--sk-ink);background:#fff}
+.fine{color:var(--sk-ink-2)}.fine a{color:var(--sk-ink)}
+.submit{background:var(--sk-ink);border-color:var(--sk-ink);color:#fff}
+
+/* Footer: light */
+.foot,.hero + .foot{background:#F6F5F3;color:var(--sk-ink-2)}
+.foot::before{background:var(--sk-line)}
+.foot-mark{background:var(--sk-ink)}
+.foot-links a{color:var(--sk-ink-2);font-size:12px;letter-spacing:.14em}
+.foot-links a:hover{color:var(--sk-ink)}
+.foot-bot{border-top-color:var(--sk-line);color:var(--sk-ink-3)}
+.foot-greet{color:var(--sk-ink)}
+/* Win over v1's more specific colour rules */
+.sec-olive .rev,#reviews .rev{background:#fff;border-color:var(--sk-line)}
+.sec-olive .rev::before,#reviews .rev::before{background:var(--sk-peach);color:var(--sk-ink)}
+.sec-olive .stars{color:#E2A93B}
+.door-grow .btn-gold,.card .btn-gold,.pay .btn-gold,.sec .btn-gold{background:var(--sk-ink);border-color:var(--sk-ink);color:#fff}
+.door-grow .btn-gold:hover,.card .btn-gold:hover,.pay .btn-gold:hover,.sec .btn-gold:hover{background:#000;border-color:#000;color:#fff}
+.submit:disabled{opacity:.45}
+.door-price{color:var(--sk-ink)}
+@media(max-width:960px){.hb-kick{font-size:clamp(9px,1.4vw,12px);letter-spacing:.16em}.hb-do{font-size:clamp(8.5px,1.3vw,11.5px);letter-spacing:.1em}.window-label{font-size:clamp(10.5px,1.8vw,14px)}}
+@media(max-width:600px){.hb-kick{font-size:9.5px;letter-spacing:.12em}.hb-do{font-size:8.5px;letter-spacing:.06em;line-height:1.7}.window-label{font-size:11px}.nav-auth .signin,.nav-auth .btn{font-size:13px;padding:0 12px}.kick{font-size:11px;letter-spacing:.16em}}
+
+/* Hero: light turquoise instead of plum, so the type and buttons switch to ink */
+.hero{color:var(--sk-ink);background:radial-gradient(120% 140% at 70% 30%,#D6F3EF 0%,#B9E8E2 50%,#A3DFD7 100%)}
+.hero::before{background:
+  radial-gradient(circle at 12% 22%,rgba(255,255,255,.55) 0 34px,transparent 36px),
+  radial-gradient(circle at 26% 78%,rgba(219,47,98,.12) 0 52px,transparent 55px),
+  radial-gradient(circle at 44% 12%,rgba(255,255,255,.45) 0 22px,transparent 24px),
+  radial-gradient(circle at 58% 64%,rgba(255,255,255,.4) 0 64px,transparent 68px),
+  radial-gradient(circle at 86% 18%,rgba(255,255,255,.5) 0 44px,transparent 47px),
+  radial-gradient(circle at 93% 82%,rgba(219,47,98,.1) 0 38px,transparent 41px),
+  radial-gradient(circle at 6% 92%,rgba(255,255,255,.35) 0 60px,transparent 64px)}
+.hb-kick,.hb-do{color:#1F5C57}
+.hb-h,.hb-h2{color:var(--sk-ink)}
+.hb-sub,.hb-note{color:#2E4A47}
+.hero .btn-gold{background:var(--sk-ink);border-color:var(--sk-ink);color:#fff}
+.hero .btn-gold:hover{background:#000;border-color:#000;color:#fff}
+.btn-line-light{border-color:var(--sk-ink);color:var(--sk-ink)}
+.btn-line-light:hover{background:var(--sk-ink);border-color:var(--sk-ink);color:#fff}
+.window-arch{box-shadow:0 0 0 1px #fff,0 0 0 10px rgba(255,255,255,.35),0 0 0 11px #fff,0 40px 70px -30px rgba(10,79,75,.45)}
+.window-plinth{box-shadow:0 20px 40px -12px rgba(10,79,75,.4)}
+.window-label{color:#1F5C57}
+@media(max-width:600px){.window-arch{box-shadow:0 0 0 1px #fff,0 0 0 5px rgba(255,255,255,.35),0 0 0 6px #fff,0 30px 50px -20px rgba(10,79,75,.45)}}
+
+/* Pine garland: soft depth shadow and twinkling lights */
+.garland{height:170px;overflow:visible}
+.pine{filter:drop-shadow(0 4px 4px rgba(20,60,45,.28))}
+.pine .twinkle{animation:twinkleLight 2.6s ease-in-out infinite}
+@keyframes twinkleLight{0%,100%{opacity:.55}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.pine .twinkle{animation:none}}
+@media(max-width:960px){.garland{height:120px}}
+@media(max-width:600px){.garland{height:74px}}
+
+/* ==========================================================================
+   Gingerbread hero (Dec 2026): full-bleed photorealistic photo on the right,
+   blended into the turquoise, with slow push-in, light sweep, pointer
+   parallax and drifting powdered sugar. No arch, no garland.
+   ========================================================================== */
+.hero{min-height:640px;display:flex;align-items:center}
+.hero-grid{width:min(1200px,100% - 64px);grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);grid-template-areas:"copy ." "act .";padding:96px 0 104px;row-gap:0}
+.hb-copy,.hb-actions{position:relative;z-index:3}
+.gb-media{position:absolute;top:0;right:0;bottom:0;width:62%;z-index:1;overflow:hidden;--px:0px;--py:0px;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 30%);mask-image:linear-gradient(90deg,transparent 0,#000 30%)}
+.gb-frame{position:absolute;inset:-4%;transform:translate3d(var(--px),var(--py),0);transition:transform .9s cubic-bezier(.2,.7,.2,1)}
+.gb-img{width:100%;height:100%;object-fit:cover;object-position:60% 50%;transform-origin:62% 55%;animation:gbPush 22s ease-in-out infinite alternate}
+@keyframes gbPush{from{transform:scale(1.02)}to{transform:scale(1.12) translate(-1.2%,-.8%)}}
+.gb-sheen{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.22) 48%,transparent 60%);background-size:250% 100%;background-position:120% 0;animation:gbSheen 9s ease-in-out infinite;mix-blend-mode:soft-light}
+@keyframes gbSheen{0%,55%{background-position:120% 0}85%,100%{background-position:-60% 0}}
+.gb-media.gb-missing{background:radial-gradient(circle at 60% 55%,#E9C9A4 0,#D6F3EF 55%)}
+.gb-media.gb-missing .gb-frame{display:none}
+#snow{z-index:2}
+@media(max-width:960px){
+  .hero{display:block;min-height:0}
+  .gb-media{position:relative;width:100%;height:clamp(260px,52vw,420px);-webkit-mask-image:linear-gradient(180deg,#000 70%,transparent 100%);mask-image:linear-gradient(180deg,#000 70%,transparent 100%)}
+  .hero-grid{grid-template-columns:1fr;grid-template-areas:"copy" "act";padding:8px 0 64px;margin-top:-40px}
+}
+@media(max-width:600px){.hero-grid{width:calc(100% - 36px)}.gb-media{height:300px}}
+@media(prefers-reduced-motion:reduce){.gb-img,.gb-sheen{animation:none}.gb-frame{transition:none}}
+/* Gingerbread photo fills the whole hero; headline sits in its clean left side */
+.hero{background:#A6CFCB}
+.gb-media{inset:0;width:100%;-webkit-mask-image:none;mask-image:none}
+.gb-img{object-position:80% 62%;filter:brightness(1.1) saturate(1.22) contrast(1.02)}
+.hero::before{opacity:.0}
+.hero::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,rgba(214,243,239,.55) 0%,rgba(214,243,239,.25) 34%,rgba(214,243,239,0) 55%)}
+@media(max-width:960px){
+  .gb-media{position:relative;inset:auto;height:clamp(280px,56vw,440px)}
+  .gb-img{object-position:84% 60%}
+  .hero::after{background:linear-gradient(180deg,rgba(214,243,239,0) 0,rgba(214,243,239,0) 40%,#C9EAE6 calc(clamp(280px,56vw,440px) - 4px),#C9EAE6 100%)}
+  .hero{background:#C9EAE6}
+  .hero-grid{margin-top:-28px}
+}
+@media(max-width:960px){.gb-media{-webkit-mask-image:linear-gradient(180deg,#000 72%,transparent 100%);mask-image:linear-gradient(180deg,#000 72%,transparent 100%)}.hero::after{display:none}.hero-grid{margin-top:0;padding-top:4px}}
+/* Countertop photo (gingerbread lying flat on marble): light marble base, no colour shift */
+.hero{background:#ECEAE6}
+.gb-img{filter:none;object-position:72% 60%}
+.hero::after{background:linear-gradient(90deg,rgba(248,247,244,.78) 0%,rgba(248,247,244,.45) 32%,rgba(248,247,244,0) 52%)}
+.hb-kick,.hb-do{color:#3D5552}
+.hb-sub,.hb-note{color:#3A3A3A}
+#snow{opacity:.55}
+@media(max-width:960px){.hero{background:#F2F0EC}.gb-img{object-position:78% 60%}}
+/* Photo anchored right; its clean marble edge fades into a matching marble tone behind the text */
+.hero{background:linear-gradient(90deg,#E9E7E3 0%,#DCD9D3 60%)}
+.gb-media{inset:0 0 0 auto;width:66%;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 30%);mask-image:linear-gradient(90deg,transparent 0,#000 30%)}
+.gb-img{object-position:78% 58%}
+@keyframes gbPush{from{transform:scale(1.02)}to{transform:scale(1.08) translate(-.8%,-.6%)}}
+.hero::after{background:none}
+@media(max-width:960px){.hero{background:#F2F0EC}.gb-media{inset:auto;width:100%;-webkit-mask-image:linear-gradient(180deg,#000 72%,transparent 100%);mask-image:linear-gradient(180deg,#000 72%,transparent 100%)}}

@@ -23,7 +23,7 @@
 <link rel="icon" type="image/png" href="/assets/favicon.png?v=20261119" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="/assets/site-v3/for-creators-v3.css?v=28" />
 <script type="application/ld+json">
 {
@@ -124,8 +124,18 @@
 .so-cta .btn-line:hover{border-color:#fff}
 @media(max-width:560px){.wrap{padding:0 16px}.art-head{padding:56px 0 28px}.sign-off{padding:32px 20px}}
 </style>
+  <link rel="stylesheet" href="/assets/site-v4/site-pages.css?v=5" />
 </head>
-<body>
+<body class="bk-page">
+<!-- bk-shell:header -->
+<div class="bk-announce" role="note"><span class="star">✦</span>The Holiday Edit<span class="star">✦</span><span class="hide-sm">Open your storefront in time for the season. </span>14 days free<a data-ref href="https://bakeriapp.com/app/plan?all">Start now</a></div>
+<header class="bk-nav" id="bk-nav"><div class="bk-nav-in">
+<nav class="bk-links" aria-label="Main"><a href="/#why">Why Bakerï</a><a href="/#link">Link in bio</a><a href="/#checkout">Checkout</a></nav>
+<a class="bk-brand" href="/" aria-label="Bakerï home"><img src="/assets/brand/bakeri-wordmark-filigree.png" alt="Bakerï" width="1100" height="582" /></a>
+<div class="bk-auth"><a class="bk-signin" href="https://bakeriapp.com/app/login">Sign in</a><a class="bk-signup" data-ref href="https://bakeriapp.com/app/plan?all">Sign up</a></div>
+</div></header>
+<script>(function(){var n=document.getElementById('bk-nav');if(!n)return;var f=function(){n.classList.toggle('scrolled',scrollY>8)};f();addEventListener('scroll',f,{passive:true})})();</script>
+<!-- /bk-shell:header -->
 <header class="nav" id="nav"><div class="wrap nav-in">
 <a href="/" aria-label="Bakerï home"><img src="/assets/site-v3/bakeri-wordmark.png" alt="Bakerï" /></a>
 <div class="nav-auth"><a class="signin" href="https://bakeriapp.com/app/login">Sign in</a><a class="btn" href="https://bakeriapp.com/app/plan?all">Sign up</a></div>
@@ -206,5 +216,14 @@
 <script>
 const nav=document.getElementById('nav');const onS=()=>nav.classList.toggle('scrolled',scrollY>8);onS();addEventListener('scroll',onS,{passive:true});
 </script>
+<!-- bk-shell:footer -->
+<footer class="bk-foot"><div class="bk-foot-in">
+<div class="bk-foot-top">
+<a class="bk-foot-mark" href="/" aria-label="Bakerï home"></a>
+<nav class="bk-foot-links" aria-label="Footer"><a href="https://bakeriapp.com/app/login">Sign in</a><a href="/referral-program.html">Referral program</a><a href="/community-growth-partners.html">Growth partners</a><a href="https://bakeriapp.com/app/partner/login">Partner login</a><a href="/blog/">Blog</a><a href="mailto:hello@bakeriapp.com">Help</a><a href="/privacy-policy.html">Privacy policy</a><a href="/terms-of-service.html">Terms and conditions</a><a href="/vendor-terms.html">Vendor terms</a><a href="/accessibility.html">Accessibility</a></nav>
+</div>
+<div class="bk-foot-bot"><span class="bk-foot-greet">Happy holidays from all of us at Bakerï</span><span>© 2026 Bakerï — All rights reserved</span><span>*Vendors are responsible for complying with all applicable food laws when selling food locally or shipping any food products.</span></div>
+</div></footer>
+<!-- /bk-shell:footer -->
 </body>
 </html>

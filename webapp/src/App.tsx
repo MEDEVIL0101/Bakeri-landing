@@ -37,6 +37,7 @@ import { CalculatorPage } from './pages/kitchen/CalculatorPage';
 import { TimerProvider } from './pages/kitchen/Timers';
 import { PromotionsPage } from './pages/promotions/PromotionsPage';
 import { PlanPage, TrialPage, WelcomePage } from './auth/PlanPages';
+import { SiteChrome } from './site/SiteChrome';
 import { MfaChallengePage, TwoFactorPage } from './auth/TwoFactor';
 import { GetIOSPage } from './pages/settings/GetIOSPage';
 import { InsightsPage } from './pages/insights/InsightsPage';
@@ -118,13 +119,16 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/signup" element={<SignupPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            {/* Public pages wear the marketing site's header and footer. */}
+            <Route element={<SiteChrome />}>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignupPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/partner/login" element={<PartnerLoginPage />} />
+              <Route path="/partner/welcome" element={<PartnerWelcomePage />} />
+            </Route>
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
-            <Route path="/partner/login" element={<PartnerLoginPage />} />
-            <Route path="/partner/welcome" element={<PartnerWelcomePage />} />
             <Route path="/partner" element={<RequirePartner />}>
               <Route index element={<PartnerOverviewPage />} />
               <Route path="page" element={<PartnerLinkPage />} />
@@ -137,12 +141,14 @@ export default function App() {
             {/* Pricing comes before the account (Harvey 2026-11-02): visitors
                 see plans and the trial, and create their account on the trial
                 page when they continue. Signed-in vendors get the usual checks. */}
-            <Route element={<PublicOrSession />}>
-              <Route path="/plan" element={<PlanPage />} />
-              <Route path="/plan/trial" element={<TrialPage />} />
-            </Route>
-            <Route element={<RequireSession />}>
-              <Route path="/welcome" element={<WelcomePage />} />
+            <Route element={<SiteChrome />}>
+              <Route element={<PublicOrSession />}>
+                <Route path="/plan" element={<PlanPage />} />
+                <Route path="/plan/trial" element={<TrialPage />} />
+              </Route>
+              <Route element={<RequireSession />}>
+                <Route path="/welcome" element={<WelcomePage />} />
+              </Route>
             </Route>
             <Route element={<RequireVendor />}>
               <Route index element={<DashboardPage />} />
