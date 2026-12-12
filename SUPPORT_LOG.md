@@ -21,6 +21,31 @@ Entry format:
 
 ---
 
+## 2026-12-11 — "Please choose the country" at ships-to-you checkout though US was chosen (Cookies by Steph)
+
+**Reported by:** Steph (Cookies by Steph), message relayed by Harvey — a customer buying the Dumpling item.
+
+**Symptom:** Buyer picked United States in the shipping address, pressed
+Continue, and got "Please choose the country you're shipping to."
+
+**Root cause:** Same-day regression from "Where you ship" (d830840).
+`create-payment-intent` now requires `shipping_address.country` for physical
+carts when the shop has `shipping_countries` set, and `baker/checkout.html`
+was updated to send it — but `baker/physical-checkout.html` only had its old
+`shipping_fee_cents` removed and never got `shipping_address` added. So every
+ships-to-you checkout from a shop with limited countries failed before charging.
+Shops left on "anywhere" were unaffected.
+
+**Fix:** `baker/physical-checkout.html` sends `shipping_address` to
+`create-payment-intent`. Live once merged to main (GitHub Pages).
+
+**Affected users:** Any buyer of a ships-to-you listing at a shop that set
+"Where you ship", from the 2026-12-11 deploy until the fix. Nothing was charged.
+
+**Follow-up:** Ask Steph's customer to retry after deploy.
+
+---
+
 ## 2026-12-10 — Manual deposit wouldn't save on a storefront quote (Designer Cakes By Karissa)
 
 **Reported by:** Karissa (Designer Cakes By Karissa), Instagram DM relayed by Harvey.
