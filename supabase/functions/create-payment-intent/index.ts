@@ -8,6 +8,7 @@ import { friendlyStripeError } from "../_shared/stripeErrors.ts";
 import { currencyForCountry } from "../_shared/currency.ts";
 import { resolvePromotions, type BaseLine } from "../_shared/promotions.ts";
 import { addonPrices } from "../_shared/addon.ts";
+import { shippingCentsFor, countryCode, ShippingError } from "../_shared/shipping.ts";
 
 const stripe = getStripeClient();
 
@@ -49,12 +50,13 @@ interface RequestBody {
   // apply with no code. Re-validated + priced server-side (see
   // _shared/promotions.ts) — the client never decides the discount.
   promo_code?: string | null;
-  // Flat manual shipping fee(s), summed client-side (once per distinct
-  // physical listing, not per unit) and re-validated below before it's
-  // trusted for the actual charge. Only ever present when the cart has
-  // physical items (physical-only, or mixed digital+physical). Real
-  // carrier-computed rates are a later integration.
+  // Ignored since 2026-12-11 — shipping is computed here (_shared/shipping.ts)
+  // from the vendor's own fees and the destination country, never taken
+  // from the client.
   shipping_fee_cents?: number;
+  // Where shipped items are going — required when the cart has physical
+  // items: the shop may only ship to some countries, at a per-country extra.
+  shipping_address?: { country?: string | null } | null;
   // Storefront tip on a pickup (ready-now/preorder) cart — see the tip block
   // below. Rejected for any other cart.
   tip_cents?: number;
@@ -151,7 +153,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const isApp = await isAuthenticatedBuyer(req.headers.get("Authorization"));
-    const { items, currency: requestedCurrency = "cad", tax_amount_cents = 0, shipping_fee_cents = 0, promo_code = null, tip_cents: rawTip = 0 }: RequestBody = await req.json();
+    const { items, currency: requestedCurrency = "cad", tax_amount_cents = 0, shipping_address = null, promo_code = null, tip_cents: rawTip = 0 }: RequestBody = await req.json();
 
     if (!items || items.length === 0) {
       return new Response(JSON.stringify({ error: "No items" }), {
@@ -412,11 +414,29 @@ Deno.serve(async (req: Request) => {
     const itemsTotalCents = Math.round(
       items.reduce((sum, item, idx) => sum + (authoritativePriceByIndex.get(idx) ?? item.price_from) * item.quantity, 0) * 100
     );
-    // shipping_fee_cents is a flat manual fee (see MenuItem.shippingFee),
-    // trusted the same way tax_amount_cents already is — a pass-through
-    // the platform doesn't take a cut of, not part of the service-charge
-    // base below. Only ever non-zero for a physical-only cart.
-    const fullTotalCents = itemsTotalCents + (tax_amount_cents ?? 0) + (shipping_fee_cents ?? 0);
+    // Shipping — computed here from the vendor's own fees and where it's
+    // going (_shared/shipping.ts); refuses a country the shop doesn't ship
+    // to. A pass-through the platform doesn't take a cut of, not part of
+    // the service-charge base below. A ship cart is always single-vendor.
+    let shippingCents = 0;
+    let shipCountry: string | null = null;
+    if (hasPhysical) {
+      shipCountry = countryCode(shipping_address?.country);
+      try {
+        shippingCents = await shippingCentsFor(
+          getSupabaseClient(),
+          items.find((i) => i.listing_kind === "physical")!.baker_id,
+          items.flatMap((item, idx) => item.listing_kind === "physical"
+            ? [{ menuItemId: item.listing_id, lineTotalCents: Math.round((authoritativePriceByIndex.get(idx) ?? item.price_from) * item.quantity * 100) }]
+            : []),
+          shipping_address?.country,
+        );
+      } catch (e) {
+        if (e instanceof ShippingError) throw new ValidationError(e.message);
+        throw e;
+      }
+    }
+    const fullTotalCents = itemsTotalCents + (tax_amount_cents ?? 0) + shippingCents;
 
     // For deposit flow: deposit is 50% of items total only (tax due at final payment)
     const depositAmountCents = paymentFlow === "deposit_and_save"
@@ -541,6 +561,12 @@ Deno.serve(async (req: Request) => {
     }
     // create-guest-marketplace-order records the tip from here, never from the client.
     if (tipCents > 0) metadata.tip_cents = String(tipCents);
+    // The finalize functions record exactly this shipping, and refuse an
+    // address in a different country from the one it was priced for.
+    if (hasPhysical) {
+      metadata.shipping_cents = String(shippingCents);
+      if (shipCountry) metadata.ship_country = shipCountry;
+    }
 
     const isSingleBaker = bakerIDs.length === 1;
     const paymentModel: "direct" | "platform_custody" = isSingleBaker ? "direct" : "platform_custody";
@@ -599,6 +625,7 @@ Deno.serve(async (req: Request) => {
         deposit_amount_cents: depositAmountCents,
         platform_fee_cents: platformFeeCents,
         tip_cents: tipCents,
+        shipping_cents: shippingCents,
         payment_model: paymentModel,
         stripe_connect_account_id: connectedAccountId,
       }),

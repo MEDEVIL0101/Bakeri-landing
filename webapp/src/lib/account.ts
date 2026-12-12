@@ -144,11 +144,27 @@ export interface ShopSettings {
   pickup_postal_code: string;
   shipping_free_over_threshold: number;
   shipping_additional_item_percent: number;
+  /** null = ships anywhere; else only these countries, each with an extra per-order fee. */
+  shipping_countries: ShippingCountry[] | null;
+  /** The vendor's own country (ISO code). */
+  country: string;
 }
+
+export interface ShippingCountry { country: string; extra_fee: number }
+
+/** The checkout pages' destination list (baker/ship-countries.js, _shared/shipping.ts). */
+export const SHIP_COUNTRIES: [string, string][] = [
+  ['US', 'United States'], ['CA', 'Canada'],
+  ['AU', 'Australia'], ['AT', 'Austria'], ['BE', 'Belgium'], ['BR', 'Brazil'], ['DK', 'Denmark'], ['FI', 'Finland'], ['FR', 'France'],
+  ['DE', 'Germany'], ['IE', 'Ireland'], ['IT', 'Italy'], ['JP', 'Japan'], ['MX', 'Mexico'], ['NL', 'Netherlands'], ['NZ', 'New Zealand'],
+  ['NO', 'Norway'], ['PL', 'Poland'], ['PT', 'Portugal'], ['SG', 'Singapore'], ['KR', 'South Korea'], ['ES', 'Spain'], ['SE', 'Sweden'],
+  ['CH', 'Switzerland'], ['AE', 'United Arab Emirates'], ['GB', 'United Kingdom'],
+];
+export const shipCountryName = (code: string) => SHIP_COUNTRIES.find((c) => c[0] === code)?.[1] ?? code;
 
 export async function loadShopSettings(userId: string): Promise<ShopSettings> {
   const row = check(await supabase.from('profiles')
-    .select('profile_slug, pickup_address, pickup_city, pickup_province, pickup_postal_code, shipping_free_over_threshold, shipping_additional_item_percent')
+    .select('profile_slug, pickup_address, pickup_city, pickup_province, pickup_postal_code, shipping_free_over_threshold, shipping_additional_item_percent, shipping_countries, country')
     .eq('id', userId).single()) as any;
   return {
     profile_slug: row.profile_slug ?? '',
@@ -158,6 +174,10 @@ export async function loadShopSettings(userId: string): Promise<ShopSettings> {
     pickup_postal_code: row.pickup_postal_code ?? '',
     shipping_free_over_threshold: Number(row.shipping_free_over_threshold ?? 0),
     shipping_additional_item_percent: Number(row.shipping_additional_item_percent ?? 100),
+    shipping_countries: Array.isArray(row.shipping_countries)
+      ? row.shipping_countries.map((c: any) => ({ country: String(c.country), extra_fee: Number(c.extra_fee ?? 0) }))
+      : null,
+    country: (row.country ?? 'CA').toUpperCase(),
   };
 }
 
@@ -168,10 +188,11 @@ export async function savePickupAddress(userId: string, s: Pick<ShopSettings, 'p
   }).eq('id', userId));
 }
 
-export async function saveShippingRules(userId: string, freeOver: number, additionalPct: number): Promise<void> {
+export async function saveShippingRules(userId: string, freeOver: number, additionalPct: number, countries: ShippingCountry[] | null): Promise<void> {
   check(await supabase.from('profiles').update({
     shipping_free_over_threshold: Math.max(0, freeOver),
     shipping_additional_item_percent: Math.min(100, Math.max(0, additionalPct)),
+    shipping_countries: countries ? countries.map((c) => ({ country: c.country, extra_fee: Math.max(0, c.extra_fee) })) : null,
     updated_at: nowISO(),
   }).eq('id', userId));
 }

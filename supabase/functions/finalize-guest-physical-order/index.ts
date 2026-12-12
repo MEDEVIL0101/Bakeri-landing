@@ -35,6 +35,7 @@ import { resolveBakerEmail } from "../_shared/bakerEmail.ts";
 import { customerEmailIdentity } from "../_shared/senderIdentity.ts";
 import { logNotification } from "../_shared/notificationLog.ts";
 import { postWithRetry } from "../_shared/postWithRetry.ts";
+import { countryCode } from "../_shared/shipping.ts";
 import { resolvePromotions, redeemPromoCode } from "../_shared/promotions.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -241,6 +242,14 @@ Deno.serve(async (req: Request) => {
     }, 400);
   }
 
+  // The charge was priced for one destination country (create-payment-
+  // intent → metadata.ship_country); an address in another country would
+  // dodge the shop's "where you ship" rule, so it's refunded instead.
+  const pricedCountry = intent.metadata?.ship_country as string | undefined;
+  if (pricedCountry && countryCode(shipping_address.country) !== pricedCountry) {
+    return refundAndFail("The shipping country changed after payment.");
+  }
+
   // Atomic, all-or-nothing stock decrement per source — one Postgres
   // transaction per RPC call, so a mid-batch shortfall rolls back every
   // decrement already applied within that call. This is the real "enough
@@ -325,9 +334,14 @@ Deno.serve(async (req: Request) => {
       return sum + Math.round(feeCents * shippingAdditionalItemPercent / 100);
     }, 0);
   }
-  const shippingFeeCents = (shippingFreeOverThresholdCents > 0 && subtotalCents >= shippingFreeOverThresholdCents)
-    ? 0
-    : computeShippingFeeCents();
+  // What create-payment-intent actually charged (incl. any per-country
+  // extra) — older intents without it fall back to the item-fee rule.
+  const chargedShipping = intent.metadata?.shipping_cents;
+  const shippingFeeCents = chargedShipping != null && chargedShipping !== ""
+    ? Number(chargedShipping)
+    : (shippingFreeOverThresholdCents > 0 && subtotalCents >= shippingFreeOverThresholdCents)
+      ? 0
+      : computeShippingFeeCents();
   // Guest checkout: buyer pays exactly the item price(s) plus shipping —
   // Bakeri's service charge comes out of the baker's cut instead (see
   // create-payment-intent), computed off the item subtotal only, same as

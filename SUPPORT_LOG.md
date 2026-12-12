@@ -21,6 +21,56 @@ Entry format:
 
 ---
 
+## 2026-12-11 — "Please choose the country" at ships-to-you checkout though US was chosen (Cookies by Steph)
+
+**Reported by:** Steph (Cookies by Steph), message relayed by Harvey — a customer buying the Dumpling item.
+
+**Symptom:** Buyer picked United States in the shipping address, pressed
+Continue, and got "Please choose the country you're shipping to."
+
+**Root cause:** Same-day regression from "Where you ship" (d830840).
+`create-payment-intent` now requires `shipping_address.country` for physical
+carts when the shop has `shipping_countries` set, and `baker/checkout.html`
+was updated to send it — but `baker/physical-checkout.html` only had its old
+`shipping_fee_cents` removed and never got `shipping_address` added. So every
+ships-to-you checkout from a shop with limited countries failed before charging.
+Shops left on "anywhere" were unaffected.
+
+**Fix:** `baker/physical-checkout.html` sends `shipping_address` to
+`create-payment-intent`. Live once merged to main (GitHub Pages).
+
+**Affected users:** Any buyer of a ships-to-you listing at a shop that set
+"Where you ship", from the 2026-12-11 deploy until the fix. Nothing was charged.
+
+**Follow-up:** Ask Steph's customer to retry after deploy.
+
+---
+
+## 2026-12-10 — Manual deposit wouldn't save on a storefront quote (Designer Cakes By Karissa)
+
+**Reported by:** Karissa (Designer Cakes By Karissa), Instagram DM relayed by Harvey.
+
+**Symptom:** "Record a deposit" on a $175 storefront quote order (Penny
+Witcher, custom birthday cake) failed every time with "Couldn't record the
+deposit. Please try again."
+
+**Root cause:** iOS `MarketplaceOrderSheet.recordQuoteDeposit` sets
+`payment_status = 'deposit_paid'`, but the `orders_guard_sensitive_columns`
+trigger rejects any client change to `payment_status`. Every vendor recording
+a manual deposit on a storefront quote hit this; deposits on vendor-entered
+orders were unaffected.
+
+**Fix:** `20261210000001_allow_manual_quote_deposit.sql` — the guard now allows
+exactly empty/pending → `deposit_paid` when `deposit_paid_at` is set and there
+is no Stripe charge on the order; everything else stays blocked. Applied live
+2026-12-10, no app update needed.
+
+**Affected users:** Karissa retried and it worked.
+
+**Follow-up:** none.
+
+---
+
 ## 2026-12-04 — Scaled recipe wouldn't save to an order (Designer Cakes By Karissa)
 
 **Reported by:** Karissa (Designer Cakes By Karissa), support message relayed by Harvey.
