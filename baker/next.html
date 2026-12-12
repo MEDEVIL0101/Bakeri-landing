@@ -999,7 +999,7 @@
 
 <section id="sf-referral" class="sf-rich hidden" data-block="referral">
   <div class="sf-rich-text">
-    <img class="sf-referral-mark" src="https://bakeriapp.com/assets/site-v3/bakeri-wordmark.png" alt="Bakerï" width="96" height="24" />
+    <img class="sf-referral-mark" id="sf-referral-mark" src="https://bakeriapp.com/assets/brand/bakeri-wordmark-black.png" alt="Bakerï" width="96" height="27" />
     <h3 id="sf-referral-title"></h3>
     <p id="sf-referral-desc"></p>
   </div>
@@ -3392,6 +3392,15 @@
     btn.innerHTML = '<span>Get 10% off</span>' + ARROW_UR_SVG;
     btn.href = 'https://bakeriapp.com/?ref=' + encodeURIComponent(code) + '&utm_source=storefront&utm_medium=referral';
     card.classList.remove('hidden');
+    // Black wordmark on a light card, white on a dark one (the card's colour
+    // is the shop's own choice).
+    document.getElementById('sf-referral-mark').src = 'https://bakeriapp.com/assets/brand/bakeri-wordmark-' +
+      (isDarkColor(getComputedStyle(card).backgroundColor) ? 'white' : 'black') + '.png';
+  }
+  function isDarkColor(css) {
+    const m = String(css).match(/[\d.]+/g);
+    if (!m || m.length < 3 || (m.length > 3 && +m[3] === 0)) return false;
+    return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255 < 0.5;
   }
   // Courses / Clubs sections: every listed course or club of that kind that
   // isn't featured on its own card, as product tiles (one fills the width).
