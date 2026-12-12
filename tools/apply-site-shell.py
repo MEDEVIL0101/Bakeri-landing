@@ -6,7 +6,7 @@ Safe to re-run: pages that already have the shell are refreshed in place.
 import re, pathlib
 
 FONT = '<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700&display=swap" rel="stylesheet" />'
-CSS = '<link rel="stylesheet" href="/assets/site-v4/site-pages.css?v=5" />'
+CSS = '<link rel="stylesheet" href="/assets/site-v4/site-pages.css?v=6" />'
 
 HEADER = '''<!-- bk-shell:header -->
 <div class="bk-announce" role="note"><span class="star">✦</span>The Holiday Edit<span class="star">✦</span><span class="hide-sm">Open your storefront in time for the season. </span>14 days free<a data-ref href="https://bakeriapp.com/app/plan?all">Start now</a></div>

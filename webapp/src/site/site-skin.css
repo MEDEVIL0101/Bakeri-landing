@@ -120,3 +120,31 @@
 .site-skin .trial-due b{font-weight:500}
 .site-skin .trial-brand img{display:none}.site-skin .trial-brand{font-size:12px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:var(--ss-ink-2)}
 .site-skin .ss-signup,.site-skin .ss-signup:hover{color:#fff}.site-skin .ss-signin{color:var(--ss-royal)}.site-skin .ss-foot-links a{color:var(--ss-ink-2)}
+
+/* ---------- readability pass (Dec 12): larger text, ink pills ---------- */
+.site-skin{--ss-ink-2:#3F3F3F;--ink-2:#3F3F3F;font-size:17px}
+.ss-announce{font-size:15px}
+.ss-links a{font-size:13px;letter-spacing:.14em}
+.site-skin .ss-auth a{min-height:38px;padding:0 20px;font-size:15.5px;border-color:var(--ss-ink)}
+.site-skin .ss-signin{color:var(--ss-ink)}
+.site-skin .ss-signin:hover{background:var(--ss-ink);color:#fff}
+.site-skin .ss-signup{background:var(--ss-ink);color:#fff}
+.site-skin .ss-signup:hover{background:#000;border-color:#000}
+.site-skin .ss-foot-links a{font-size:13.5px}.ss-foot-bot{font-size:14px}
+.site-skin .btn{font-size:13.5px;min-height:52px}
+.site-skin .auth-card{max-width:460px}
+.site-skin .auth-card h1{font-size:32px}
+.site-skin .auth-card p,.site-skin .auth-footer,.site-skin .plan-head p,.site-skin .trial-sub,.site-skin .pk-head p{font-size:17px}
+.site-skin label,.site-skin .field label{font-size:15px}
+.site-skin input,.site-skin select,.site-skin textarea{font-size:17px}
+.site-skin .pk-perks,.site-skin .pk-lead,.site-skin .trial-steps p{font-size:16.5px}
+.site-skin .pk-sub,.site-skin .pk-price small,.site-skin .aio-sub,.site-skin .cycle-opt>small{font-size:15px}
+.site-skin .aio table{font-size:16.5px}
+.site-skin .trial-steps b{font-size:18px}
+.site-skin .pk-cycle button{font-size:clamp(26px,3.2vw,34px)}
+@media(max-width:600px){.site-skin .ss-auth a{min-height:34px;padding:0 14px;font-size:14.5px}}
+
+/* Plan buttons: the app's own rule (.pk .pk-btn) sets 17px/800 — too big in
+   spaced capitals. Match the site's buttons and always fit on one line. */
+.site-skin .pk .pk-btn,.site-skin .trial-foot .trial-btn,.site-skin .trial-account .btn-block{font-size:13px;font-weight:600;letter-spacing:.12em;min-height:50px;padding:0 16px;white-space:nowrap;border-radius:2px}
+@media(max-width:600px){.site-skin .pk .pk-btn,.site-skin .trial-foot .trial-btn,.site-skin .trial-account .btn-block{font-size:12.5px;letter-spacing:.1em}}

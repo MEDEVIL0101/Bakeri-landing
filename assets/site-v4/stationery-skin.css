@@ -265,3 +265,40 @@ body{background:#fff;color:var(--sk-ink);font-size:16px;line-height:1.55}
 @keyframes gbPush{from{transform:scale(1.02)}to{transform:scale(1.08) translate(-.8%,-.6%)}}
 .hero::after{background:none}
 @media(max-width:960px){.hero{background:#F2F0EC}.gb-media{inset:auto;width:100%;-webkit-mask-image:linear-gradient(180deg,#000 72%,transparent 100%);mask-image:linear-gradient(180deg,#000 72%,transparent 100%)}}
+
+/* ==========================================================================
+   Readability pass (Harvey, Dec 12): larger text, darker grey, and the
+   Sign in / Sign up pills in the site's ink instead of royal blue.
+   ========================================================================== */
+:root{--sk-ink-2:#3F3F3F;--ink-2:#3F3F3F}
+body{font-size:18px}
+.announce{font-size:15px}
+.nav-links a{font-size:13px;letter-spacing:.14em}
+.nav-auth .signin,.nav-auth .btn{min-height:38px;padding:0 20px;font-size:15.5px;border-color:var(--sk-ink)}
+.nav-auth .signin{color:var(--sk-ink);background:transparent}
+.nav-auth .signin:hover{background:var(--sk-ink);color:#fff}
+.nav-auth .btn{background:var(--sk-ink);color:#fff}
+.nav-auth .btn:hover{background:#000;border-color:#000}
+.btn{font-size:13.5px;min-height:52px;padding:0 30px}
+.kick,.hb-kick,.door-kick,.card-tag,.hb-do,.cmp-step .cmp-n{font-size:13.5px;letter-spacing:.18em}
+.hb-h{font-size:clamp(42px,5.2vw,70px)}
+.hb-sub{font-size:20.5px;line-height:1.55}
+.h2{font-size:clamp(32px,3.6vw,46px)}
+.lede{font-size:19.5px;line-height:1.6}
+.sec p,.sec li,.why p,.step p,.kind p{font-size:17.5px;line-height:1.6}
+.why h4,.step h4,.kind h4{font-size:21px}
+.vs-card h3,.door h3{font-size:26px}.card-head{font-size:28px}
+.rev blockquote{font-size:20px}
+.who b{font-size:13.5px}.who span{font-size:15px}
+.note{font-size:15.5px}
+.door-price b{font-size:46px}
+.fine,.doors-fine,.hb-note,.sec small{font-size:15px}
+.foot-links a{font-size:13.5px}
+.foot-bot{font-size:14px}.foot-greet{font-size:16px}
+@media(max-width:600px){
+  body{font-size:17px}
+  .hb-sub{font-size:18px}.lede{font-size:18px}
+  .sec p,.sec li,.why p,.step p,.kind p{font-size:16.5px}
+  .nav-auth .signin,.nav-auth .btn{min-height:34px;padding:0 14px;font-size:14.5px}
+  .btn{font-size:12.5px;min-height:48px;padding:0 20px}
+}
