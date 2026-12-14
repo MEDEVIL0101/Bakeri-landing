@@ -11,10 +11,17 @@ export const CONTACT_SOURCES: Record<string, string> = {
   course: 'Course', club: 'Club',
 };
 
+/** Every contact, newest first — paged, since one request returns at most 1,000 rows. */
 export async function listContacts(userId: string): Promise<Contact[]> {
-  return check(
-    await supabase.from('baker_contacts').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
-  ) as Contact[];
+  const all: Contact[] = [];
+  for (let from = 0; ; from += 1000) {
+    const page = check(
+      await supabase.from('baker_contacts').select('*').eq('user_id', userId)
+        .order('created_at', { ascending: false }).order('id').range(from, from + 999),
+    ) as Contact[];
+    all.push(...page);
+    if (page.length < 1000) return all;
+  }
 }
 
 /** True when this email is already one of the vendor's contacts. */

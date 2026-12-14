@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { customerEmailIdentity, sanitizeDisplayName } from "../_shared/senderIdentity.ts";
-import { sendEmail } from "../_shared/resend.ts";
+import { sendEmail, sendEmailBatch } from "../_shared/resend.ts";
 import { MAX_HTML_LENGTH, collectLinks, sanitizeEmailHtml, trackLinks, wrapCustomHtml } from "../_shared/campaignHtml.ts";
 
 // Baker-authenticated only (a real signed-in user JWT, verified below) —
@@ -10,7 +10,7 @@ import { MAX_HTML_LENGTH, collectLinks, sanitizeEmailHtml, trackLinks, wrapCusto
 // (baker_manage_own_campaigns already lets a baker insert/update her own
 // rows); this function's only job is the actual send — loading the
 // campaign + her non-unsubscribed baker_contacts, sending one email per
-// recipient via Resend, and logging each outcome to baker_campaign_sends.
+// recipient via Resend (100 per batch request), and logging each outcome to baker_campaign_sends.
 //
 // Every email carries a mandatory one-click unsubscribe link
 // (baker_contacts.unsubscribe_token → the unsubscribe function) — the
@@ -181,8 +181,11 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Nobody is in this campaign's audience." }, 400);
   }
   let contacts: { id: string; email: string; unsubscribe_token: string }[] = [];
-  const pageSize = 300;
-  for (let i = 0; i < (audienceIds ? audienceIds.length : 1); i += pageSize) {
+  // Paged: ids 300 at a time (they go in the URL), or everyone 1,000 at a
+  // time (the API returns at most 1,000 rows per request).
+  const pageSize = audienceIds ? 300 : 1000;
+  for (let i = 0; ; i += pageSize) {
+    if (audienceIds && i >= audienceIds.length) break;
     let q = db.from("baker_contacts")
       .select("id, email, unsubscribe_token")
       .eq("user_id", bakerId)
@@ -192,8 +195,11 @@ Deno.serve(async (req: Request) => {
       // one-click unsubscribe.
       .or("marketing_consent.is.null,marketing_consent.eq.true");
     if (audienceIds) q = q.in("id", audienceIds.slice(i, i + pageSize));
-    const { data } = await q;
+    else q = q.order("id").range(i, i + pageSize - 1);
+    const { data, error } = await q;
+    if (error) return json({ error: "Couldn't load your contacts. Please try again." }, 500);
     contacts = contacts.concat(data ?? []);
+    if (!audienceIds && (data ?? []).length < pageSize) break;
   }
   if (contacts.length === 0) {
     return json({ error: "No subscribed contacts to send to." }, 400);
@@ -208,10 +214,17 @@ Deno.serve(async (req: Request) => {
 
   // One row per email up front — each gets the track_token its open image
   // and button carry (campaign-track).
-  const { data: rows, error: rowsErr } = await db.from("baker_campaign_sends")
-    .insert(contacts.map((c) => ({ campaign_id: campaignId, contact_id: c.id, email: c.email, status: "pending" })))
-    .select("id, contact_id, track_token");
-  if (rowsErr || !rows) {
+  // In chunks, so no single insert (or its returned rows) hits the API's row cap.
+  let rows: { id: string; contact_id: string; track_token: string }[] = [];
+  let rowsErr: unknown = null;
+  for (let i = 0; i < contacts.length && !rowsErr; i += 500) {
+    const { data, error } = await db.from("baker_campaign_sends")
+      .insert(contacts.slice(i, i + 500).map((c) => ({ campaign_id: campaignId, contact_id: c.id, email: c.email, status: "pending" })))
+      .select("id, contact_id, track_token");
+    if (error || !data) rowsErr = error ?? "no rows";
+    else rows = rows.concat(data);
+  }
+  if (rowsErr) {
     await db.from("baker_campaigns").update({ status: "failed", updated_at: new Date().toISOString() }).eq("id", campaignId);
     return json({ error: "Couldn't start sending. Please try again." }, 500);
   }
@@ -221,25 +234,35 @@ Deno.serve(async (req: Request) => {
   let sentCount = 0;
   let failedCount = 0;
 
-  for (const contact of contacts) {
-    const row = rowFor.get(contact.id);
-    const unsubscribeUrl = `${SUPABASE_URL}/functions/v1/unsubscribe?token=${contact.unsubscribe_token}`;
-    const html = emailHtml(unsubscribeUrl, row ? { token: row.track_token, base: trackBase } : null);
-    const result = await sendEmail({
-      from: identity.from,
-      reply_to: identity.reply_to,
-      to: contact.email,
-      subject: sanitizeDisplayName(campaign.subject) || "Update",
-      html,
-    });
-    if (row) {
-      await db.from("baker_campaign_sends").update({
-        status: result.ok ? "sent" : "failed",
-        sent_at: result.ok ? new Date().toISOString() : null,
-        error: result.ok ? null : (result.error ?? null),
-      }).eq("id", row.id);
+  // 100 per request (Resend's batch endpoint), each with its own unsubscribe
+  // link and tracking token; statuses saved per batch.
+  const subject = sanitizeDisplayName(campaign.subject) || "Update";
+  for (let i = 0; i < contacts.length; i += 100) {
+    const chunk = contacts.slice(i, i + 100);
+    const results = await sendEmailBatch(chunk.map((contact) => {
+      const row = rowFor.get(contact.id);
+      const unsubscribeUrl = `${SUPABASE_URL}/functions/v1/unsubscribe?token=${contact.unsubscribe_token}`;
+      return {
+        from: identity.from,
+        reply_to: identity.reply_to,
+        to: contact.email,
+        subject,
+        html: emailHtml(unsubscribeUrl, row ? { token: row.track_token, base: trackBase } : null),
+      };
+    }));
+    const okIds: string[] = [];
+    for (let j = 0; j < chunk.length; j++) {
+      const row = rowFor.get(chunk[j].id);
+      const r = results[j];
+      if (r?.ok) { sentCount++; if (row) okIds.push(row.id); continue; }
+      failedCount++;
+      if (row) {
+        await db.from("baker_campaign_sends").update({ status: "failed", error: r?.error ?? null }).eq("id", row.id);
+      }
     }
-    if (result.ok) sentCount++; else failedCount++;
+    if (okIds.length) {
+      await db.from("baker_campaign_sends").update({ status: "sent", sent_at: new Date().toISOString() }).in("id", okIds);
+    }
   }
 
   await db.from("baker_campaigns").update({
