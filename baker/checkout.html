@@ -507,6 +507,7 @@
             // promotion server-side (never trusting a client discount).
             price_from: (i.originalPrice != null ? i.originalPrice : i.price),
             listing_kind: i.listingKind, pickup_date: i.dropDate || null,
+            chosen_preorder_date: i.chosenPreorderDate || null,
             // Assorted box: the chosen size, priced server-side.
             tier_id: i.isAssortedBox ? (i.tierId || null) : null
           };

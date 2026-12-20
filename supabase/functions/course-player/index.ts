@@ -263,7 +263,13 @@ Deno.serve(async (req: Request) => {
           ? await stripe.invoices.retrieve(typeof sub.latest_invoice === "string" ? sub.latest_invoice : sub.latest_invoice.id, {}, { stripeAccount: acct })
           : null;
         if (inv?.payment_intent && inv.amount_paid > 0) {
-          await stripe.refunds.create({ payment_intent: typeof inv.payment_intent === "string" ? inv.payment_intent : inv.payment_intent.id }, { stripeAccount: acct });
+          const piId = typeof inv.payment_intent === "string" ? inv.payment_intent : inv.payment_intent.id;
+          // Bakeri's fee goes back too — this membership never happened.
+          const pi = await stripe.paymentIntents.retrieve(piId, {}, { stripeAccount: acct });
+          await stripe.refunds.create(
+            { payment_intent: piId, ...((pi.application_fee_amount ?? 0) > 0 ? { refund_application_fee: true } : {}) },
+            { stripeAccount: acct },
+          );
         }
       } catch (err) {
         console.error("club over limit — cancel/refund failed:", sub.id, err);

@@ -224,11 +224,13 @@ Deno.serve(async (req: Request) => {
   // Past this point the charge is confirmed real. Only a genuine stock
   // shortfall (caught atomically below) falls back to a refund — anything
   // else the buyer already paid for should still be delivered/recorded.
+  const feeTaken = !!connectedAccountId && (intent.application_fee_amount ?? 0) > 0;
   async function refundAndFail(errorMessage: string) {
     let refunded = false;
     try {
+      // Bakeri's fee goes back too — this sale never happened.
       await stripe.refunds.create(
-        { payment_intent: payment_intent_id },
+        { payment_intent: payment_intent_id, ...(feeTaken ? { refund_application_fee: true } : {}) },
         connectedAccountId ? { stripeAccount: connectedAccountId } : undefined
       );
       refunded = true;

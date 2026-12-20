@@ -208,7 +208,7 @@ Deno.serve(async (req: Request) => {
   // create-payment-intent made for this was a direct charge on that baker's
   // own connected account — verification must target the same account.
   // Never trust the client alone on payment success.
-  let intent: { status: string; metadata?: Record<string, string> } = { status: "succeeded", metadata: {} };
+  let intent: { status: string; metadata?: Record<string, string>; application_fee_amount?: number | null } = { status: "succeeded", metadata: {} };
   if (!freeOrder) try {
     intent = connectedAccountId
       ? await stripe.paymentIntents.retrieve(payment_intent_id, { stripeAccount: connectedAccountId })
@@ -228,12 +228,14 @@ Deno.serve(async (req: Request) => {
   // shouldn't block fulfilling one that's already been paid for. Only a
   // genuinely undeliverable file (never attached, or storage can't sign it)
   // falls back to a refund, since there's nothing left to hand over.
+  const feeTaken = !!connectedAccountId && (intent.application_fee_amount ?? 0) > 0;
   async function refundAndFail(errorMessage: string) {
     if (freeOrder) return json({ error: errorMessage + " Please try again or contact the vendor." }, 400);
     let refunded = false;
     try {
+      // Bakeri's fee goes back too — this sale never happened.
       await stripe.refunds.create(
-        { payment_intent: payment_intent_id },
+        { payment_intent: payment_intent_id, ...(feeTaken ? { refund_application_fee: true } : {}) },
         connectedAccountId ? { stripeAccount: connectedAccountId } : undefined
       );
       refunded = true;

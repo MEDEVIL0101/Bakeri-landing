@@ -176,18 +176,29 @@ function itemRecipes(item: CostingItem, byId: Map<string, CostingRecipe>, byName
   return named ? [named] : [];
 }
 
-export function ingredientAmounts(items: CostingItem[], recipes: CostingRecipe[], costs: IngredientCostRow[], listings: CostingListing[] = []): IngredientAmount[] {
-  const costMap = new Map(costs.map((c) => [ingredientKey(c.ingredient_name), c]));
+/** Finds an order item's recipes (itemRecipes) without rebuilding the lookups each time. */
+export function recipeFinder(recipes: CostingRecipe[], listings: CostingListing[]): (item: CostingItem) => CostingRecipe[] {
   const byId = new Map(recipes.map((r) => [r.id.toLowerCase(), r]));
   const byName = new Map(recipes.map((r) => [r.name.toLowerCase(), r]));
   const listingById = new Map(listings.map((l) => [l.id.toLowerCase(), l]));
   const listingByName = new Map<string, CostingListing>();
   for (const l of listings) if (!listingByName.has(l.name.toLowerCase())) listingByName.set(l.name.toLowerCase(), l);
+  return (item) => itemRecipes(item, byId, byName, listingById, listingByName);
+}
+
+/** How many times over a recipe is made for an order item: quantity ÷ yield × the
+ *  batches set from the app's Scale screen (order_items.recipe_multiplier). */
+export function itemScale(item: CostingItem, recipe: CostingRecipe): number {
+  const batches = Number(item.recipe_multiplier) > 0 ? Number(item.recipe_multiplier) : 1;
+  return scaleFactor(item.quantity, item.unit, recipe.yield_quantity, recipe.yield_unit) * batches;
+}
+
+export function ingredientAmounts(items: CostingItem[], recipes: CostingRecipe[], costs: IngredientCostRow[], listings: CostingListing[] = []): IngredientAmount[] {
+  const costMap = new Map(costs.map((c) => [ingredientKey(c.ingredient_name), c]));
+  const recipesFor = recipeFinder(recipes, listings);
   const out: IngredientAmount[] = [];
-  for (const item of items) for (const recipe of itemRecipes(item, byId, byName, listingById, listingByName)) {
-    // × batches set from the app's Scale screen (order_items.recipe_multiplier).
-    const batches = Number(item.recipe_multiplier) > 0 ? Number(item.recipe_multiplier) : 1;
-    const scale = scaleFactor(item.quantity, item.unit, recipe.yield_quantity, recipe.yield_unit) * batches;
+  for (const item of items) for (const recipe of recipesFor(item)) {
+    const scale = itemScale(item, recipe);
     for (const ing of recipe.ingredients) {
       const grams = ingredientGrams(ing) * scale;
       const count = ingredientCount(ing) * scale;

@@ -2,9 +2,8 @@
 // ingredientOrders + aggregateIngredients + IngredientsGlanceCard) — keep the
 // two in step.
 import type { BakingTask, Order } from './types';
-import { countPhrase, ingredientKey, type CostingRecipe } from './kitchen';
+import { countPhrase, ingredientKey, itemScale, recipeFinder, type CostingListing, type CostingRecipe } from './kitchen';
 
-export interface MenuRecipeLink { name: string; recipe_id: string | null; recipe_ids: string[] | null }
 export interface NeededIngredient { name: string; amounts: { amount: number; unit: string }[] }
 
 const taskOrderIds = (t: BakingTask): string[] => (t.order_ids?.length ? t.order_ids : t.order_id ? [t.order_id] : []);
@@ -30,9 +29,9 @@ export function ingredientOrders(orders: Order[], tasks: BakingTask[], start: Da
 }
 
 /** Everything the orders and tasks need, summed per ingredient in each recipe unit. */
-export function neededIngredients(orders: Order[], tasks: BakingTask[], recipes: CostingRecipe[], menu: MenuRecipeLink[]): NeededIngredient[] {
+export function neededIngredients(orders: Order[], tasks: BakingTask[], recipes: CostingRecipe[], menu: CostingListing[]): NeededIngredient[] {
   const byId = new Map(recipes.map((r) => [r.id.toLowerCase(), r]));
-  const menuByName = new Map(menu.map((m) => [m.name.trim().toLowerCase(), m]));
+  const recipesFor = recipeFinder(recipes, menu);
   const accum = new Map<string, Map<string, number>>();
   const used = new Set<string>();
   const add = (r: CostingRecipe, scale: number) => {
@@ -48,14 +47,9 @@ export function neededIngredients(orders: Order[], tasks: BakingTask[], recipes:
   for (const o of orders) {
     for (const item of o.order_items ?? []) {
       if (item.deleted_at) continue;
-      // An item's own recipe, else every recipe on the product of that name.
-      const own = item.recipe_id ? byId.get(item.recipe_id.toLowerCase()) : undefined;
-      const m = own ? undefined : menuByName.get(item.custom_name.trim().toLowerCase());
-      const ids = own ? [own.id] : m ? (m.recipe_ids?.length ? m.recipe_ids : m.recipe_id ? [m.recipe_id] : []) : [];
-      for (const id of ids) {
-        const r = byId.get(id.toLowerCase());
-        if (r && r.yield_quantity > 0) add(r, item.quantity / r.yield_quantity);
-      }
+      // Same recipes and amounts as the order's cost (kitchen.ts): every
+      // recipe on the item, batches included, dozens as 12.
+      for (const r of recipesFor(item)) add(r, itemScale(item, r));
     }
   }
   // A task's recipe, unless an order already covered it (one batch).

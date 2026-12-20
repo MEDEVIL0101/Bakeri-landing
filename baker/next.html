@@ -1408,6 +1408,7 @@
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (tier) { data.profile.__plan_paused = tier === 'none'; data.profile.__plan_basic = tier === 'basic'; return data; }, function () { return data; });
   })
+  .then(loadDaysOff)
   .then(function (data) {
     if (!data || !data.profile) {
       // Not a shop: it may be a Growth Partner's link-in-bio page (partner_pages).
@@ -5883,12 +5884,42 @@
   //   weekday     — a day of week + an explicit order-by cutoff
   //   lead_time   — ready N days after whenever the buyer orders
 
+  // Days the vendor marked off on their Schedule ('yyyy-MM-dd'): a pre-order
+  // can't be ready on one. The server checks again at checkout
+  // (_shared/preorderDates.ts — keep in step).
+  let daysOff = {};
+  function loadDaysOff(data) {
+    const listings = (data && data.listings) || [];
+    if (!data || !data.profile || !listings.some(function (l) { return l.listing_kind === 'preorder'; })) return data;
+    const from = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const ctl = window.AbortController ? new AbortController() : null;
+    const timer = ctl && setTimeout(function () { ctl.abort(); }, 2500);
+    return fetch(SUPABASE_URL + '/rest/v1/baker_unavailable_dates?select=date&user_id=eq.' + encodeURIComponent(data.profile.id) + '&date=gte.' + from,
+      { headers: { 'apikey': ANON_KEY }, signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (rows) { (rows || []).forEach(function (r) { daysOff[r.date] = true; }); }, function () {})
+      .then(function () { clearTimeout(timer); return data; });
+  }
+  function isDayOff(d) {
+    return daysOff[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')] === true;
+  }
+  // "Ready in N days" that lands on a day off moves on to the next open day:
+  // that date, or null when N days from now is already open.
+  function movedLeadDate(item) {
+    const d = new Date();
+    d.setDate(d.getDate() + (item.lead_days || 2));
+    if (!isDayOff(d)) return null;
+    for (let i = 0; i < 60 && isDayOff(d); i++) d.setDate(d.getDate() + 1);
+    d.setHours(12, 0, 0, 0);   // same value on every add, so one cart line
+    return d;
+  }
+
   function futurePreorderDates(item) {
     const raw = (item.preorder_dates && item.preorder_dates.length)
       ? item.preorder_dates
       : (item.preorder_drop_date ? [item.preorder_drop_date] : []);
     return raw.map(function (d) { return new Date(d); })
-      .filter(function (d) { return d > new Date(); })
+      .filter(function (d) { return d > new Date() && !isDayOff(d); })
       .sort(function (a, b) { return a - b; });
   }
 
@@ -5914,7 +5945,7 @@
   function resolvePreorderDate(item, chosenISO) {
     const mode = item.preorder_schedule_mode || 'fixed_dates';
     if (mode === 'weekday') return computeWeekdayReadyDate(item.preorder_weekday, item.preorder_order_cutoff_date);
-    if (mode === 'lead_time') return null;
+    if (mode === 'lead_time') return movedLeadDate(item);
     if (chosenISO) return new Date(chosenISO);
     const dates = futurePreorderDates(item);
     return dates.length ? dates[0] : null;
@@ -5923,14 +5954,16 @@
   function isPreorderClosed(item) {
     const mode = item.preorder_schedule_mode || 'fixed_dates';
     if (mode === 'weekday') {
-      return item.preorder_order_cutoff_date ? new Date() > new Date(item.preorder_order_cutoff_date) : false;
+      if (!item.preorder_order_cutoff_date) return false;
+      const ready = computeWeekdayReadyDate(item.preorder_weekday, item.preorder_order_cutoff_date);
+      return new Date() > new Date(item.preorder_order_cutoff_date) || (!!ready && isDayOff(ready));
     }
     if (mode === 'lead_time') return false;
     const raw = (item.preorder_dates && item.preorder_dates.length)
       ? item.preorder_dates
       : (item.preorder_drop_date ? [item.preorder_drop_date] : []);
     if (!raw.length) return false;
-    return raw.every(function (d) { return new Date(d) < new Date(); });
+    return raw.every(function (d) { return new Date(d) < new Date() || isDayOff(new Date(d)); });
   }
 
   function formatDateShort(d) { return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
@@ -5987,6 +6020,8 @@
         return ready ? 'Ready ' + formatDateShort(ready) : 'Order ahead';
       }
       if (mode === 'lead_time') {
+        const moved = movedLeadDate(item);
+        if (moved) return 'Ready ' + formatDateShort(moved);
         const n = item.lead_days || 2;
         return 'Ready in ' + n + ' day' + (n === 1 ? '' : 's');
       }

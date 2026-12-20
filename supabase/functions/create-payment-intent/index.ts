@@ -8,6 +8,7 @@ import { friendlyStripeError } from "../_shared/stripeErrors.ts";
 import { currencyForCountry } from "../_shared/currency.ts";
 import { resolvePromotions, type BaseLine } from "../_shared/promotions.ts";
 import { addonPrices } from "../_shared/addon.ts";
+import { PREORDER_COLS, dayOffError, loadDaysOff } from "../_shared/preorderDates.ts";
 import { shippingCentsFor, countryCode, ShippingError } from "../_shared/shipping.ts";
 
 const stripe = getStripeClient();
@@ -30,6 +31,8 @@ interface CartItemPayload {
   price_from: number;
   listing_kind: "ready_now" | "preorder" | "custom" | "digital" | "physical";
   pickup_date?: string | null;
+  // The date the buyer picked on a pre-order with several (baker_unavailable_dates check).
+  chosen_preorder_date?: string | null;
   // A picked listing_variants row (see AddEditMenuItemView's Variants
   // toggle) — only ever set for a digital/physical item with has_variants.
   // price_from is NOT trusted for these; the real charge uses the
@@ -336,7 +339,7 @@ Deno.serve(async (req: Request) => {
       );
       const { data: pickupItems, error: pickupItemsErr } = await supabase
         .from("menu_items")
-        .select("id, name, listing_kind, is_listed_in_marketplace, default_price, marketplace_price_from")
+        .select(`id, user_id, name, listing_kind, is_listed_in_marketplace, default_price, marketplace_price_from, ${PREORDER_COLS}`)
         .in("id", pickupCartItems.map((i) => i.listing_id));
 
       const itemsById = new Map((pickupItems ?? []).map((d) => [d.id, d]));
@@ -351,6 +354,9 @@ Deno.serve(async (req: Request) => {
         list.push(v);
         variantsByItemId.set(v.menu_item_id, list);
       });
+      // Pre-orders can't land on a day the vendor marked off.
+      const preorderVendor = (pickupItems ?? []).find((d) => d.listing_kind === "preorder")?.user_id;
+      const daysOff = preorderVendor ? await loadDaysOff(supabase, preorderVendor) : new Set<string>();
       // Assorted boxes are priced by the chosen size, not the listing's base price.
       const tierIds = pickupCartItems.map((i) => i.tier_id).filter(Boolean) as string[];
       const { data: tierRows } = tierIds.length
@@ -370,6 +376,10 @@ Deno.serve(async (req: Request) => {
         }
         if (!pickupItem.is_listed_in_marketplace) {
           throw new ValidationError(`"${pickupItem.name}" is no longer available.`);
+        }
+        if (pickupItem.listing_kind === "preorder") {
+          const offErr = dayOffError(pickupItem, cartItem.chosen_preorder_date, daysOff);
+          if (offErr) throw new ValidationError(offErr);
         }
         if (cartItem.tier_id) {
           const tier = tiersById.get(cartItem.tier_id);

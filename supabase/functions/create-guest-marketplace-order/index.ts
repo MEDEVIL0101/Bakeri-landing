@@ -7,6 +7,7 @@ import { sendBakerOrderEmail } from "../_shared/bakerOrderEmail.ts";
 import { resolveBakerEmail } from "../_shared/bakerEmail.ts";
 import { logNotification } from "../_shared/notificationLog.ts";
 import { resolvePromotions, redeemPromoCode } from "../_shared/promotions.ts";
+import { computeWeekdayReadyDate, dayOffError, isDayOff, leadTimeReadyDate, loadDaysOff, matchingStoredDate } from "../_shared/preorderDates.ts";
 
 // Public, unauthenticated endpoint for baker/checkout.html — records a
 // guest's already-paid marketplace purchase (one or more ready_now/preorder
@@ -119,37 +120,7 @@ type CartLine = {
 // Never trust a client-supplied due date beyond "which fixed_dates candidate
 // they picked" — weekday/lead_time due dates are always computed here. ──
 
-function computeWeekdayReadyDate(weekday: number, cutoffISO: string): string | null {
-  const cutoff = new Date(cutoffISO);
-  if (isNaN(cutoff.getTime())) return null;
-  let date = new Date(cutoff.getTime() + 86400000);
-  for (let i = 0; i < 7; i++) {
-    // JS Date#getDay(): 0=Sunday...6=Saturday; Swift Calendar .weekday: 1=Sunday...7=Saturday.
-    if (date.getDay() + 1 === weekday) return date.toISOString();
-    date = new Date(date.getTime() + 86400000);
-  }
-  return null;
-}
-
-// Matches by timestamp, not exact string equality — the client re-derives
-// its chosen date via JS `Date#toISOString()` (always ".000Z", 3-digit ms)
-// while preorder_dates as stored/returned by Postgres often has no
-// milliseconds component at all (e.g. "2026-08-06T06:55:45Z"). Those two
-// strings represent the identical instant but never string-match, so the
-// old `dates.includes(chosenPreorderDate)` check failed every multi-date
-// preorder checkout — confirmed live 2026-08-05 (Sweet Southern, "Dutch
-// crunch Bread"): payment succeeded, this rejected it, failAndRelease
-// correctly refunded/canceled the hold, but the baker never got an order.
-// Returns the original stored string (not the client's) so callers keep
-// getting the canonical value.
-function matchingStoredDate(dates: string[], chosen: string | undefined): string | undefined {
-  if (!chosen) return undefined;
-  const chosenTime = new Date(chosen).getTime();
-  if (isNaN(chosenTime)) return undefined;
-  return dates.find((d) => new Date(d).getTime() === chosenTime);
-}
-
-function resolveDueDate(item: Record<string, unknown>, chosenPreorderDate?: string): string {
+function resolveDueDate(item: Record<string, unknown>, daysOff: Set<string>, chosenPreorderDate?: string): string {
   const nextDay = new Date(Date.now() + 86400000).toISOString();
   if (item.listing_kind !== "preorder") return nextDay;
 
@@ -162,13 +133,13 @@ function resolveDueDate(item: Record<string, unknown>, chosenPreorderDate?: stri
   }
   if (mode === "lead_time") {
     const days = (item.lead_days as number | null) ?? 2;
-    return new Date(Date.now() + days * 86400000).toISOString();
+    return leadTimeReadyDate(days, daysOff);
   }
   // fixed_dates
   const dates = Array.isArray(item.preorder_dates) ? (item.preorder_dates as string[]) : [];
   const matched = dates.length > 1 ? matchingStoredDate(dates, chosenPreorderDate) : undefined;
   if (matched) return matched;
-  if (dates.length >= 1) return dates[0];
+  if (dates.length >= 1) return dates.find((d) => !isDayOff(d, daysOff)) ?? dates[0];
   return (item.preorder_drop_date as string | null) ?? nextDay;
 }
 
@@ -267,7 +238,12 @@ Deno.serve(async (req: Request) => {
     try {
       const current = await stripe.paymentIntents.retrieve(payment_intent_id, stripeOpts);
       if (current.status === "succeeded") {
-        await stripe.refunds.create({ payment_intent: payment_intent_id }, stripeOpts);
+        // Bakeri's fee goes back too — this order never happened.
+        const feeTaken = !!stripeOpts && (current.application_fee_amount ?? 0) > 0;
+        await stripe.refunds.create(
+          { payment_intent: payment_intent_id, ...(feeTaken ? { refund_application_fee: true } : {}) },
+          stripeOpts
+        );
       } else if (current.status !== "canceled") {
         await stripe.paymentIntents.cancel(payment_intent_id, stripeOpts);
       }
@@ -354,6 +330,9 @@ Deno.serve(async (req: Request) => {
   }
 
   const menuItemsById = new Map(menuItems.map((m) => [m.id, m]));
+  // Days the vendor marked off on their Schedule. create-payment-intent has
+  // already refused these before charging; this covers a day marked off since.
+  const daysOff = menuItems.some((m) => m.listing_kind === "preorder") ? await loadDaysOff(db, baker_id) : new Set<string>();
   const boxItemIds = menuItems.filter((m) => m.is_assorted_box).map((m) => m.id);
 
   // Per-date capacity — fixed_dates preorder items only, and only when the
@@ -458,6 +437,8 @@ Deno.serve(async (req: Request) => {
       }
     }
     if (item.listing_kind === "preorder") {
+      const offErr = dayOffError(item, line.chosen_preorder_date, daysOff);
+      if (offErr) return await failAndRelease(offErr);
       const mode = item.preorder_schedule_mode || "fixed_dates";
       const now = Date.now();
       if (mode === "weekday") {
@@ -527,7 +508,7 @@ Deno.serve(async (req: Request) => {
     // the same listing on different dates (see resolveDueDate/baker/index.html),
     // so this rides on each order_item rather than only the order's own
     // due_date/scheduled_pickup_date (which stays the earliest across lines).
-    const preorderDate = item.listing_kind === "preorder" ? resolveDueDate(item, line.chosen_preorder_date) : null;
+    const preorderDate = item.listing_kind === "preorder" ? resolveDueDate(item, daysOff, line.chosen_preorder_date) : null;
     return {
       item, quantity: line.quantity, pricePerUnit: priceFrom,
       tierLabel: null as string | null, variantBreakdown: null as { name: string; quantity: number }[] | null,
@@ -582,7 +563,7 @@ Deno.serve(async (req: Request) => {
   // line — see resolveDueDate) — a mixed ready-now/preorder cart is due on
   // the soonest commitment the baker actually made.
   const dueDates = cartLines.map((line) =>
-    resolveDueDate(menuItemsById.get(line.menu_item_id)!, line.chosen_preorder_date)
+    resolveDueDate(menuItemsById.get(line.menu_item_id)!, daysOff, line.chosen_preorder_date)
   );
   const dueDate = dueDates.sort()[0];
   const hasPreorderLine = lines.some((l) => l.item.listing_kind === "preorder");

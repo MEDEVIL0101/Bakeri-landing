@@ -274,11 +274,13 @@ Deno.serve(async (req: Request) => {
   // charge for both legs, any failure that can't be worked around refunds
   // the WHOLE thing — same all-or-nothing contract the single-kind
   // functions use, just covering both legs at once instead of one.
+  const feeTaken = !!connectedAccountId && (intent.application_fee_amount ?? 0) > 0;
   async function refundAndFail(errorMessage: string) {
     let refunded = false;
     try {
+      // Bakeri's fee goes back too — this sale never happened.
       await stripe.refunds.create(
-        { payment_intent: payment_intent_id },
+        { payment_intent: payment_intent_id, ...(feeTaken ? { refund_application_fee: true } : {}) },
         connectedAccountId ? { stripeAccount: connectedAccountId } : undefined
       );
       refunded = true;
