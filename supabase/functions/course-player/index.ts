@@ -278,6 +278,8 @@ Deno.serve(async (req: Request) => {
     const token = new URL(url).searchParams.get("t")!;
     await db.from("course_enrollments").update({
       stripe_subscription_id: sub.id, paid_through: new Date(sub.current_period_end * 1000).toISOString(),
+      // club-renewal-emails looks for the next payment from here.
+      renewal_check_after: new Date(sub.current_period_end * 1000).toISOString(),
       cancel_at: null, revoked_at: null,
     }).eq("access_token", token);
     await sendLink(db, item.id, email);

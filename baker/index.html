@@ -1008,7 +1008,7 @@
   <span id="footer-copy"></span>
   <span id="footer-cur"></span>
   <a href="https://bakeriapp.com/privacy-policy.html">Privacy</a>
-  <a class="made" href="https://bakeriapp.com">Made with Bakeri</a>
+  <a class="made" id="made-with" href="https://bakeriapp.com/?utm_source=storefront&amp;utm_medium=footer">Made with Bakeri</a>
 </footer>
 
 <div id="sf-cartbar" class="hidden">
@@ -1598,6 +1598,7 @@
     if (!planBasic) {
       renderEmailCapture(p);
       renderReferralCard();
+      renderMadeLink();
       renderOfferCards();
       renderSpaceSections();
       renderMemberLogin();
@@ -3616,6 +3617,26 @@
       el.classList.toggle('shake', cfg.shake === true);
       el.classList.toggle('hidden', !!cfg.hidden);
     });
+  }
+
+  // "Made with Bakeri" footer link: tagged so its visits can be counted per
+  // shop, and carrying the vendor's referral code so they earn from anyone
+  // who joins through it (no code: no active plan, or switched off by us).
+  let madeLinkDone = false;
+  function renderMadeLink() {
+    if (madeLinkDone || isPreviewMode || !profile || !profile.id) return;
+    madeLinkDone = true;
+    const a = document.getElementById('made-with');
+    const base = 'https://bakeriapp.com/?utm_source=storefront&utm_medium=footer' +
+      (profile.profile_slug ? '&utm_campaign=' + encodeURIComponent(profile.profile_slug) : '');
+    a.href = base;
+    fetch(SUPABASE_URL + '/rest/v1/rpc/storefront_footer_code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': ANON_KEY, 'Authorization': 'Bearer ' + ANON_KEY },
+      body: JSON.stringify({ p_profile_id: profile.id })
+    }).then(function (r) { return r.ok ? r.json() : null; }).then(function (code) {
+      if (typeof code === 'string' && code) a.href = base + '&ref=' + encodeURIComponent(code);
+    }).catch(function () {});
   }
 
   function renderReferralCard() {

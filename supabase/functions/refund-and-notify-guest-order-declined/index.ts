@@ -120,7 +120,14 @@ Deno.serve(async (req: Request) => {
     if (intent) {
       if (intent.status === "succeeded") {
         try {
-          await stripe.refunds.create({ payment_intent: order.payment_intent_id }, stripeOpts);
+          // Pre-orders are charged at checkout, so a declined or timed-out one
+          // lands here: give Bakeri's fee back to the baker too (same as
+          // cancel-order). Only when a fee was taken — Creator Pro has none.
+          const feeTaken = !!stripeOpts && (intent.application_fee_amount ?? 0) > 0;
+          await stripe.refunds.create(
+            { payment_intent: order.payment_intent_id, ...(feeTaken ? { refund_application_fee: true } : {}) },
+            stripeOpts
+          );
           refunded = true;
         } catch (err: unknown) {
           // deno-lint-ignore no-explicit-any
