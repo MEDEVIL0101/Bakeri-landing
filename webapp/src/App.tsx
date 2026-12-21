@@ -48,6 +48,7 @@ import { PartnerLoginPage, PartnerWelcomePage } from './partner/PartnerAuth';
 import { PartnerShell } from './partner/PartnerShell';
 import { PartnerGuidelinesPage, PartnerLinksPage, PartnerOutreachPage, PartnerOverviewPage, PartnerPayoutsPage, PartnerReferralsPage } from './partner/PartnerPages';
 import { PartnerLinkPage } from './partner/PartnerLinkPage';
+import { useFreshBuild } from './lib/freshness';
 
 /** Signed in, nothing else — the plan picker and welcome page sit here. */
 function RequireSession() {
@@ -113,9 +114,12 @@ function RequireVendor() {
   return <TimerProvider><ScreenTracker /><AppShell><Outlet /></AppShell></TimerProvider>;
 }
 
+function FreshBuild() { useFreshBuild(); return null; }
+
 export default function App() {
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+      <FreshBuild />
       <ToastProvider>
         <AuthProvider>
           <Routes>

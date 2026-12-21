@@ -14,7 +14,7 @@ import { isBasic } from '../../lib/plans';
 import { blocksFromRow, uploadContentImage } from '../../lib/contentBlocks';
 import { loadFeaturedCard, setFeaturedCard } from '../../lib/sections';
 import { closeSpace } from '../../lib/courses';
-import { ContentBlocksField, ContentBlocksPreview } from '../../components/ContentBlocksEditor';
+import { ContentBlocksField } from '../../components/ContentBlocksEditor';
 import { ListingPhotoFocus } from '../../components/ListingPhotoFocus';
 import { ListingPreviewModal } from '../../components/ListingPreviewModal';
 import { loadListingFocus, saveListingFocus, type FocusPoint } from '../../lib/storefront';
@@ -680,9 +680,10 @@ export function MenuItemEditorPage() {
             )}
           </Card>
 
-          {d.content_blocks.length > 0 && (
-            <Card title="Product page preview">
-              <ContentBlocksPreview blocks={d.content_blocks} />
+          {id && existing && (
+            <Card title="Preview">
+              <p className="muted small" style={{ marginTop: 0 }}>See this listing exactly as a visitor to your storefront will — before it goes live.</p>
+              <Button type="button" variant="secondary" onClick={() => setShowPreview(true)}>Preview this listing</Button>
             </Card>
           )}
 
