@@ -16,6 +16,7 @@ import { loadFeaturedCard, setFeaturedCard } from '../../lib/sections';
 import { closeSpace } from '../../lib/courses';
 import { ContentBlocksField, ContentBlocksPreview } from '../../components/ContentBlocksEditor';
 import { ListingPhotoFocus } from '../../components/ListingPhotoFocus';
+import { ListingPreviewModal } from '../../components/ListingPreviewModal';
 import { loadListingFocus, saveListingFocus, type FocusPoint } from '../../lib/storefront';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -83,6 +84,7 @@ export function MenuItemEditorPage() {
   const newType = new URLSearchParams(location.search).get('type');
 
   const [draft, setDraft] = useState<MenuDraft | null>(null);
+  const [showPreview, setShowPreview] = useState(false);
   const [image, setImage] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [digitalFile, setDigitalFile] = useState<File | null>(null);
@@ -222,6 +224,7 @@ export function MenuItemEditorPage() {
       title={id ? d.name || 'Edit listing' : formListing ? 'New custom order form' : `New ${kindLabel.toLowerCase()} listing`}
       subtitle={<span className="kind-pill">{formListing ? 'Custom order form' : kindLabel}</span>}
       actions={<>
+        {id && existing && <Button type="button" variant="secondary" onClick={() => setShowPreview(true)}>Preview this listing</Button>}
         {id && existing?.is_listed_in_marketplace && profile?.profile_slug && (
           <Button type="button" variant="secondary" onClick={() => copyLink(listingShareURL(profile.profile_slug!, existing.id))}>Copy link</Button>
         )}
@@ -250,7 +253,7 @@ export function MenuItemEditorPage() {
   if (formListing) {
     return (
       <form className="page" onSubmit={submit}>
-        {header}
+        {header}{showPreview && id && <ListingPreviewModal listingId={id} onClose={() => setShowPreview(false)} />}
         {error && <ErrorBanner message={error} />}
         <div className="detail-grid">
           <div className="stack-lg">
@@ -299,7 +302,7 @@ export function MenuItemEditorPage() {
 
   return (
     <form className="page" onSubmit={submit}>
-      {header}
+      {header}{showPreview && id && <ListingPreviewModal listingId={id} onClose={() => setShowPreview(false)} />}
       {error && <ErrorBanner message={error} />}
 
       <div className="detail-grid">

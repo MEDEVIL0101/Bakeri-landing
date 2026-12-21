@@ -122,18 +122,18 @@ export function CourseBuilderPage() {
             <button className={tab === 'community' ? 'active' : ''} onClick={() => setTab('community')}>Community</button>
             <button className={tab === 'students' ? 'active' : ''} onClick={() => setTab('students')}>{W.people}</button>
           </div>
-          <Button variant="secondary" onClick={() => setShowListingPreview(true)}>Preview listing</Button>
+          <Button variant="secondary" onClick={() => setShowListingPreview(true)}>Preview this listing</Button>
           <a className="btn btn-secondary" href={ownerURL} target="_blank" rel="noreferrer"><span>Preview as a {W.person} ↗</span></a>
         </div>
       }
     />
   );
   const listingPreview = showListingPreview && (
-    <ListingPreviewModal listingId={item.id} live={!!item.is_listed_in_marketplace} onClose={() => setShowListingPreview(false)} />
+    <ListingPreviewModal listingId={item.id} onClose={() => setShowListingPreview(false)} />
   );
   const steps = [
     { done: modules.length > 0 && lessonCount > 0, label: `Add your first ${W.lesson.toLowerCase()}`, hint: club ? 'Resources members get: guides, videos, recipes, files.' : 'A module is a section; lessons go inside it.' },
-    { done: false, label: 'Preview your listing', hint: 'See exactly how it will look on your storefront, before it goes live.', onClick: () => setShowListingPreview(true) },
+    { done: false, label: 'Preview this listing', hint: 'See it exactly as a visitor to your storefront will, before it goes live.', onClick: () => setShowListingPreview(true) },
     { done: !!item.is_listed_in_marketplace, label: 'List it on your storefront', hint: 'It gets its own card on your page, with the join/buy button.', to: `/menu/${id}` },
     { done: false, label: `Preview it as a ${W.person}`, hint: 'See exactly what buyers get, before anyone has paid.', href: ownerURL },
   ];

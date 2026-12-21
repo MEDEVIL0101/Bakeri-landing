@@ -1321,7 +1321,7 @@
     try { sendVisitEvent(event, ref); } catch (e) {}
   }
   function sendVisitEvent(event, ref) {
-    if (isPreviewMode || !resolvedBakerId) return;
+    if (isPreviewMode || listingPreviewMode || !resolvedBakerId) return;
     const selfKey = 'bakeri_self_' + resolvedBakerId;
     try {
       if (new URLSearchParams(location.search).get('self') === '1') localStorage.setItem(selfKey, '1');
@@ -1370,16 +1370,13 @@
     profile = payload.profile;
     resolvedBakerId = profile.id || 'preview';
     render(profile, payload.listings || [], payload.faqs || [], payload.links || []);
-    // Listing preview (web app course page, 2026-12-21): open one listing's
-    // product page exactly as shoppers will see it — live or not yet live.
-    if (payload.open_listing_id) {
-      const it = (payload.listings || []).find(function (l) { return l.id === payload.open_listing_id; });
-      if (it) { listingPreviewMode = true; openItemSheet(it); }
-    }
   };
-  // In a listing preview nothing can be bought: both buy buttons explain instead.
-  let listingPreviewMode = false;
-  if (isPreviewMode) {
+  // Listing preview (2026-12-21): ?preview_item=<listing id> is the real
+  // storefront, loaded exactly as a visitor gets it, with that listing opened
+  // on top as if tapped — even before it's live. Owner only (their Bakeri
+  // sign-in on this browser); nothing can be bought and no visit is counted.
+  const listingPreviewMode = !isPreviewMode && !!params.get('preview_item');
+  {
     document.addEventListener('click', function (e) {
       if (!listingPreviewMode) return;
       const b = e.target.closest && e.target.closest('#item-sheet-cta, #item-sheet-cta2');
@@ -1455,7 +1452,7 @@
     render(profile, data.listings || [], data.faqs || [], data.links || []);
     lastCartSize = cartSize();
     trackVisit('page_view');
-    openSharedItemFromURL();
+    if (!openPreviewItemFromURL()) openSharedItemFromURL();
     if (isCleanRedirect && slug && window.history && window.history.replaceState) {
       // Keep a shared product's ?item= on the clean URL.
       window.history.replaceState(null, '', '/' + slug + (params.get('item') ? '?item=' + encodeURIComponent(params.get('item')) : ''));
@@ -4702,7 +4699,7 @@
     return allListings.find(function (l) { return String(l.id).toLowerCase().replace(/-/g, '').indexOf(c) === 0; }) || null;
   }
   function setItemInAddressBar(item) {
-    if (isPreviewMode || !window.history || !window.history.replaceState) return;
+    if (isPreviewMode || listingPreviewMode || !window.history || !window.history.replaceState) return;
     try {
       const u = new URL(window.location.href);
       if (item) u.searchParams.set('item', itemShareCode(item)); else u.searchParams.delete('item');
@@ -4720,6 +4717,32 @@
     const done = function () { showToast('Link copied'); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { window.prompt('Copy this link:', url); });
     else window.prompt('Copy this link:', url);
+  }
+  function openPreviewItemFromURL() {
+    const id = String(params.get('preview_item') || '').trim().toLowerCase();
+    if (!listingPreviewMode || !id) return false;
+    const bar = document.createElement('div');
+    bar.setAttribute('role', 'status');
+    bar.style.cssText = 'position:fixed;z-index:2147483000;top:10px;left:50%;transform:translateX(-50%);max-width:calc(100% - 24px);' +
+      'background:#1a130f;color:#fff;font:600 13px/1.3 system-ui,-apple-system,sans-serif;padding:9px 16px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25);text-align:center;';
+    bar.textContent = 'Loading preview…';
+    document.body.appendChild(bar);
+    let jwt = null;
+    try { const raw = JSON.parse(localStorage.getItem('sb-aqhebjxaynvtvurwedrl-auth-token') || 'null'); jwt = raw && raw.access_token; } catch (e) {}
+    if (!jwt) { bar.textContent = 'Sign in to Bakeri in this browser to preview your listings.'; return true; }
+    fetch(SUPABASE_URL + '/rest/v1/rpc/get_listing_preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: ANON_KEY, Authorization: 'Bearer ' + jwt },
+      body: JSON.stringify({ p_menu_item_id: id })
+    }).then(function (r) { return r.ok ? r.json() : null; }).then(function (res) {
+      if (!res || !res.listing) { bar.textContent = 'Only the shop owner can preview this listing. Sign in to Bakeri and try again.'; return; }
+      const live = allListings.find(function (l) { return String(l.id).toLowerCase() === id; });
+      const item = live || res.listing;
+      item.__preview_outline = res.outline || [];
+      bar.textContent = live ? 'Preview · This listing is live on your storefront' : 'Preview · Not live yet — only you can see this listing';
+      openItemSheet(item);
+    }).catch(function () { bar.textContent = 'Couldn’t load the preview. Check your connection and try again.'; });
+    return true;
   }
   function openSharedItemFromURL() {
     const code = params.get('item');
