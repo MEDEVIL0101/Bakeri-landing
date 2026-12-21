@@ -1616,9 +1616,13 @@ button.block-row:hover, .block-open:hover .row-title { border-color: var(--ink);
 /* A content checklist (ul.check) must not pick up the global .check checkbox-row flex layout. */
 .cb-preview ul.check { display: block; }
 
-/* Course & club cards (2026-12-21): the listing's own photo at its own shape
-   (no 16:7 crop), and the actions stacked in order of importance. */
-.cx-grid { align-items: start; }
-.cx-cover.has-img { display: block; aspect-ratio: auto; }
-.cx-cover-img { display: block; width: 100%; height: auto; }
-.cx-card .sp-actions { grid-template-columns: 1fr; }
+/* Course & club cards (2026-12-21). Every card is identical in size: the
+   listing's photo in the storefront's 16:9 course frame, a fixed two-line
+   title, and the actions in two columns — Edit (left) and Manage (right). */
+.cx-cover { aspect-ratio: 16 / 9; }
+.cx-cover.has-img { display: block; overflow: hidden; }
+.cx-cover-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cx-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: calc(2 * 1.25em); }
+.cx-card .sp-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto; grid-auto-flow: column; }
+.cx-card .sp-actions .btn-primary { grid-column: auto; }
+.cx-card .sp-actions .btn { min-width: 0; padding-left: 8px; padding-right: 8px; font-size: 13.5px; white-space: nowrap; }

@@ -79,7 +79,7 @@ export function SpaceCard({ item, st }: { item: any; st?: CommunityStats & { les
         {st && st.fresh > 0 && <span className="cx-new">{st.fresh} new</span>}
       </Link>
       <div className="cx-body">
-        <h3 className="cx-title">{item.name}</h3>
+        <h3 className="cx-title" title={item.name}>{item.name}</h3>
         <div className="cx-meta">
           <span className={item.is_listed_in_marketplace ? '' : 'cx-warn'}>{item.is_listed_in_marketplace ? 'On your storefront' : 'Not on your storefront'}</span>
         </div>
@@ -90,7 +90,7 @@ export function SpaceCard({ item, st }: { item: any; st?: CommunityStats & { les
         </div>
         <div className="sp-actions">
           <Link className="btn btn-primary" to={`/menu/${item.id}`}><span>Edit {item.is_club ? 'club' : 'course'} listing</span></Link>
-          <Link className="btn btn-secondary" to={`/menu/${item.id}/course`}><span>Edit {item.is_club ? 'library' : 'course content'}</span></Link>
+          <Link className="btn btn-primary" to={`/menu/${item.id}/course`}><span>Edit {item.is_club ? 'library' : 'course content'}</span></Link>
           <Link className="btn btn-secondary" to={`/menu/${item.id}/course?tab=students`}><span>Manage {item.is_club ? 'members' : 'students'}</span></Link>
           <Link className="btn btn-secondary" to={`/communities/${item.id}`}><span>Manage community{st && st.fresh ? ` · ${st.fresh} new` : ''}</span></Link>
         </div>
