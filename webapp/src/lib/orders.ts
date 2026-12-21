@@ -41,6 +41,12 @@ export function isStorefrontOrder(o: Order): boolean {
   return o.order_source === 'marketplace';
 }
 
+/** A sale from the platform the vendor used before Bakeri (e.g. Stan), brought in
+ *  as history. Counts in their own Finances, always labelled "Imported". */
+export function isImportedOrder(o: Order): boolean {
+  return o.order_source === 'import';
+}
+
 // ── Due dates on storefront quotes (mirror Order.requestedDate /
 // effectiveDueDate in the app) ──────────────────────────────────────────
 

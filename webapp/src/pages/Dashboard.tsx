@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuth, useUserId } from '../auth/AuthProvider';
 import { Badge, Card, EmptyState, ErrorBanner, Spinner, useLoad, useToast } from '../components/ui';
 import {
-  listOrders, effectiveTotal, isClosed, isStorefrontOrder, isUnacceptedQuote, needsAction, revenueReceived, statusLabel, statusTone, dueText } from '../lib/orders';
+  listOrders, effectiveTotal, isClosed, isImportedOrder, isStorefrontOrder, isUnacceptedQuote, needsAction, revenueReceived, statusLabel, statusTone, dueText } from '../lib/orders';
 import { listTasks, listUnavailableDates } from '../lib/data';
 import { listMenuItems, menuImageURL, type MenuItemFull } from '../lib/menu';
 import { formatDate, formatMoney, sameDay } from '../lib/format';
@@ -307,6 +307,7 @@ export function OrderRow({ o }: { o: Order }) {
           </span>
         </span>
         <span className="row-end">
+          {isImportedOrder(o) && <Badge tone="neutral">Imported</Badge>}
           <Badge tone={statusTone(o)}>{statusLabel(o)}</Badge>
           <span className="row-amount">{formatMoney(effectiveTotal(o))}</span>
         </span>

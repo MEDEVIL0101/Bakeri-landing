@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth, useUserId } from '../../auth/AuthProvider';
 import { planFeeRate } from '../../lib/plans';
 import { Badge, Button, Card, EmptyState, ErrorBanner, Input, PageHeader, Spinner, useLoad } from '../../components/ui';
-import { listOrders, effectiveTotal, isStorefrontOrder, revenueReceived, statusLabel, statusTone, tipAmount, tipsReceived } from '../../lib/orders';
+import { listOrders, effectiveTotal, isImportedOrder, isStorefrontOrder, revenueReceived, statusLabel, statusTone, tipAmount, tipsReceived } from '../../lib/orders';
 import { formatDate, formatMoney, toDateInput } from '../../lib/format';
 import {
   countPhrase,
@@ -113,6 +113,8 @@ function Report({ orders, recipes, costs, listings, packaging }: { orders: Order
   const paidCount = inPeriod.filter((o) => o.is_paid).length;
   // Part of revenue, shown on its own so vendors can see (and report) tip income.
   const tips = orders.reduce((t, o) => t + tipsReceived(o, s, e), 0);
+  // Sales imported from the platform used before Bakeri — part of revenue, always called out.
+  const imported = orders.filter(isImportedOrder).reduce((t, o) => t + revenueReceived(o, s, e), 0);
 
   const segments = segmentsFor(period, range).map((seg) => {
     const segOrders = inPeriod.filter((o) => { const d = new Date(o.due_date); return d >= seg.start && d < seg.end; });
@@ -153,11 +155,11 @@ function Report({ orders, recipes, costs, listings, packaging }: { orders: Order
     const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
     const lines = [
       `Bakeri financial report,${esc(rangeLabel(period, range))}`,
-      `Revenue received,${revenue.toFixed(2)}`, `Tips received (included in revenue),${tips.toFixed(2)}`, `Costs (ingredients + packaging),${cost.toFixed(2)}`, `Profit,${profit.toFixed(2)}`, `Pending,${pending.toFixed(2)}`, '',
+      `Revenue received,${revenue.toFixed(2)}`, ...(imported > 0 ? [`Imported sales (included in revenue),${imported.toFixed(2)}`] : []), `Tips received (included in revenue),${tips.toFixed(2)}`, `Costs (ingredients + packaging),${cost.toFixed(2)}`, `Profit,${profit.toFixed(2)}`, `Pending,${pending.toFixed(2)}`, '',
       'Order,Customer,Due date,Status,Total,Tip,Paid,Ingredient cost,Packaging cost,Profit,Source',
       ...listOrdersSorted.map((o) => {
         const c = totalCost(o);
-        return [o.order_name || 'Order', o.customer_name || o.buyer_display_name || '', toDateInput(o.due_date), statusLabel(o), effectiveTotal(o).toFixed(2), tipAmount(o).toFixed(2), o.is_paid ? 'Yes' : 'No', (c - packagingOf(o)).toFixed(2), packagingOf(o).toFixed(2), (effectiveTotal(o) - c).toFixed(2), isStorefrontOrder(o) ? 'Storefront' : 'Manual'].map((x) => esc(String(x))).join(',');
+        return [o.order_name || 'Order', o.customer_name || o.buyer_display_name || '', toDateInput(o.due_date), statusLabel(o), effectiveTotal(o).toFixed(2), tipAmount(o).toFixed(2), o.is_paid ? 'Yes' : 'No', (c - packagingOf(o)).toFixed(2), packagingOf(o).toFixed(2), (effectiveTotal(o) - c).toFixed(2), isStorefrontOrder(o) ? 'Storefront' : isImportedOrder(o) ? 'Imported' : 'Manual'].map((x) => esc(String(x))).join(',');
       }),
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
@@ -195,7 +197,7 @@ function Report({ orders, recipes, costs, listings, packaging }: { orders: Order
       </div>
 
       <div className="metric-grid">
-        <MetricTile active={metric === 'revenue'} onClick={() => setMetric('revenue')} label="Revenue received" value={formatMoney(revenue)} sub={`${paidCount} paid order${paidCount === 1 ? '' : 's'}${pending > 0 ? ` · ${formatMoney(pending)} pending` : ''}`} tone="1" />
+        <MetricTile active={metric === 'revenue'} onClick={() => setMetric('revenue')} label="Revenue received" value={formatMoney(revenue)} sub={`${paidCount} paid order${paidCount === 1 ? '' : 's'}${imported > 0 ? ` · ${formatMoney(imported)} imported` : ''}${pending > 0 ? ` · ${formatMoney(pending)} pending` : ''}`} tone="1" />
         <MetricTile active={metric === 'costs'} onClick={() => setMetric('costs')} label="Costs" value={hasCosts ? formatMoney(cost) : '—'} sub={hasCosts ? 'Ingredients + packaging' : 'Add ingredient prices or packaging to see costs'} tone="2" />
         <MetricTile active={metric === 'profit'} onClick={() => setMetric('profit')} label="Profit" value={formatMoney(profit)} sub={revenue > 0 ? `${Math.round((profit / revenue) * 100)}% margin` : 'Revenue minus costs'} tone="3" />
         <MetricTile active={metric === 'tips'} onClick={() => setMetric('tips')} label="Tips" value={formatMoney(tips)} sub={tips > 0 ? 'Included in revenue · 100% yours' : 'From customers who add a tip'} tone="5" />
@@ -218,7 +220,7 @@ function Report({ orders, recipes, costs, listings, packaging }: { orders: Order
                     <Link to={`/orders/${o.id}`} className="list-row link-row">
                       <span className="grow">
                         <span className="row-title">{o.order_name || o.buyer_display_name || o.customer_name || 'Order'}</span>
-                        <span className="row-sub">{formatDate(o.due_date)} · <Badge tone={statusTone(o)}>{statusLabel(o)}</Badge></span>
+                        <span className="row-sub">{formatDate(o.due_date)} · {isImportedOrder(o) && <><Badge tone="neutral">Imported</Badge>{' '}</>}<Badge tone={statusTone(o)}>{statusLabel(o)}</Badge></span>
                       </span>
                       <span className="row-end">
                         <span className={`row-amount ${o.is_paid ? '' : 'muted'}`}>{metric === 'costs' ? formatMoney(c) : metric === 'profit' ? formatMoney(effectiveTotal(o) - c) : metric === 'tips' ? formatMoney(tipAmount(o)) : formatMoney(effectiveTotal(o))}</span>

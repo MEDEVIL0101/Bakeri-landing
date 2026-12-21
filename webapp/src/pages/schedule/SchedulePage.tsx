@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useUserId } from '../../auth/AuthProvider';
 import { Button, Card, ConfirmModal, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, useLoad, useToast } from '../../components/ui';
 import { deleteTask, listTasks, listUnavailableDates, saveTask, setTaskDone, toggleUnavailable } from '../../lib/data';
-import { isClosed, listOrders, statusLabel } from '../../lib/orders';
+import { isClosed, listOrders, isImportedOrder, statusLabel } from '../../lib/orders';
 import { EVENT_COLORS, fromLocalInput, sameDay, toDateInput, toDateTimeInput } from '../../lib/format';
 import type { BakingTask, Order } from '../../lib/types';
 import { listCostingRecipes } from '../../lib/kitchen';
@@ -195,7 +195,7 @@ function DayOrder({ o }: { o: Order }) {
         <span className="dot" style={{ background: EVENT_COLORS[o.color_name] ?? EVENT_COLORS.red }} />
         <span className="grow">
           <span className="row-title">{o.order_name || o.customer_name || o.buyer_display_name}</span>
-          <span className="row-sub">{new Date(o.due_date).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · {statusLabel(o)}</span>
+          <span className="row-sub">{new Date(o.due_date).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · {statusLabel(o)}{isImportedOrder(o) ? ' · Imported' : ''}</span>
         </span>
       </Link>
     </li>

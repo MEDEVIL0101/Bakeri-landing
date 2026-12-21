@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Badge, Button, Card, ConfirmModal, EmptyState, ErrorBanner, Field, PageHeader, Spinner, useLoad, useToast } from '../../components/ui';
 import {
-  MANUAL_STATUS_FLOW, deleteOrder, effectiveTotal, getOrder, isStorefrontOrder,
+  MANUAL_STATUS_FLOW, deleteOrder, effectiveTotal, getOrder, isImportedOrder, isStorefrontOrder,
   itemsTotal, setManualStatus, setOrderPrice, setPaid, statusLabel, statusTone, dueText, effectiveDue, setDueDate,
 } from '../../lib/orders';
 import { STORAGE_PUBLIC_URL } from '../../lib/supabase';
@@ -40,7 +40,7 @@ export function OrderDetailPage() {
       <PageHeader
         back={<Link to="/orders" className="back-link">Orders</Link>}
         title={title}
-        subtitle={<><Badge tone={statusTone(order)}>{statusLabel(order)}</Badge>{' '}<span className="muted">Due {dueText(order, { weekday: 'long', month: 'long', day: 'numeric' })} · Received {formatDateTime(order.created_at)}</span></>}
+        subtitle={<>{isImportedOrder(order) && <><Badge tone="neutral">Imported</Badge>{' '}</>}<Badge tone={statusTone(order)}>{statusLabel(order)}</Badge>{' '}<span className="muted">Due {dueText(order, { weekday: 'long', month: 'long', day: 'numeric' })} · Received {formatDateTime(order.created_at)}</span></>}
         actions={!storefront && (
           <>
             <Link to={`/orders/${order.id}/edit`} className="btn btn-secondary">Edit</Link>
