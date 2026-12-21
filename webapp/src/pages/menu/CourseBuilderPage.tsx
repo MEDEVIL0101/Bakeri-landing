@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useUserId } from '../../auth/AuthProvider';
 import { Button, Card, ConfirmModal, EmptyState, ErrorBanner, Field, Input, PageHeader, Spinner, Textarea, Toggle, useLoad, useToast } from '../../components/ui';
 import { ContentBlocksField } from '../../components/ContentBlocksEditor';
+import { ListingPreviewModal } from '../../components/ListingPreviewModal';
 import { supabase } from '../../lib/supabase';
 import { uploadContentImage } from '../../lib/contentBlocks';
 import { listMenuItems } from '../../lib/menu';
@@ -26,6 +27,7 @@ export function CourseBuilderPage() {
   const items = useLoad(() => (userId ? listMenuItems(userId) : Promise.resolve([])), [userId]);
   const item = items.data?.find((m) => m.id === id);
   const [tab, setTab] = useState<'lessons' | 'students' | 'community'>('lessons');
+  const [showListingPreview, setShowListingPreview] = useState(false);
   const [modules, setModules] = useState<CourseModule[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -120,13 +122,18 @@ export function CourseBuilderPage() {
             <button className={tab === 'community' ? 'active' : ''} onClick={() => setTab('community')}>Community</button>
             <button className={tab === 'students' ? 'active' : ''} onClick={() => setTab('students')}>{W.people}</button>
           </div>
+          <Button variant="secondary" onClick={() => setShowListingPreview(true)}>Preview listing</Button>
           <a className="btn btn-secondary" href={ownerURL} target="_blank" rel="noreferrer"><span>Preview as a {W.person} ↗</span></a>
         </div>
       }
     />
   );
+  const listingPreview = showListingPreview && (
+    <ListingPreviewModal listingId={item.id} live={!!item.is_listed_in_marketplace} onClose={() => setShowListingPreview(false)} />
+  );
   const steps = [
     { done: modules.length > 0 && lessonCount > 0, label: `Add your first ${W.lesson.toLowerCase()}`, hint: club ? 'Resources members get: guides, videos, recipes, files.' : 'A module is a section; lessons go inside it.' },
+    { done: false, label: 'Preview your listing', hint: 'See exactly how it will look on your storefront, before it goes live.', onClick: () => setShowListingPreview(true) },
     { done: !!item.is_listed_in_marketplace, label: 'List it on your storefront', hint: 'It gets its own card on your page, with the join/buy button.', to: `/menu/${id}` },
     { done: false, label: `Preview it as a ${W.person}`, hint: 'See exactly what buyers get, before anyone has paid.', href: ownerURL },
   ];
@@ -135,6 +142,7 @@ export function CourseBuilderPage() {
   return (
     <div className="page">
       {header}
+      {listingPreview}
       {error && <ErrorBanner message={error} />}
       {showGuide && tab === 'lessons' && (
         <Card title={`Set up your ${club ? 'club' : 'course'}`}>
@@ -145,6 +153,7 @@ export function CourseBuilderPage() {
                 <span className="grow"><strong>{s.label}</strong><span className="small muted">{s.hint}</span></span>
                 {s.to && !s.done && <Link className="link-btn small" to={s.to}>Open</Link>}
                 {s.href && <a className="link-btn small" href={s.href} target="_blank" rel="noreferrer">Open ↗</a>}
+                {s.onClick && <button type="button" className="link-btn small" onClick={s.onClick}>Preview</button>}
               </li>
             ))}
           </ol>

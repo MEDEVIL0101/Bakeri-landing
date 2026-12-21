@@ -1368,7 +1368,27 @@
     profile = payload.profile;
     resolvedBakerId = profile.id || 'preview';
     render(profile, payload.listings || [], payload.faqs || [], payload.links || []);
+    // Listing preview (web app course page, 2026-12-21): open one listing's
+    // product page exactly as shoppers will see it — live or not yet live.
+    if (payload.open_listing_id) {
+      const it = (payload.listings || []).find(function (l) { return l.id === payload.open_listing_id; });
+      if (it) { listingPreviewMode = true; openItemSheet(it); }
+    }
   };
+  // In a listing preview nothing can be bought: both buy buttons explain instead.
+  let listingPreviewMode = false;
+  if (isPreviewMode) {
+    document.addEventListener('click', function (e) {
+      if (!listingPreviewMode) return;
+      const b = e.target.closest && e.target.closest('#item-sheet-cta, #item-sheet-cta2');
+      if (!b) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const was = b.dataset.label || b.innerHTML;
+      b.dataset.label = was;
+      b.textContent = 'Checkout is off in this preview';
+      setTimeout(function () { b.innerHTML = was; delete b.dataset.label; }, 1800);
+    }, true);
+  }
 
   if (isPreviewMode) {
     loadCart();
@@ -4891,11 +4911,13 @@
     box.innerHTML = '';
     if (!item.is_course) return;
     const forItem = item.id;
-    fetch(SUPABASE_URL + '/rest/v1/rpc/get_course_outline', {
+    // A listing preview hands its outline over (the public outline only
+    // covers listed courses); a real visit fetches it.
+    (Array.isArray(item.__preview_outline) ? Promise.resolve(item.__preview_outline) : fetch(SUPABASE_URL + '/rest/v1/rpc/get_course_outline', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: ANON_KEY },
       body: JSON.stringify({ p_menu_item_id: item.id })
-    }).then(function (r) { return r.json(); }).then(function (mods) {
+    }).then(function (r) { return r.json(); })).then(function (mods) {
       if (!sheetItem || sheetItem.id !== forItem) return;
       if (!Array.isArray(mods)) mods = [];
       const club = !!item.is_club;
