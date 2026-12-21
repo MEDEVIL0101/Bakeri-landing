@@ -1604,14 +1604,7 @@ button.block-row:hover, .block-open:hover .row-title { border-color: var(--ink);
 .receipt p { margin: 2px 0 12px; }
 
 /* "Preview this listing" — the real storefront in a near-full-screen pop-up (2026-12-21). */
-.lp-overlay { position: fixed; inset: 0; z-index: 300; display: flex; flex-direction: column; background: rgba(26, 19, 15, .55); padding: 16px; }
-.lp-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--surface); border-radius: var(--radius-sm) var(--radius-sm) 0 0; padding: 10px 14px; }
-.lp-hint { flex: 1; min-width: 160px; }
-.lp-stage { flex: 1; min-height: 0; display: flex; justify-content: center; background: #ece8e3; border-radius: 0 0 var(--radius-sm) var(--radius-sm); overflow: hidden; }
-.lp-frame { border: 0; width: 100%; height: 100%; background: #ece8e3; }
-.lp-stage.phone { padding: 16px 0; }
-.lp-stage.phone .lp-frame { width: 390px; max-width: 100%; border-radius: 28px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
-@media (max-width: 720px) { .lp-overlay { padding: 0; } .lp-hint, .lp-seg { display: none; } .lp-bar, .lp-stage { border-radius: 0; } }
+.lp-layer { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 300; background: transparent; color-scheme: normal; }
 
 /* A content checklist (ul.check) must not pick up the global .check checkbox-row flex layout. */
 .cb-preview ul.check { display: block; }
