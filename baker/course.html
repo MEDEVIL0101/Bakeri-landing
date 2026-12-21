@@ -543,11 +543,20 @@
           }).join('');
       }).join('');
     const c = document.getElementById('cont');
-    if (c) c.addEventListener('click', function () { openLesson(next.id); });
-    nav.querySelectorAll('.lesson').forEach(function (b) { b.addEventListener('click', function () { openLesson(b.dataset.id); }); });
+    if (c) c.addEventListener('click', function () { openLesson(next.id, true); });
+    nav.querySelectorAll('.lesson').forEach(function (b) { b.addEventListener('click', function () { openLesson(b.dataset.id, true); }); });
   }
 
-  function openLesson(id) {
+  // Browser Back (2026-12-21): opening a lesson used to leave no history
+  // step, so Back skipped the whole course — from a preview opened in a new
+  // tab that meant a blank page with no URL. A lesson the visitor opens now
+  // adds a step (same URL, state only); Back returns to the lesson list.
+  function closeLesson() { document.body.classList.remove('reading'); window.scrollTo(0, 0); }
+  window.addEventListener('popstate', function (e) {
+    const id = e.state && e.state.bakeriLesson;
+    if (id && data) openLesson(id); else closeLesson();
+  });
+  function openLesson(id, userOpened) {
     const all = lessons();
     current = all.find(function (l) { return l.id === id; }) || all.find(function (l) { return !l.locked; }) || all[0];
     const p = document.getElementById('player');
@@ -569,15 +578,23 @@
     }
     p.innerHTML = html;
     document.body.classList.add('reading');
-    document.getElementById('back').addEventListener('click', function () { document.body.classList.remove('reading'); window.scrollTo(0, 0); });
+    if (userOpened) {
+      try {
+        const st = { bakeriLesson: current.id };
+        if (history.state && history.state.bakeriLesson) history.replaceState(st, ''); else history.pushState(st, '');
+      } catch (e) {}
+    }
+    document.getElementById('back').addEventListener('click', function () {
+      if (history.state && history.state.bakeriLesson) history.back(); else closeLesson();
+    });
     const doneBtn = document.getElementById('done');
     if (doneBtn) doneBtn.addEventListener('click', function () {
       const was = current.completed;
       setDone(current.id, !was);
-      if (!was && next) openLesson(next.id); else openLesson(current.id);
+      if (!was && next) openLesson(next.id, true); else openLesson(current.id);
     });
     const nextBtn = document.getElementById('next');
-    if (nextBtn) nextBtn.addEventListener('click', function () { openLesson(next.id); });
+    if (nextBtn) nextBtn.addEventListener('click', function () { openLesson(next.id, true); });
     renderCurriculum();
     window.scrollTo(0, 0);
     try { localStorage.setItem('course-last-' + (token || spaceId || ownerId), current.id); } catch (e) {}
