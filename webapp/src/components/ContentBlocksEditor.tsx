@@ -53,11 +53,16 @@ export function ContentBlocksEditor({ userId, blocks, onChange, course }: {
             onAppend={(added) => onChange((prev) => prev.map((x) => (x.id === b.id ? { ...x, urls: [...(x.urls ?? []), ...added] } : x)))} />
         </div>
       ))}
-      <div className="cb-add">
-        <span className="small muted">Add</span>
-        {(course ? COURSE_BLOCK_KINDS : BLOCK_KINDS).map((k) => (
-          <button type="button" key={k.label} className="cb-add-btn" onClick={() => add(k.type, k.style)}>{k.label}</button>
-        ))}
+      <div className="cb-add-box">
+        <div className="cb-add-head">
+          <span className="cb-add-title">+ Add a block</span>
+          <span className="small muted">Pick what to add — it goes at the end{course ? '. Use File for a recipe PDF or template students download' : ''}.</span>
+        </div>
+        <div className="cb-add">
+          {(course ? COURSE_BLOCK_KINDS : BLOCK_KINDS).map((k) => (
+            <button type="button" key={k.label} className="cb-add-btn" onClick={() => add(k.type, k.style)}>{k.label}</button>
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -1355,6 +1355,12 @@ button.block-row:hover, .block-open:hover .row-title { border-color: var(--ink);
 .cb-text-tools { display: flex; gap: 4px; }
 .cb-text-tools button { min-width: 30px; height: 28px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-size: 13px; color: var(--ink); }
 .cb-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 4px; }
+.cb-add-box { border: 1.5px dashed var(--line-strong); border-radius: var(--radius-sm); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; background: var(--surface-2, var(--surface)); }
+.cb-add-head { display: flex; flex-direction: column; gap: 2px; }
+.cb-add-title { font-size: 15px; font-weight: 800; color: var(--ink); }
+.cb-add-box .cb-add { padding-top: 0; gap: 8px; }
+.cb-add-box .cb-add-btn { border: 1px solid var(--line-strong); background: var(--surface); padding: 8px 14px; font-size: 14px; }
+.cb-add-box .cb-add-btn:hover { border-color: var(--ink); }
 .cb-add-btn { border: 1px dashed var(--line-strong); background: transparent; border-radius: 999px; padding: 6px 12px; font: 600 13px var(--font); color: var(--ink); cursor: pointer; }
 .cb-add-btn:hover { border-style: solid; border-color: var(--ink); }
 .cb-photos { display: flex; flex-direction: column; gap: 8px; }
