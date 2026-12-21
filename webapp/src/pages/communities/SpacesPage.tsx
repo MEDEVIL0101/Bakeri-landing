@@ -64,16 +64,17 @@ export function SpacesPage({ club }: { club: boolean }) {
   );
 }
 
-function SpaceCard({ item, st }: { item: any; st?: CommunityStats & { lessons: number } }) {
+export function SpaceCard({ item, st }: { item: any; st?: CommunityStats & { lessons: number } }) {
   const design = item.space_design ?? {};
-  const cover = design.cover_url || (item.has_image ? menuImageURL(item) : null);
+  // The listing's own photo, at its own shape — the same picture shoppers see.
+  const cover = (item.has_image ? menuImageURL(item) : null) || design.cover_url || null;
   const price = Number((item.marketplace_price_from ?? 0) > 0 ? item.marketplace_price_from : item.default_price) || 0;
   const billing = item.is_club ? (item.club_interval ? `${formatMoney(price)} / ${item.club_interval}` : `${formatMoney(price)} once`) : formatMoney(price);
   const people = item.is_club ? 'member' : 'student';
   return (
     <article className="cx-card">
-      <Link to={`/menu/${item.id}/course`} className={`cx-cover ${cover ? 'has-img' : ''}`} style={cover ? { backgroundImage: `url("${cover}")` } : undefined}>
-        {!cover && <span className="cx-cover-art" aria-hidden>{item.is_club ? '👥' : '🎓'}</span>}
+      <Link to={`/menu/${item.id}`} className={`cx-cover ${cover ? 'has-img' : ''}`}>
+        {cover ? <img className="cx-cover-img" src={cover} alt="" loading="lazy" /> : <span className="cx-cover-art" aria-hidden>{item.is_club ? '👥' : '🎓'}</span>}
         <span className="cx-kind">{billing}</span>
         {st && st.fresh > 0 && <span className="cx-new">{st.fresh} new</span>}
       </Link>
@@ -88,10 +89,10 @@ function SpaceCard({ item, st }: { item: any; st?: CommunityStats & { lessons: n
           <div><strong>{st ? st.week : '–'}</strong><span>chats this week</span></div>
         </div>
         <div className="sp-actions">
-          <Link className="btn btn-primary" to={`/menu/${item.id}/course`}><span>{item.is_club ? 'Library & members' : 'Lessons & students'}</span></Link>
-          <Link className="btn btn-secondary" to={`/communities/${item.id}`}><span>Community{st && st.fresh ? ` · ${st.fresh}` : ''}</span></Link>
-          <Link className="btn btn-secondary" to={`/menu/${item.id}`}><span>Sales page & price</span></Link>
-          <Link className="btn btn-secondary" to={`/campaigns/new?members=${item.id}`}><span>Email {item.is_club ? 'members' : 'students'}</span></Link>
+          <Link className="btn btn-primary" to={`/menu/${item.id}`}><span>Edit {item.is_club ? 'club' : 'course'} listing</span></Link>
+          <Link className="btn btn-secondary" to={`/menu/${item.id}/course`}><span>Edit {item.is_club ? 'library' : 'course content'}</span></Link>
+          <Link className="btn btn-secondary" to={`/menu/${item.id}/course?tab=students`}><span>Manage {item.is_club ? 'members' : 'students'}</span></Link>
+          <Link className="btn btn-secondary" to={`/communities/${item.id}`}><span>Manage community{st && st.fresh ? ` · ${st.fresh} new` : ''}</span></Link>
         </div>
       </div>
     </article>

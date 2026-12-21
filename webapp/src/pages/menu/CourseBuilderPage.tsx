@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useUserId } from '../../auth/AuthProvider';
 import { Button, Card, ConfirmModal, EmptyState, ErrorBanner, Field, Input, PageHeader, Spinner, Textarea, Toggle, useLoad, useToast } from '../../components/ui';
 import { ContentBlocksField } from '../../components/ContentBlocksEditor';
@@ -26,7 +26,11 @@ export function CourseBuilderPage() {
   const toast = useToast();
   const items = useLoad(() => (userId ? listMenuItems(userId) : Promise.resolve([])), [userId]);
   const item = items.data?.find((m) => m.id === id);
-  const [tab, setTab] = useState<'lessons' | 'students' | 'community'>('lessons');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<'lessons' | 'students' | 'community'>(() => {
+    const t = params.get('tab');
+    return t === 'students' || t === 'community' ? t : 'lessons';
+  });
   const [showListingPreview, setShowListingPreview] = useState(false);
   const [modules, setModules] = useState<CourseModule[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -119,8 +123,8 @@ export function CourseBuilderPage() {
         <div className="row-gap">
           <div className="seg">
             <button className={tab === 'lessons' ? 'active' : ''} onClick={() => setTab('lessons')}>{W.content}</button>
-            <button className={tab === 'community' ? 'active' : ''} onClick={() => setTab('community')}>Community</button>
             <button className={tab === 'students' ? 'active' : ''} onClick={() => setTab('students')}>{W.people}</button>
+            <button className={tab === 'community' ? 'active' : ''} onClick={() => setTab('community')}>Community</button>
           </div>
           <Button variant="secondary" onClick={() => setShowListingPreview(true)}>Preview this listing</Button>
           <a className="btn btn-secondary" href={ownerURL} target="_blank" rel="noreferrer"><span>Preview as a {W.person} ↗</span></a>
