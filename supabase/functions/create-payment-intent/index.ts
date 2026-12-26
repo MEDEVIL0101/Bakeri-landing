@@ -10,6 +10,7 @@ import { resolvePromotions, type BaseLine } from "../_shared/promotions.ts";
 import { addonPrices } from "../_shared/addon.ts";
 import { PREORDER_COLS, dayOffError, loadDaysOff } from "../_shared/preorderDates.ts";
 import { shippingCentsFor, countryCode, ShippingError } from "../_shared/shipping.ts";
+import { GIFT_STATUS_MESSAGE, feeBaseAfterGift, finishGiftHold, giftLines, placeGiftHold, releaseGiftHold } from "../_shared/giftCards.ts";
 
 const stripe = getStripeClient();
 
@@ -63,6 +64,9 @@ interface RequestBody {
   // Storefront tip on a pickup (ready-now/preorder) cart — see the tip block
   // below. Rejected for any other cart.
   tip_cents?: number;
+  // A gift card from this shop (_shared/giftCards.ts) — pays as much of the
+  // order as its balance allows; the rest is charged by card.
+  gift_card_code?: string | null;
 }
 
 type PaymentFlow = "immediate" | "setup_intent" | "deposit_and_save";
@@ -154,9 +158,11 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  // A gift card hold placed below — released if anything after it fails.
+  let giftHoldId: string | null = null;
   try {
     const isApp = await isAuthenticatedBuyer(req.headers.get("Authorization"));
-    const { items, currency: requestedCurrency = "cad", tax_amount_cents = 0, shipping_address = null, promo_code = null, tip_cents: rawTip = 0 }: RequestBody = await req.json();
+    const { items, currency: requestedCurrency = "cad", tax_amount_cents = 0, shipping_address = null, promo_code = null, tip_cents: rawTip = 0, gift_card_code = null }: RequestBody = await req.json();
 
     if (!items || items.length === 0) {
       return new Response(JSON.stringify({ error: "No items" }), {
@@ -469,7 +475,7 @@ Deno.serve(async (req: Request) => {
     // (dormant marketplace path) keep the standard rate.
     const feeVendorIDs = [...new Set(items.map((i) => i.baker_id))];
     const feeRate = feeVendorIDs.length === 1 ? await vendorFeeRate(getSupabaseClient(), feeVendorIDs[0]) : PLATFORM_FEE_RATE;
-    const platformFeeCents = Math.round((depositAmountCents ?? itemsTotalCents) * feeRate);
+    let platformFeeCents = Math.round((depositAmountCents ?? itemsTotalCents) * feeRate);
 
     // Tip (storefront pickup carts only): the vendor keeps all of it — not in
     // the platform-fee base above, and Bakeri covers Stripe's % on it via a
@@ -489,7 +495,31 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const chargeCents = (depositAmountCents ?? fullTotalCents) + (isApp ? platformFeeCents : 0) + tipCents;
+    let chargeCents = (depositAmountCents ?? fullTotalCents) + (isApp ? platformFeeCents : 0) + tipCents;
+
+    // ── Gift card ──
+    // Storefront downloads and shipped orders (charged in full right away,
+    // one shop). The card pays as much as it can; Bakeri's fee is then only
+    // on the part paid by bank card (_shared/giftCards.ts).
+    let giftCents = 0;
+    const giftCode = (gift_card_code ?? "").trim();
+    if (giftCode && chargeCents > 0) {
+      const giftShop = new Set(items.map((i) => i.baker_id));
+      if (isApp || !isInstantCaptureCart || paymentFlow !== "immediate" || giftShop.size !== 1) {
+        throw new ValidationError("Gift cards can be used on downloads and shipped orders for now.");
+      }
+      const held = await placeGiftHold(getSupabaseClient(), {
+        bakerId: items[0].baker_id, code: giftCode, totalCents: chargeCents, itemsCents: itemsTotalCents, shippingCents,
+        items: giftLines(items.map((i) => ({ id: i.listing_id, variant: i.variant_id ?? null, qty: i.quantity, bump: i.listing_kind === "digital" ? (i.bump_of ?? null) : null }))),
+      });
+      if (held.status !== "ok" || !held.hold_id) {
+        throw new ValidationError(GIFT_STATUS_MESSAGE[held.status] ?? "We couldn't apply that gift card — please try again.");
+      }
+      giftHoldId = held.hold_id;
+      giftCents = held.amount_cents ?? 0;
+      chargeCents -= giftCents;
+      platformFeeCents = Math.round(feeBaseAfterGift(itemsTotalCents, giftCents) * feeRate);
+    }
     const applicationFeeCents = Math.max(0, (isApp ? platformFeeCents * 2 : platformFeeCents) - tipStripeFeeCoverCents(tipCents));
 
     // A promo code can take the whole order to $0 (a giveaway "WINNER"
@@ -501,7 +531,7 @@ Deno.serve(async (req: Request) => {
     // promo itself and only records it if it's still $0. Anything that
     // needs a pickup/shipping handoff still goes through a card hold, so a
     // free one of those can't be placed online.
-    if (chargeCents === 0) {
+    if (chargeCents === 0 && !giftHoldId) {
       if (hasDigital && !hasPhysical && isInstantCaptureCart && promo.totalDiscountCents > 0) {
         return new Response(
           JSON.stringify({ free_order: true, amount_cents: 0, tax_cents: 0 }),
@@ -511,7 +541,7 @@ Deno.serve(async (req: Request) => {
       throw new ValidationError("This discount covers the whole order, so it can't be paid online. Please contact the vendor directly to claim it.");
     }
     // Stripe's card minimum (50¢ in CAD/USD).
-    if (chargeCents < 50) {
+    if (chargeCents < 50 && !(giftHoldId && chargeCents === 0)) {
       throw new ValidationError("Card payments must be at least $0.50 — please contact the vendor directly to complete this order.");
     }
 
@@ -525,6 +555,7 @@ Deno.serve(async (req: Request) => {
         .filter((r) => !(r.stripe_connect_onboarding_complete && r.stripe_connect_account_id))
         .map((r) => r.business_name?.trim() || r.user_name?.trim() || "This baker");
       const bakerLabel = notReadyNames.length > 0 ? [...new Set(notReadyNames)].join(" and ") : "This baker";
+      await releaseGiftHold(getSupabaseClient(), giftHoldId);
       return new Response(
         JSON.stringify({ error: `${bakerLabel} hasn't finished setting up payments yet. Check back soon!` }),
         { status: 400, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }
@@ -537,6 +568,7 @@ Deno.serve(async (req: Request) => {
       if (await vendorPlanPaused(getSupabaseClient(), id)) {
         const row = bakerRows.find((r) => r.id === id);
         const name = row?.business_name?.trim() || row?.user_name?.trim() || "This vendor";
+        await releaseGiftHold(getSupabaseClient(), giftHoldId);
         return new Response(
           JSON.stringify({ error: `${name} isn't taking orders right now.` }),
           { status: 400, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }
@@ -548,6 +580,7 @@ Deno.serve(async (req: Request) => {
     // requests reach it without checkout, and the vendor collects payment.
     for (const id of bakerIDs) {
       if (!(await vendorOnBasic(getSupabaseClient(), id))) continue;
+      await releaseGiftHold(getSupabaseClient(), giftHoldId);
       return new Response(
         JSON.stringify({ error: "This shop takes payment directly, not by card through Bakeri. Please contact them to pay." }),
         { status: 400, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }
@@ -576,6 +609,20 @@ Deno.serve(async (req: Request) => {
     if (hasPhysical) {
       metadata.shipping_cents = String(shippingCents);
       if (shipCountry) metadata.ship_country = shipCountry;
+    }
+
+    if (giftHoldId) {
+      metadata.gift_hold_id = giftHoldId;
+      metadata.gift_cents = String(giftCents);
+    }
+    // The gift card covers the whole order — no card payment at all. The
+    // page sends the hold straight to finalize, which records the order.
+    if (giftHoldId && chargeCents === 0) {
+      await finishGiftHold(getSupabaseClient(), giftHoldId, metadata, null);
+      return new Response(
+        JSON.stringify({ gift_covered: true, gift_hold_id: giftHoldId, gift_cents: giftCents, amount_cents: 0, shipping_cents: shippingCents }),
+        { headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } }
+      );
     }
 
     const isSingleBaker = bakerIDs.length === 1;
@@ -624,6 +671,7 @@ Deno.serve(async (req: Request) => {
       // deno-lint-ignore no-explicit-any
       intent = await stripe.paymentIntents.create(createParams as any);
     }
+    if (giftHoldId) await finishGiftHold(getSupabaseClient(), giftHoldId, metadata, intent.id);
 
     return new Response(
       JSON.stringify({
@@ -638,6 +686,8 @@ Deno.serve(async (req: Request) => {
         shipping_cents: shippingCents,
         payment_model: paymentModel,
         stripe_connect_account_id: connectedAccountId,
+        gift_hold_id: giftHoldId,
+        gift_cents: giftCents,
       }),
       {
         headers: {
@@ -647,6 +697,7 @@ Deno.serve(async (req: Request) => {
       }
     );
   } catch (err: unknown) {
+    await releaseGiftHold(getSupabaseClient(), giftHoldId);
     if (err instanceof ValidationError) {
       return new Response(JSON.stringify({ error: err.message }), {
         status: 400,

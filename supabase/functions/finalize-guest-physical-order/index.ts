@@ -37,6 +37,7 @@ import { logNotification } from "../_shared/notificationLog.ts";
 import { postWithRetry } from "../_shared/postWithRetry.ts";
 import { countryCode } from "../_shared/shipping.ts";
 import { resolvePromotions, redeemPromoCode } from "../_shared/promotions.ts";
+import { type GiftHold, claimGiftHold, commitGiftHold, feeBaseAfterGift, giftCartMatches, giftLines, giftPaymentNote, releaseGiftHold } from "../_shared/giftCards.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -91,6 +92,10 @@ Deno.serve(async (req: Request) => {
   }
 
   const payment_intent_id = String(body.payment_intent_id ?? "").trim();
+  // A gift card hold from create-payment-intent (_shared/giftCards.ts). With
+  // no payment_intent_id the gift card covers the whole order.
+  const gift_hold_id = String(body.gift_hold_id ?? "").trim();
+  const giftOnly = !!gift_hold_id && !payment_intent_id;
   // One requested line per cart line — NOT deduped by menu_item_id, since a
   // has_variants listing can appear as more than one line (e.g. Small +
   // Large of the same cookie-cutter set), each with its own variant_id and
@@ -117,7 +122,7 @@ Deno.serve(async (req: Request) => {
     country: String(rawAddress.country ?? "").trim(),
   };
 
-  if (!payment_intent_id || requestedItems.length === 0) return json({ error: "Invalid request." }, 400);
+  if ((!payment_intent_id && !gift_hold_id) || requestedItems.length === 0) return json({ error: "Invalid request." }, 400);
   if (!customer_name) return json({ error: "Please enter your name." }, 400);
   if (!EMAIL_RE.test(customer_email)) return json({ error: "Please enter a valid email address." }, 400);
   if (!shipping_address.name || !shipping_address.line1 || !shipping_address.city ||
@@ -209,16 +214,27 @@ Deno.serve(async (req: Request) => {
   // create-payment-intent made for this was a direct charge on that baker's
   // own connected account — verification must target the same account.
   // Never trust the client alone on payment success.
-  let intent;
-  try {
-    intent = connectedAccountId
-      ? await stripe.paymentIntents.retrieve(payment_intent_id, { stripeAccount: connectedAccountId })
-      : await stripe.paymentIntents.retrieve(payment_intent_id);
-  } catch {
-    return json({ error: "Could not verify payment." }, 400);
-  }
-  if (intent.status !== "succeeded") {
-    return json({ error: `Payment not confirmed. Status: ${intent.status}` }, 400);
+  // deno-lint-ignore no-explicit-any
+  let intent: any = { status: "succeeded", metadata: {}, application_fee_amount: 0, amount: 0 };
+  let giftHold: GiftHold | null = null;
+  if (giftOnly) {
+    // Nothing was charged: the claimed hold is the payment, and its stored
+    // metadata is what the PaymentIntent would have carried.
+    const claimed = await claimGiftHold(db, gift_hold_id, bakerId, null);
+    if (!claimed.ok) return json({ error: claimed.error }, 400);
+    giftHold = claimed.hold;
+    intent = { status: "succeeded", metadata: giftHold.metadata ?? {}, application_fee_amount: 0, amount: 0 };
+  } else {
+    try {
+      intent = connectedAccountId
+        ? await stripe.paymentIntents.retrieve(payment_intent_id, { stripeAccount: connectedAccountId })
+        : await stripe.paymentIntents.retrieve(payment_intent_id);
+    } catch {
+      return json({ error: "Could not verify payment." }, 400);
+    }
+    if (intent.status !== "succeeded") {
+      return json({ error: `Payment not confirmed. Status: ${intent.status}` }, 400);
+    }
   }
 
   // Past this point the charge is confirmed real. Only a genuine stock
@@ -226,6 +242,8 @@ Deno.serve(async (req: Request) => {
   // else the buyer already paid for should still be delivered/recorded.
   const feeTaken = !!connectedAccountId && (intent.application_fee_amount ?? 0) > 0;
   async function refundAndFail(errorMessage: string) {
+    await releaseGiftHold(db, giftHold?.hold_id ?? gift_hold_id);
+    if (giftOnly) return json({ error: errorMessage + " Nothing was taken from your gift card — please try again." }, 400);
     let refunded = false;
     try {
       // Bakeri's fee goes back too — this sale never happened.
@@ -242,6 +260,20 @@ Deno.serve(async (req: Request) => {
         ? "We couldn't complete your order, so your payment was automatically refunded. Please try again, or contact the baker if you don't see the refund within a few days."
         : errorMessage + " Your payment could not be automatically refunded — contact the baker with this reference: " + payment_intent_id,
     }, 400);
+  }
+
+  // The gift card part of a split payment: claimed now that the card part is
+  // confirmed. Either way the cart must be the one that was priced.
+  if (gift_hold_id && !giftOnly) {
+    const claimed = await claimGiftHold(db, gift_hold_id, bakerId, payment_intent_id);
+    if (!claimed.ok) return refundAndFail(claimed.error);
+    giftHold = claimed.hold;
+  }
+  if (!gift_hold_id && intent.metadata?.gift_hold_id) {
+    return refundAndFail("This order was paid partly by gift card, but the gift card was missing.");
+  }
+  if (giftHold && !giftCartMatches(giftHold, giftLines(requestedItems.map((i) => ({ id: i.menu_item_id, variant: i.variant_id, qty: i.quantity }))))) {
+    return refundAndFail("Your cart changed after checkout started.");
   }
 
   // The charge was priced for one destination country (create-payment-
@@ -296,7 +328,7 @@ Deno.serve(async (req: Request) => {
       (intent.metadata?.promo_code as string) ?? null,
     );
     promo.lines.forEach((rl, i) => { lines[i].unitPriceCents = rl.effective_unit_price_cents; });
-    await redeemPromoCode(promo.codeStatus === "valid" ? promo.codePromotionId : null, payment_intent_id);
+    await redeemPromoCode(promo.codeStatus === "valid" ? promo.codePromotionId : null, payment_intent_id || `gift:${gift_hold_id}`);
   }
 
   const subtotalCents = lines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0);
@@ -348,10 +380,17 @@ Deno.serve(async (req: Request) => {
   // Bakeri's service charge comes out of the baker's cut instead (see
   // create-payment-intent), computed off the item subtotal only, same as
   // tax/shipping never being part of that base elsewhere in the app.
-  const platformFeeCents = Math.round(subtotalCents * await vendorFeeRate(db, bakerId));
+  const giftCents = giftHold?.amount_cents ?? 0;
+  const platformFeeCents = Math.round(feeBaseAfterGift(subtotalCents, giftCents) * await vendorFeeRate(db, bakerId));
   const totalCents = subtotalCents + shippingFeeCents;
+  // A gift card order must come to exactly what it was priced at — nothing
+  // else verifies the gift card share the way Stripe verifies a card charge.
+  if (giftHold && (subtotalCents !== giftHold.items_cents || shippingFeeCents !== giftHold.shipping_cents ||
+      (!giftOnly && (intent.amount ?? 0) + giftCents !== totalCents))) {
+    return refundAndFail("The price changed while you were checking out.");
+  }
 
-  const settlement = connectedAccountId
+  const settlement = connectedAccountId && !giftOnly
     ? await readDirectChargeSettlement(stripe, payment_intent_id, connectedAccountId, platformFeeCents)
     : null;
 
@@ -382,7 +421,11 @@ Deno.serve(async (req: Request) => {
     status: "Confirmed",
     notes: shipsAt ? `Pre-sale — ships ${releaseLabel(shipsAt)}` : "",
     is_paid: true,
-    payment_note: `Total charged: $${(totalCents / 100).toFixed(2)} (Bakeri service charge: $${(platformFeeCents / 100).toFixed(2)}, deducted from your payout)`,
+    payment_note: giftHold
+      ? `${giftPaymentNote(giftCents, totalCents - giftCents, giftHold.code)} (Bakeri service charge: $${(platformFeeCents / 100).toFixed(2)}, deducted from your payout)`
+      : `Total charged: $${(totalCents / 100).toFixed(2)} (Bakeri service charge: $${(platformFeeCents / 100).toFixed(2)}, deducted from your payout)`,
+    gift_card_id: giftHold?.gift_card_id ?? null,
+    gift_card_cents: giftCents,
     platform_fee_cents: platformFeeCents,
     deposit_amount: 0,
     deposit_note: "",
@@ -406,7 +449,7 @@ Deno.serve(async (req: Request) => {
     buyer_profile_id: null,
     buyer_display_name: customer_name,
     scheduled_pickup_date: null,
-    payment_intent_id,
+    payment_intent_id: giftOnly ? null : payment_intent_id,
     payment_status: "captured",
     payment_model: connectedAccountId ? "direct" : "platform_custody",
     reference_photo_count: 0,
@@ -417,13 +460,18 @@ Deno.serve(async (req: Request) => {
 
   if (orderErr) {
     console.error("orders insert failed:", orderErr.message);
+    await releaseGiftHold(db, giftHold?.hold_id);
     // Stock is already decremented and the charge already captured — unlike
     // the pre-decrement failure paths above, refunding here would leave
     // stock permanently short with no order to show for it. Record what we
     // can and surface the reference instead.
     return json({
-      error: "Payment succeeded but we had trouble recording your order — contact the baker with this reference: " + payment_intent_id,
+      error: "Payment succeeded but we had trouble recording your order — contact the baker with this reference: " + (payment_intent_id || gift_hold_id),
     }, 400);
+  }
+
+  if (giftHold && !(await commitGiftHold(db, giftHold.hold_id, orderId))) {
+    console.error("gift card commit failed for order", orderId);
   }
 
   const orderItemsPayload = lines.map((line) => ({
@@ -462,7 +510,10 @@ Deno.serve(async (req: Request) => {
     const shippingRow = shippingFeeCents > 0
       ? `<tr><td style="padding:6px 0;color:#6B5F54;">Shipping</td><td style="padding:6px 0;text-align:right;color:#6B5F54;">$${(shippingFeeCents / 100).toFixed(2)}</td></tr>`
       : "";
-    const totalRow = `<tr><td style="padding:6px 0;font-weight:700;">Total</td><td style="padding:6px 0;text-align:right;font-weight:700;">$${(totalCents / 100).toFixed(2)} ${currencyForCountry(bakerProfile?.country).toUpperCase()}</td></tr>`;
+    const giftRow = giftCents > 0
+      ? `<tr><td style="padding:6px 0;color:#6B5F54;">Gift card</td><td style="padding:6px 0;text-align:right;color:#6B5F54;">−$${(giftCents / 100).toFixed(2)}</td></tr>`
+      : "";
+    const totalRow = `<tr><td style="padding:6px 0;font-weight:700;">${giftCents > 0 ? "Charged to card" : "Total"}</td><td style="padding:6px 0;text-align:right;font-weight:700;">$${((totalCents - giftCents) / 100).toFixed(2)} ${currencyForCountry(bakerProfile?.country).toUpperCase()}</td></tr>`;
     const addressHtml = addressLines.map((l) => escapeHtml(l)).join("<br/>");
     const identity = await customerEmailIdentity(db, bakerId, bakerDisplayName, bakerProfile?.email);
     const html = `
@@ -473,7 +524,7 @@ Deno.serve(async (req: Request) => {
         </p>
         <p style="line-height:1.6;margin-top:16px;">📦 ${addressHtml}</p>
         <table style="width:100%;border-collapse:collapse;margin-top:16px;border-top:1px solid #E8E4DC;padding-top:12px;">
-          ${itemRows}${shippingRow}${totalRow}
+          ${itemRows}${shippingRow}${giftRow}${totalRow}
         </table>
         <p style="color:#A89B8C;font-size:12px;margin-top:24px;">Order reference: ${orderId.replace(/-/g, "").slice(0, 8).toUpperCase()}</p>
         <p style="color:#A89B8C;font-size:12px;line-height:1.5;margin-top:12px;">
@@ -552,6 +603,7 @@ Deno.serve(async (req: Request) => {
     shipping_fee_cents: shippingFeeCents,
     platform_fee_cents: platformFeeCents,
     total_cents: totalCents,
+    gift_card_cents: giftCents,
   });
 });
 

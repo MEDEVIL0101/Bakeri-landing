@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getStripeClient } from "../_shared/stripe.ts";
 import { logNotification } from "../_shared/notificationLog.ts";
+import { restoreGiftCard } from "../_shared/giftCards.ts";
 
 // As of 20260823000001_physical_order_lifecycle.sql this function serves two
 // related but distinct outcomes, branching on the order's status at the time
@@ -193,6 +194,9 @@ Deno.serve(async (req: Request) => {
     }
 
     // Update the order to cancelled or refunded
+    // Whatever a gift card paid goes back onto it (all that's left of it).
+    const giftRestoredCents = await restoreGiftCard(supabase, order_id, null, isRefund ? "Order refunded" : "Order cancelled");
+
     const nowIso = new Date().toISOString();
     const { error: updateErr } = await supabase
       .from("orders")
@@ -211,9 +215,10 @@ Deno.serve(async (req: Request) => {
       .insert({
         order_id,
         sender_profile_id: user.id,
-        message: isRefund
+        message: (isRefund
           ? "Baker refunded this order. A full refund has been issued to your payment method."
-          : "Baker cancelled this order. A full refund has been issued to your payment method.",
+          : "Baker cancelled this order. A full refund has been issued to your payment method.")
+          + (giftRestoredCents > 0 ? ` $${(giftRestoredCents / 100).toFixed(2)} went back onto your gift card.` : ""),
       });
 
     if (msgErr) console.error("Failed to insert cancel message:", msgErr.message);

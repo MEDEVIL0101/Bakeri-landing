@@ -61,6 +61,7 @@
 <script src="https://js.stripe.com/v3/"></script>
   <script src="theme.js"></script>
   <script src="money.js?v=1"></script>
+  <script src="gift-card.js?v=1"></script>
 
   <style>
     :root {
@@ -267,7 +268,50 @@
                unit_price: (i.originalPrice != null ? i.originalPrice : i.price), qty: 1 };
     });
   }
+
+  // ── Gift card (gift-card.js) ──
+  var giftCode = null;          // this shop's gift card, once looked up
+  var giftAvailCents = 0;       // its spendable balance right now
+  var giftHoldId = null;        // set by create-payment-intent
+  function giftUseDollars() { return giftCode ? BakeriGift.covers(giftAvailCents, total) : 0; }
+  function updateGiftRows() {
+    var row = document.getElementById('gift-row');
+    var use = giftUseDollars();
+    if (row) {
+      row.style.display = giftCode ? '' : 'none';
+      row.innerHTML = giftCode ? BakeriGift.rowHTML(giftCode, use) : '';
+      var rm = document.getElementById('gift-remove');
+      if (rm) rm.addEventListener('click', function () { giftCode = null; giftAvailCents = 0; updateGiftRows(); });
+    }
+    var label = document.getElementById('grand-label');
+    if (label) label.textContent = giftCode ? 'To pay' : 'Total';
+    var g = document.getElementById('grand-total');
+    if (g) g.innerHTML = BakeriMoney.chargeHTML(Math.max(0, total - use));
+    var cb = document.getElementById('continue-btn');
+    if (cb) cb.textContent = (total - use) <= 0 ? 'Get My Download' : 'Continue to Payment';
+  }
   function applyPromoCode() {
+    var input = document.getElementById('promo-input');
+    var st = document.getElementById('promo-status');
+    var code = (input.value || '').trim();
+    if (!code) return;
+    if (!BakeriGift.looksLikeCode(code)) return applyPromoOnly();
+    st.textContent = 'Checking…'; st.className = 'promo-status';
+    BakeriGift.lookup(SUPABASE_URL, ANON_KEY, bakerID, code).then(function (res) {
+      if (res && res.status === 'ok' && res.available_cents > 0) {
+        giftCode = res.code; giftAvailCents = res.available_cents;
+        input.value = '';
+        st.textContent = 'Gift card applied — $' + (res.available_cents / 100).toFixed(2) + ' to spend';
+        st.className = 'promo-status ok';
+        updateGiftRows();
+        return;
+      }
+      if (res && res.status === 'ok') { st.textContent = 'That gift card is being used in another checkout right now — try again in a few minutes.'; st.className = 'promo-status err'; return; }
+      if (res && BakeriGift.message(res.status)) { st.textContent = BakeriGift.message(res.status); st.className = 'promo-status err'; return; }
+      applyPromoOnly();
+    }).catch(function () { st.textContent = "Couldn't check that code — try again."; st.className = 'promo-status err'; });
+  }
+  function applyPromoOnly() {
     var input = document.getElementById('promo-input');
     var st = document.getElementById('promo-status');
     var code = (input.value || '').trim();
@@ -301,12 +345,9 @@
   }
   function recomputeTotal() {
     total = items.reduce(function (s, i) { return s + i.price; }, 0);
-    var g = document.getElementById('grand-total');
-    if (g) g.innerHTML = BakeriMoney.chargeHTML(total);
-    var cb = document.getElementById('continue-btn');
-    if (cb) cb.textContent = total <= 0 ? 'Get My Download' : 'Continue to Payment';
     var ll = document.getElementById('order-lines');
     if (ll) ll.innerHTML = orderLinesHTML();
+    updateGiftRows();
   }
   function orderLinesHTML() {
     return items.length > 1 ? items.map(function (i) {
@@ -319,10 +360,11 @@
       '<div class="eyebrow">Buy &amp; Download</div>' +
       '<div class="heading">' + (items.length === 1 ? escapeHtml(items[0].name) : items.length + ' Digital Downloads') + '</div>' +
       '<div id="order-lines">' + orderLinesHTML() + '</div>' +
-      '<div class="promo-row"><input id="promo-input" type="text" placeholder="Promo code" autocapitalize="characters" autocomplete="off" />' +
+      '<div class="promo-row"><input id="promo-input" type="text" placeholder="Gift card or promo code" autocapitalize="characters" autocomplete="off" />' +
       '<button type="button" id="promo-apply">Apply</button></div>' +
       '<div class="promo-status" id="promo-status"></div>' +
-      '<div class="totals-row grand"><span>Total</span><span id="grand-total">' + BakeriMoney.chargeHTML(total) + '</span></div>' +
+      '<div class="totals-row" id="gift-row" style="display:none"></div>' +
+      '<div class="totals-row grand"><span id="grand-label">Total</span><span id="grand-total">' + BakeriMoney.chargeHTML(total) + '</span></div>' +
       '<div class="field"><label>Name</label><input id="f-name" type="text" autocomplete="name" /></div>' +
       '<div class="field"><label>Email</label><input id="f-email" type="email" autocomplete="email" /></div>' +
       '<div class="field"><label>Confirm email</label><input id="f-email-confirm" type="email" autocomplete="email" onpaste="return false" oncopy="return false" oncut="return false" /></div>' +
@@ -332,6 +374,7 @@
 
     document.getElementById('continue-btn').addEventListener('click', goToPayment);
     document.getElementById('promo-apply').addEventListener('click', applyPromoCode);
+    updateGiftRows();
   }
 
   function goToPayment() {
@@ -363,13 +406,24 @@
           return { listing_id: i.id, baker_id: bakerID, name: i.name, quantity: 1, price_from: (i.originalPrice != null ? i.originalPrice : i.price), listing_kind: 'digital', variant_id: i.variantId || null, bump_of: i.bumpOf || null };
         }),
         currency: 'cad',
-        promo_code: appliedCode
+        promo_code: appliedCode,
+        gift_card_code: giftCode
       })
     })
     .then(function (r) { return r.json(); })
     .then(function (data) {
       // A code that covers the whole price — no card step, finalize
       // re-checks the code server-side and records the free order.
+      giftHoldId = data.gift_hold_id || null;
+      // The gift card covers everything — no card step at all.
+      if (data.gift_covered) {
+        status.textContent = 'Getting your download…';
+        finalize(null, name, email, null, function (msg) {
+          status.textContent = msg;
+          btn.disabled = false;
+        });
+        return;
+      }
       if (data.free_order) {
         status.textContent = 'Getting your download…';
         finalize(null, name, email, appliedCode, function (msg) {
@@ -383,7 +437,7 @@
         btn.disabled = false;
         return;
       }
-      renderPayment(data.client_secret, name, email, data.stripe_connect_account_id);
+      renderPayment(data.client_secret, name, email, data.stripe_connect_account_id, data.amount_cents);
     })
     .catch(function () {
       status.textContent = 'Something went wrong. Please check your connection and try again.';
@@ -391,13 +445,16 @@
     });
   }
 
-  function renderPayment(clientSecret, name, email, connectedAccountId) {
+  function renderPayment(clientSecret, name, email, connectedAccountId, amountCents) {
+    // What's actually charged — less than the total when a gift card pays part.
+    var payNow = amountCents != null ? amountCents / 100 : total;
     content.innerHTML =
       '<div class="eyebrow">Pay</div>' +
-      '<div class="heading">' + BakeriMoney.chargeHTML(total) + '</div>' +
+      '<div class="heading">' + BakeriMoney.chargeHTML(payNow) + '</div>' +
+      (giftHoldId ? '<div style="font-size:13px;color:var(--muted,#6B5F54);margin:-6px 0 12px;">Your gift card pays $' + (total - payNow).toFixed(2) + ' — this is the rest.</div>' : '') +
       '<div id="payment-element"></div>' +
       bkTermsSlot() +
-      '<button class="btn-primary" id="pay-btn">Pay $' + total.toFixed(2) + ' ' + BakeriMoney.codeHTML() + '</button>' +
+      '<button class="btn-primary" id="pay-btn">Pay $' + payNow.toFixed(2) + ' ' + BakeriMoney.codeHTML() + '</button>' +
       '<div class="submit-status" id="submit-status"></div>';
 
     // A direct charge's PaymentIntent lives on the baker's own connected
@@ -438,6 +495,7 @@
       headers: { 'Content-Type': 'application/json', 'apikey': ANON_KEY, 'Authorization': 'Bearer ' + ANON_KEY },
       body: JSON.stringify({
         payment_intent_id: paymentIntentId,
+        gift_hold_id: freePromoCode ? null : giftHoldId,
         free_order: !!freePromoCode,
         promo_code: freePromoCode || null,
         items: items.map(function (i) { return { id: i.id, variant_id: i.variantId || null, bump_of: i.bumpOf || null }; }),

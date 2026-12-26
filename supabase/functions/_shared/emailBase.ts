@@ -34,6 +34,8 @@ export function bakeriEmailHtml(opts: {
   footnote?: string;
   preheader?: string;
   signoff?: "harvey" | "team";
+  /** Signs off as this name instead (a shop writing to its own customer). */
+  signoffName?: string;
 }): string {
   const ps = opts.paragraphs.map((p) => `<p style="margin:0 0 20px;">${p}</p>`).join("\n");
   const heading = opts.heading
@@ -49,7 +51,9 @@ export function bakeriEmailHtml(opts: {
   const foot = opts.footnote
     ? `<p style="margin:0 0 24px;font-size:13.5px;line-height:1.65;color:#8a7f88;">${opts.footnote}</p>`
     : "";
-  const sign = opts.signoff === "harvey"
+  const sign = opts.signoffName
+    ? `<p style="margin:0 0 40px;font-weight:700;color:#14110e;">${escapeHtml(opts.signoffName)}</p>`
+    : opts.signoff === "harvey"
     ? `<p style="margin:0;">Warmly,</p>
 <p style="margin:2px 0 0;font-size:16px;font-weight:700;color:#14110e;">Harvey</p>
 <p style="margin:0 0 40px;font-size:14px;color:#8a7f88;">Co-founder, Bakerï</p>`

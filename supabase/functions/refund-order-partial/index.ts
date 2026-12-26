@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getStripeClient } from "../_shared/stripe.ts";
 import { logNotification } from "../_shared/notificationLog.ts";
+import { giftCardRefundable, restoreGiftCard } from "../_shared/giftCards.ts";
 
 // Partial refunds (2026-11-28). The vendor gives the customer back part of
 // what they paid — e.g. they ordered something they already had — and the
@@ -136,7 +137,10 @@ Deno.serve(async (req: Request) => {
         throw new Error("Couldn't check this order's payment. Please try again.");
       }
     }
-    const remainingCents = charges.reduce((s, c) => s + c.refundable, 0);
+    // What a gift card paid comes back last — onto the same gift card.
+    const giftRemainingCents = await giftCardRefundable(supabase, orderId);
+    const cardRemainingCents = charges.reduce((s, c) => s + c.refundable, 0);
+    const remainingCents = cardRemainingCents + giftRemainingCents;
     const statusOk = REFUNDABLE_STATUSES.includes(order.marketplace_status ?? "");
 
     if (preview) {
@@ -186,7 +190,15 @@ Deno.serve(async (req: Request) => {
         throw new Error(err instanceof Error ? err.message : "Stripe refund failed");
       }
     }
+    // Whatever the bank card couldn't take goes back on the gift card.
+    let giftRestoredCents = 0;
+    if (left > 0 && giftRemainingCents > 0 && amountCents - left >= cardRemainingCents) {
+      giftRestoredCents = await restoreGiftCard(supabase, orderId, Math.min(left, giftRemainingCents), reason || "Partial refund");
+      left -= giftRestoredCents;
+    }
     const refundedCents = amountCents - left;
+    const cardRefundedCents = refundedCents - giftRestoredCents;
+    if (refundedCents <= 0) throw new Error("The refund didn't go through. Please try again.");
 
     const { error: insErr } = await supabase.from("order_refunds").insert({
       order_id: orderId,
@@ -194,6 +206,7 @@ Deno.serve(async (req: Request) => {
       amount_cents: refundedCents,
       reason: reason || null,
       stripe_refund_ids: refundIds,
+      gift_card_cents: giftRestoredCents,
     });
     if (insErr) console.error("refund-order-partial: insert failed:", insErr.message);
 
@@ -202,7 +215,10 @@ Deno.serve(async (req: Request) => {
     const { error: msgErr } = await supabase.from("order_messages").insert({
       order_id: orderId,
       sender_profile_id: user.id,
-      message: `Your vendor refunded ${money(refundedCents)} to your payment method.${reason ? ` Note: ${reason}` : ""}`,
+      message: `Your vendor refunded ${[
+        cardRefundedCents > 0 ? `${money(cardRefundedCents)} to your payment method` : "",
+        giftRestoredCents > 0 ? `${money(giftRestoredCents)} back onto your gift card` : "",
+      ].filter(Boolean).join(" and ")}.${reason ? ` Note: ${reason}` : ""}`,
     });
     if (msgErr) console.error("refund-order-partial: message insert failed:", msgErr.message);
 
