@@ -5,7 +5,7 @@ import { isBasic } from '../../lib/plans';
 import { Button, ConfirmModal, ErrorBanner, Field, Input, Modal, Textarea, Toggle, useToast } from '../../components/ui';
 import { SendToCustomerModal, previewCustomerEmail, type CustomerEmail } from '../../components/SendToCustomer';
 import {
-  acceptOrder, cancelOrRefund, completeOrder, declineOrder, effectiveTotal, markDelivered, markOutForDelivery,
+  acceptOrder, cancelOrRefund, completeOrder, declineOrder, effectiveTotal, giftCardAmount, markDelivered, markOutForDelivery,
   markReadyForPickup, markShipped, resendDigitalDownload, resendQuoteEmail,
   resendReadyNotification, retractQuote, setShippingStatus, shortTime, submitQuote, undoCompletion,
   effectiveDue, requestedDate, partialRefundInfo, refundPart, PARTIAL_REFUND_STATUSES, type PartialRefundInfo,
@@ -234,7 +234,9 @@ export function StorefrontActions({ order, onChanged }: { order: Order; onChange
       {dialog === 'cancel' && (
         <ConfirmModal
           title={isShipping ? 'Refund this order?' : 'Cancel this order?'}
-          body={`The customer is refunded ${formatMoney(effectiveTotal(order))} in full and notified. This can’t be undone.`}
+          body={giftCardAmount(order) > 0
+            ? `The customer gets everything back — the ${formatMoney(giftCardAmount(order))} their gift card paid goes back onto it, and anything they paid by card is refunded to their card — and is notified. This can’t be undone.`
+            : `The customer is refunded ${formatMoney(effectiveTotal(order))} in full and notified. This can’t be undone.`}
           confirmLabel={isShipping ? 'Refund & notify customer' : 'Cancel & refund'}
           danger
           onClose={close}

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth, useUserId } from '../../auth/AuthProvider';
 import { planFeeRate } from '../../lib/plans';
 import { Badge, Button, Card, EmptyState, ErrorBanner, Input, PageHeader, Spinner, useLoad } from '../../components/ui';
-import { listOrders, effectiveTotal, isImportedOrder, isStorefrontOrder, revenueReceived, statusLabel, statusTone, tipAmount, tipsReceived } from '../../lib/orders';
+import { listOrders, effectiveTotal, giftCardAmount, isImportedOrder, isStorefrontOrder, revenueReceived, statusLabel, statusTone, tipAmount, tipsReceived } from '../../lib/orders';
 import { formatDate, formatMoney, toDateInput } from '../../lib/format';
 import {
   countPhrase,
@@ -115,6 +115,8 @@ function Report({ orders, recipes, costs, listings, packaging }: { orders: Order
   const tips = orders.reduce((t, o) => t + tipsReceived(o, s, e), 0);
   // Sales imported from the platform used before Bakeri — part of revenue, always called out.
   const imported = orders.filter(isImportedOrder).reduce((t, o) => t + revenueReceived(o, s, e), 0);
+  // Paid with gift cards in the period — not in revenue (no new money came in).
+  const giftPaid = inPeriod.filter((o) => o.is_paid && o.status !== 'Cancelled' && o.marketplace_status !== 'refunded').reduce((t, o) => t + giftCardAmount(o), 0);
 
   const segments = segmentsFor(period, range).map((seg) => {
     const segOrders = inPeriod.filter((o) => { const d = new Date(o.due_date); return d >= seg.start && d < seg.end; });
@@ -155,7 +157,7 @@ function Report({ orders, recipes, costs, listings, packaging }: { orders: Order
     const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
     const lines = [
       `Bakeri financial report,${esc(rangeLabel(period, range))}`,
-      `Revenue received,${revenue.toFixed(2)}`, ...(imported > 0 ? [`Imported sales (included in revenue),${imported.toFixed(2)}`] : []), `Tips received (included in revenue),${tips.toFixed(2)}`, `Costs (ingredients + packaging),${cost.toFixed(2)}`, `Profit,${profit.toFixed(2)}`, `Pending,${pending.toFixed(2)}`, '',
+      `Revenue received,${revenue.toFixed(2)}`, ...(imported > 0 ? [`Imported sales (included in revenue),${imported.toFixed(2)}`] : []), ...(giftPaid > 0 ? [`Paid with gift cards (not in revenue),${giftPaid.toFixed(2)}`] : []), `Tips received (included in revenue),${tips.toFixed(2)}`, `Costs (ingredients + packaging),${cost.toFixed(2)}`, `Profit,${profit.toFixed(2)}`, `Pending,${pending.toFixed(2)}`, '',
       'Order,Customer,Due date,Status,Total,Tip,Paid,Ingredient cost,Packaging cost,Profit,Source',
       ...listOrdersSorted.map((o) => {
         const c = totalCost(o);
@@ -197,7 +199,7 @@ function Report({ orders, recipes, costs, listings, packaging }: { orders: Order
       </div>
 
       <div className="metric-grid">
-        <MetricTile active={metric === 'revenue'} onClick={() => setMetric('revenue')} label="Revenue received" value={formatMoney(revenue)} sub={`${paidCount} paid order${paidCount === 1 ? '' : 's'}${imported > 0 ? ` · ${formatMoney(imported)} imported` : ''}${pending > 0 ? ` · ${formatMoney(pending)} pending` : ''}`} tone="1" />
+        <MetricTile active={metric === 'revenue'} onClick={() => setMetric('revenue')} label="Revenue received" value={formatMoney(revenue)} sub={`${paidCount} paid order${paidCount === 1 ? '' : 's'}${imported > 0 ? ` · ${formatMoney(imported)} imported` : ''}${giftPaid > 0 ? ` · ${formatMoney(giftPaid)} paid by gift card` : ''}${pending > 0 ? ` · ${formatMoney(pending)} pending` : ''}`} tone="1" />
         <MetricTile active={metric === 'costs'} onClick={() => setMetric('costs')} label="Costs" value={hasCosts ? formatMoney(cost) : '—'} sub={hasCosts ? 'Ingredients + packaging' : 'Add ingredient prices or packaging to see costs'} tone="2" />
         <MetricTile active={metric === 'profit'} onClick={() => setMetric('profit')} label="Profit" value={formatMoney(profit)} sub={revenue > 0 ? `${Math.round((profit / revenue) * 100)}% margin` : 'Revenue minus costs'} tone="3" />
         <MetricTile active={metric === 'tips'} onClick={() => setMetric('tips')} label="Tips" value={formatMoney(tips)} sub={tips > 0 ? 'Included in revenue · 100% yours' : 'From customers who add a tip'} tone="5" />

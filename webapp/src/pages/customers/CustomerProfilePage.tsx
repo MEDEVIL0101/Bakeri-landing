@@ -10,6 +10,7 @@ import type { CustomerProfile } from '../../lib/crm';
 import type { Campaign } from '../../lib/types';
 import { OrderRow } from '../Dashboard';
 import { useCrm } from './useCrm';
+import { SendGiftCardModal } from '../../components/GiftCards';
 
 /**
  * A customer's profile (mirrors the app's CustomerProfileView, plus the
@@ -26,6 +27,7 @@ export function CustomerProfilePage() {
   const crm = useCrm(userId);
   const campaigns = useLoad(() => listCampaigns(userId), [userId]);
   const [removing, setRemoving] = useState(false);
+  const [gifting, setGifting] = useState(false);
 
   if (crm.loading && !crm.data) return <div className="page"><Spinner /></div>;
   if (crm.error) return <div className="page"><ErrorBanner message={crm.error} onRetry={crm.reload} /></div>;
@@ -45,9 +47,12 @@ export function CustomerProfilePage() {
         subtitle={`${CONTACT_SOURCES[c.source] ?? c.source} · customer since ${formatDate(c.created_at)}`}
         actions={<>
           {canEmail && <Button variant="secondary" onClick={() => navigate(`/campaigns/new?to=${c.id}`)}>Email them</Button>}
+          {effectiveTier(plan) !== 'basic' && c.email && <Button variant="secondary" onClick={() => setGifting(true)}>Send gift card</Button>}
           <Button variant="ghost" data-role="destructive" onClick={() => setRemoving(true)}>Remove</Button>
         </>}
       />
+
+      {gifting && <SendGiftCardModal initial={{ name: c.name ?? '', email: c.email }} onClose={() => setGifting(false)} />}
 
       <div className="metric-grid cust-tiles">
         <Stat label="Orders" value={String(p.orderCount)} sub={p.lastOrderAt ? `Last ${formatDate(p.lastOrderAt)}` : 'None yet'} />

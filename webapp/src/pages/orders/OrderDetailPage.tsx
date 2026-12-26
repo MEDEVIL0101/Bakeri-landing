@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Badge, Button, Card, ConfirmModal, EmptyState, ErrorBanner, Field, PageHeader, Spinner, useLoad, useToast } from '../../components/ui';
 import {
-  MANUAL_STATUS_FLOW, deleteOrder, effectiveTotal, getOrder, isImportedOrder, isStorefrontOrder,
+  MANUAL_STATUS_FLOW, deleteOrder, effectiveTotal, getOrder, giftCardAmount, isImportedOrder, isStorefrontOrder,
   itemsTotal, setManualStatus, setOrderPrice, setPaid, statusLabel, statusTone, dueText, effectiveDue, setDueDate,
 } from '../../lib/orders';
 import { STORAGE_PUBLIC_URL } from '../../lib/supabase';
@@ -201,6 +201,7 @@ function PaymentCard({ order, onChanged }: { order: Order; onChanged: () => void
         {deposit > 0 && <><dt>Deposit</dt><dd>{formatMoney(deposit)}{order.deposit_paid_at ? ` · paid ${formatDate(order.deposit_paid_at)}` : ''}</dd></>}
         {deposit > 0 && <><dt>Balance</dt><dd>{formatMoney(Math.max(0, total - deposit))}</dd></>}
         <dt>Status</dt><dd>{paidText}{order.paid_at ? ` · ${formatDate(order.paid_at)}` : ''}</dd>
+        {giftCardAmount(order) > 0 && <><dt>Gift card</dt><dd>{formatMoney(giftCardAmount(order))} paid by <Link to="/promotions?tab=gift-cards">gift card</Link></dd></>}
         {order.payment_note && <><dt>Note</dt><dd>{order.payment_note}</dd></>}
         {order.baker_payout_cents != null && <><dt>Your payout</dt><dd>{formatMoney(order.baker_payout_cents / 100)}</dd></>}
       </dl>

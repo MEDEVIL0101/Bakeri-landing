@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { GiftCardsPanel } from '../../components/GiftCards';
 import { useUserId } from '../../auth/AuthProvider';
 import { Badge, Button, Card, ConfirmModal, EmptyState, ErrorBanner, Field, Input, Modal, PageHeader, Spinner, Textarea, Toggle, useLoad, useToast } from '../../components/ui';
 import {
@@ -23,11 +25,30 @@ export function PromotionsPage() {
   const [editing, setEditing] = useState<Promotion | null>(null);
   const [deleting, setDeleting] = useState<Promotion | null>(null);
   const eligible = (items.data ?? []).filter((m) => m.is_listed_in_marketplace && m.listing_kind !== 'custom');
+  // ?tab=gift-cards (&to=email&name=…) opens Gift cards, e.g. from a customer's profile.
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'gift-cards' ? 'gift-cards' : 'sales';
+  const prefill = params.get('to') ? { email: params.get('to') ?? '', name: params.get('name') ?? '' } : null;
+  const tabs = (
+    <div className="seg">
+      <button className={tab === 'sales' ? 'active' : ''} onClick={() => setParams({})}>Sales & codes</button>
+      <button className={tab === 'gift-cards' ? 'active' : ''} onClick={() => setParams({ tab: 'gift-cards' })}>Gift cards</button>
+    </div>
+  );
+
+  if (tab === 'gift-cards') {
+    return (
+      <div className="page">
+        <PageHeader title="Promotions" subtitle="Sales, codes and gift cards for your shop." actions={tabs} />
+        <GiftCardsPanel userId={userId} prefill={prefill} />
+      </div>
+    );
+  }
 
   return (
     <div className="page">
       <PageHeader title="Promotions" subtitle="Run a percent-off sale on your whole shop or a few items."
-        actions={<Button data-icon="plus" onClick={() => setEditing(blankPromotion())}>New promotion</Button>} />
+        actions={<div className="row-gap">{tabs}<Button data-icon="plus" onClick={() => setEditing(blankPromotion())}>New promotion</Button></div>} />
       {promos.error && <ErrorBanner message={promos.error} onRetry={promos.reload} />}
       {promos.loading && !promos.data ? <Spinner /> : !promos.data?.length ? (
         <Card>

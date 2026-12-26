@@ -506,6 +506,11 @@ export async function emailInvoice(o: Order): Promise<void> {
 }
 
 /** Order.revenueReceived(in:end:) — deposits count when paid, the balance when the order is paid. */
+/** Dollars of this order a gift card paid (gift cards, 2026-12-26). */
+export function giftCardAmount(o: Order): number {
+  return Math.max(0, Number(o.gift_card_cents || 0)) / 100;
+}
+
 export function revenueReceived(o: Order, start: Date, end: Date): number {
   if (o.status === 'Cancelled' || o.marketplace_status === 'refunded') return 0;
   let total = 0;
@@ -516,7 +521,9 @@ export function revenueReceived(o: Order, start: Date, end: Date): number {
   }
   if (o.is_paid) {
     const d = new Date(o.paid_at ?? o.updated_at);
-    const bal = dep > 0 ? Math.max(0, effectiveTotal(o) - dep) : effectiveTotal(o);
+    // A gift card's share isn't money received now: store credit was free,
+    // and a bought gift card was counted when it was bought.
+    const bal = Math.max(0, (dep > 0 ? Math.max(0, effectiveTotal(o) - dep) : effectiveTotal(o)) - giftCardAmount(o));
     if (d >= start && d < end) total += bal;
   }
   return total;

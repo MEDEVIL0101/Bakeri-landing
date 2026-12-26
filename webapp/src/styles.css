@@ -798,7 +798,9 @@ textarea.pv-input { resize: vertical; }
 .input:focus-visible { outline: none; }
 .page-title { font-family: var(--display); font-size: 30px; font-weight: 750; letter-spacing: -0.025em; }
 .card-title { letter-spacing: -0.005em; }
-.page { animation: page-in .28s var(--ease) both; }
+/* backwards, not both: a finished entrance must leave no transform on .page,
+   or every modal's fixed backdrop is clipped to the page's height. */
+.page { animation: page-in .28s var(--ease) backwards; }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .btn { transition: background .15s, border-color .15s, opacity .15s, transform .1s; }
@@ -1625,3 +1627,25 @@ button.block-row:hover, .block-open:hover .row-title { border-color: var(--ink);
 .cx-card .sp-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto; grid-auto-flow: column; }
 .cx-card .sp-actions .btn-primary { grid-column: auto; }
 .cx-card .sp-actions .btn { min-width: 0; padding-left: 8px; padding-right: 8px; font-size: 13.5px; white-space: nowrap; }
+
+/* ── Gift cards (components/GiftCards.tsx) ── */
+.gc-summary { display: flex; gap: 28px; margin: 4px 0 14px; }
+.gc-summary div { display: flex; flex-direction: column; }
+.gc-summary strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.gc-summary span { font-size: 12.5px; color: var(--muted); }
+.gc-amounts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gc-amount { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 999px; padding: 8px 16px; font: 600 14px var(--font); color: var(--ink); cursor: pointer; }
+.gc-amount.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+.gc-amount-custom { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.gc-amount-custom .input { width: 110px; }
+.gc-sent { text-align: center; margin: 4px 0 16px; }
+.gc-code-big { display: inline-block; padding: 14px 20px; border: 2px dashed var(--ink); border-radius: 14px; font: 800 22px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .1em; }
+.gc-sent p { margin: 10px 0 0; }
+.gc-table .code-chip { white-space: nowrap; }
+.gc-table .row-title + .small { display: block; }
+.gc-st-sm { display: none; }
+@media (max-width: 560px) {
+  .gc-st-sm { display: block; margin-top: 4px; }
+  .gc-of { display: none; }
+  .gc-table td, .gc-table th { padding-left: 4px; padding-right: 4px; }
+}

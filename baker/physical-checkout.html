@@ -250,7 +250,8 @@
     if (label) label.textContent = giftCode ? 'To pay' : 'Total';
     var g = document.getElementById('grand-total');
     if (g) g.innerHTML = BakeriMoney.chargeHTML(Math.max(0, total - use));
-    
+    var cb = document.getElementById('continue-btn');
+    if (cb) cb.textContent = giftCode && (total - use) <= 0 ? 'Place Order' : 'Continue to Payment';
   }
   function applyPromoCode() {
     var input = document.getElementById('promo-input');
@@ -638,6 +639,7 @@
         '<h2>Your order will ship soon</h2>' +
         '<p>Thanks for your purchase' + (data.baker_name ? ' from ' + escapeHtml(data.baker_name) : '') + '. A confirmation with your shipping address was emailed to you.</p>' +
         '<div class="receipt">' + lines +
+          (data.shipping_fee_cents > 0 ? '<div class="totals-row"><span>Shipping</span><span>$' + (data.shipping_fee_cents / 100).toFixed(2) + '</span></div>' : '') +
           (data.gift_card_cents > 0 ? '<div class="totals-row"><span>Gift card</span><span>−$' + (data.gift_card_cents / 100).toFixed(2) + '</span></div>' : '') +
           '<div class="totals-row grand"><span>' + (data.gift_card_cents > 0 ? 'Charged to card' : 'Total') + '</span><span>' + BakeriMoney.chargeHTML(total - (data.gift_card_cents || 0) / 100) + '</span></div>' +
         '</div>' +

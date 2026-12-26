@@ -84,6 +84,9 @@ export interface Order {
   shipping_carrier: string | null;
   tax_amount_cents: number;
   platform_fee_cents: number | null;
+  /** What a gift card paid of this order (gift cards, 2026-12-26); 0 when none. */
+  gift_card_cents?: number | null;
+  gift_card_id?: string | null;
   baker_payout_cents: number | null;
   lead_channel: string | null;
   order_items?: OrderItem[];
