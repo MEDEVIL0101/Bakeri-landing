@@ -12,8 +12,9 @@ export const LISTING_KINDS: { kind: ListingKind; label: string; description: str
   { kind: 'digital', label: 'Digital Download', description: 'Instant download, nothing to ship' },
 ];
 
-export function kindLabel(kind: ListingKind, item?: { is_course?: boolean; is_club?: boolean }): string {
-  // Courses and clubs are digital listings underneath, but not "downloads".
+export function kindLabel(kind: ListingKind, item?: { is_course?: boolean; is_club?: boolean; is_gift_card?: boolean }): string {
+  // Courses, clubs and gift cards are digital listings underneath, but not "downloads".
+  if (kind === 'digital' && item?.is_gift_card) return 'Gift card';
   if (kind === 'digital' && item?.is_club) return 'Club';
   if (kind === 'digital' && item?.is_course) return 'Course';
   return LISTING_KINDS.find((k) => k.kind === kind)?.label ?? kind;
@@ -80,6 +81,16 @@ export async function compressImage(file: File, maxSide = 2000, quality = 0.82):
   );
 }
 
+// ── Gift card listings ───────────────────────────────────────────────────
+
+export const GIFT_MIN = 10;
+export const GIFT_MAX = 2000;
+/** The amounts a gift card listing offers: whole cents, $10–$2,000, sorted, no repeats, at most 8. */
+export function giftAmounts(list: number[]): number[] {
+  return [...new Set(list.map((a) => Math.round(Number(a) * 100) / 100).filter((a) => a >= GIFT_MIN && a <= GIFT_MAX))]
+    .sort((a, b) => a - b).slice(0, 8);
+}
+
 // ── Save (mirrors AddEditMenuItemView.performSave) ────────────────────────
 
 export interface TierDraft { id?: string; label: string; unit_count: number; price: number }
@@ -101,6 +112,10 @@ export interface MenuDraft {
   /** A club (is_course too): a membership, monthly/yearly or one-time. */
   is_club: boolean;
   club_interval: 'month' | 'year' | null;
+  /** A gift card listing: the amounts shoppers pick from, and whether they can enter their own. */
+  is_gift_card: boolean;
+  gift_card_amounts: number[];
+  gift_card_allow_custom: boolean;
   /** Pre-sale: yyyy-mm-dd it ships / arrives / opens ('' = not a pre-sale), optional pre-order-by day, optional limit (digital). */
   presale_release: string;
   presale_order_by: string;
@@ -182,6 +197,9 @@ export async function saveMenuItem(
     is_course: draft.listing_kind === 'digital' && draft.is_course,
     is_club: draft.listing_kind === 'digital' && draft.is_course && draft.is_club,
     club_interval: draft.listing_kind === 'digital' && draft.is_course && draft.is_club ? draft.club_interval : null,
+    is_gift_card: draft.listing_kind === 'digital' && draft.is_gift_card,
+    gift_card_amounts: draft.listing_kind === 'digital' && draft.is_gift_card ? giftAmounts(draft.gift_card_amounts) : [25, 50, 100],
+    gift_card_allow_custom: draft.gift_card_allow_custom,
     // Out from the start of the release day; pre-orders close at the end of the order-by day.
     presale_release_at: (kind === 'digital' || kind === 'physical') && draft.presale_release ? new Date(`${draft.presale_release}T00:00`).toISOString() : null,
     presale_order_by: (kind === 'digital' || kind === 'physical') && draft.presale_release && draft.presale_order_by ? new Date(`${draft.presale_order_by}T23:59`).toISOString() : null,
@@ -224,6 +242,13 @@ export async function saveMenuItem(
   if (!draft.is_assorted_box && !draft.has_variants) {
     row.default_price = draft.price;
     row.marketplace_price_from = draft.price;
+  }
+  // A gift card shows "from" its smallest amount; it has no file, add-on or pre-sale.
+  if (kind === 'digital' && draft.is_gift_card) {
+    const amounts = giftAmounts(draft.gift_card_amounts);
+    row.default_price = row.marketplace_price_from = amounts.length ? amounts[0] : GIFT_MIN;
+    row.is_course = false; row.is_club = false; row.addon_offer = null; row.sell_limit = null;
+    row.presale_release_at = null; row.presale_order_by = null;
   }
 
   if (kind === 'preorder') {

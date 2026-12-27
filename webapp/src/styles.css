@@ -1649,3 +1649,28 @@ button.block-row:hover, .block-open:hover .row-title { border-color: var(--ink);
   .gc-of { display: none; }
   .gc-table td, .gc-table th { padding-left: 4px; padding-right: 4px; }
 }
+
+/* Gift card listing: the amounts editor (MenuItemEditorPage GiftCardAmounts). */
+.gc-edit-amounts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; }
+.gc-edit-amount { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border: 1px solid var(--line-strong); border-radius: 999px; font-weight: 700; background: var(--surface); }
+.gc-edit-amount .input { width: 74px; min-height: 34px; padding: 4px 8px; border: 0; background: transparent; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gc-edit-amount.bad { border-color: var(--red); }
+
+/* Send a gift card or store credit: form beside the real email. */
+.modal.modal-wide:has(.gc-send) { max-width: 1060px; }
+.gc-send { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 22px; align-items: start; }
+.gc-send-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.gc-send-preview { position: sticky; top: 0; min-width: 0; }
+.gc-preview-label { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.gc-preview-meta { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--ink-2); padding: 8px 10px; background: var(--surface-2); border-radius: 10px 10px 0 0; border: 1px solid var(--line); border-bottom: 0; }
+.gc-preview-meta b { color: var(--muted); font-weight: 600; margin-right: 4px; }
+.gc-preview-frame { display: block; width: 100%; height: 560px; border: 1px solid var(--line); border-radius: 0 0 10px 10px; background: #f3ecdd; }
+.gc-type { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gc-type button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1.5px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; font: inherit; }
+.gc-type button span { font-size: 12.5px; color: var(--muted); }
+.gc-type button.active { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+@media (max-width: 860px) {
+  .gc-send { grid-template-columns: minmax(0, 1fr); }
+  .gc-send-preview { position: static; }
+  .gc-preview-frame { height: 520px; }
+}

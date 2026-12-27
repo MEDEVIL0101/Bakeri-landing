@@ -11,6 +11,8 @@ export interface GiftCard {
   id: string;
   code: string;
   source: 'issued' | 'purchased';
+  /** What the shop called it when sending: a gift card (never expires) or store credit (may expire). Bought ones are gift cards. */
+  credit_type: 'gift_card' | 'store_credit';
   initial_cents: number;
   balance_cents: number;
   currency: string;
@@ -50,7 +52,7 @@ export const GIFT_STATUS_LABEL: Record<GiftCardStatus, string> = {
 
 export async function listGiftCards(userId: string): Promise<GiftCard[]> {
   return check(await supabase.from('gift_cards')
-    .select('id, code, source, initial_cents, balance_cents, currency, recipient_name, recipient_email, message, purchaser_name, purchaser_email, expires_at, voided_at, last_emailed_at, created_at')
+    .select('id, code, source, credit_type, initial_cents, balance_cents, currency, recipient_name, recipient_email, message, purchaser_name, purchaser_email, expires_at, voided_at, last_emailed_at, created_at')
     .eq('user_id', userId).order('created_at', { ascending: false })) as GiftCard[];
 }
 
@@ -60,10 +62,25 @@ export async function listGiftCardHistory(cardId: string): Promise<GiftCardTx[]>
     .eq('gift_card_id', cardId).order('created_at', { ascending: true })) as GiftCardTx[];
 }
 
+export type CreditType = 'gift_card' | 'store_credit';
+
 export async function issueGiftCard(p: {
-  amount_cents: number; recipient_name: string; recipient_email: string; message: string; expires_at: string | null;
+  amount_cents: number; credit_type: CreditType; recipient_name: string; recipient_email: string; message: string; expires_at: string | null;
 }): Promise<{ gift_card: GiftCard; emailed: boolean }> {
   return callFunction('gift-cards', { action: 'issue', ...p });
+}
+
+/** The exact email "issue" would send — rendered by the same server code. */
+export async function previewGiftCardEmail(p: {
+  amount_cents: number; credit_type: CreditType; recipient_name: string; message: string; expires_at: string | null;
+}): Promise<{ subject: string; html: string; from: string; reply_to: string | null }> {
+  return callFunction('gift-cards', { action: 'preview', ...p });
+}
+
+/** How a card is described to the shop. */
+export function giftCardKind(c: Pick<GiftCard, 'source' | 'credit_type' | 'purchaser_name' | 'purchaser_email'>): string {
+  if (c.source === 'purchased') return `Gift card bought by ${c.purchaser_name || c.purchaser_email || 'a shopper'}`;
+  return c.credit_type === 'store_credit' ? 'Store credit you sent' : 'Gift card you sent';
 }
 
 export async function resendGiftCard(id: string, email?: string): Promise<void> {

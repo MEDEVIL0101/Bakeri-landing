@@ -62,7 +62,7 @@
   <script src="theme.js"></script>
   <script src="money.js?v=1"></script>
   <script src="ship-countries.js?v=1"></script>
-  <script src="gift-card.js?v=1"></script>
+  <script src="gift-card.js?v=2"></script>
 
   <style>
     :root {
@@ -264,7 +264,7 @@
       if (res && res.status === 'ok' && res.available_cents > 0) {
         giftCode = res.code; giftAvailCents = res.available_cents;
         input.value = '';
-        st.textContent = 'Gift card applied — $' + (res.available_cents / 100).toFixed(2) + ' to spend';
+        st.textContent = BakeriGift.labelFor(res.code) + ' applied — $' + (res.available_cents / 100).toFixed(2) + ' to spend';
         st.className = 'promo-status ok';
         updateGiftRows();
         return;

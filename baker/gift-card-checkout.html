@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gift card — Bakeri</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png?v=20261220" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261220" />
+  <meta name="description" content="Buy a gift card from a shop on Bakeri." />
+  <script>
+// Terms & Conditions above Pay (2026-11-05): shown when the shop has terms
+// (profiles.store_policies); Pay does nothing until it's ticked. The link
+// opens the terms in an overlay.
+(function () {
+  const css = document.createElement('style');
+  css.textContent =
+    '.bk-terms{display:flex;gap:9px;align-items:flex-start;margin:14px 0 4px;font-size:13px;line-height:1.45;color:var(--muted,#6b625c);cursor:pointer;text-align:left}' +
+    '.bk-terms input{flex:none;width:17px;height:17px;margin:1px 0 0}' +
+    '.bk-terms a{color:inherit;text-decoration:underline}' +
+    '.bk-terms-msg{font-size:13px;color:#C0392B;margin:2px 0 6px}' +
+    '.bk-terms-ov{position:fixed;inset:0;background:rgba(20,15,10,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center}' +
+    '.bk-terms-sheet{background:#fff;width:min(100%,640px);max-height:85vh;overflow:auto;border-radius:22px 22px 0 0;padding:22px 20px 28px;position:relative}' +
+    '.bk-terms-sheet h3{font-size:20px;font-weight:800;margin:0 40px 12px 0}' +
+    '.bk-terms-sheet div{white-space:pre-wrap;font-size:13.5px;line-height:1.55;color:#3b3430}' +
+    '.bk-terms-close{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:0;background:#eee;font-size:15px;cursor:pointer}';
+  document.head.appendChild(css);
+  window.__shopTerms = window.__shopTerms || '';
+  window.bkTermsSlot = function () { return '<div class="bk-terms-slot"></div>'; };
+  window.bkFillTerms = function () {
+    document.querySelectorAll('.bk-terms-slot').forEach(function (el) {
+      if (!window.__shopTerms || el.dataset.filled) return;
+      el.dataset.filled = '1';
+      el.innerHTML = '<label class="bk-terms"><input type="checkbox" class="bk-terms-box" />' +
+        '<span>I agree to the <a href="#" class="bk-terms-link">Terms &amp; Conditions</a></span></label>' +
+        '<div class="bk-terms-msg" hidden>Please agree to the Terms &amp; Conditions.</div>';
+    });
+  };
+  window.bkTermsOK = function () {
+    if (!window.__shopTerms) return true;
+    const box = document.querySelector('.bk-terms-box');
+    const ok = !!(box && box.checked);
+    const msg = document.querySelector('.bk-terms-msg');
+    if (msg) msg.hidden = ok;
+    return ok;
+  };
+  window.bkSetTerms = function (text) { window.__shopTerms = String(text || '').trim(); window.bkFillTerms(); };
+  document.addEventListener('click', function (e) {
+    const a = e.target.closest && e.target.closest('.bk-terms-link');
+    if (!a) return;
+    e.preventDefault();
+    const ov = document.createElement('div');
+    ov.className = 'bk-terms-ov';
+    ov.innerHTML = '<div class="bk-terms-sheet"><button type="button" class="bk-terms-close" aria-label="Close">✕</button><h3>Terms &amp; Conditions</h3><div></div></div>';
+    ov.querySelector('.bk-terms-sheet div').textContent = window.__shopTerms;
+    ov.addEventListener('click', function (ev) { if (ev.target === ov || ev.target.closest('.bk-terms-close')) ov.remove(); });
+    document.body.appendChild(ov);
+  });
+  new MutationObserver(window.bkFillTerms).observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
+<script src="https://js.stripe.com/v3/"></script>
+  <script src="theme.js"></script>
+  <script src="money.js?v=1"></script>
+
+  <style>
+    :root {
+      --theme-primary:   #1C1C1E;
+      --theme-secondary: #A89B8C;
+      --theme-bg:        #FAF6EE;
+      --theme-button-fg: #FFFFFF;
+
+      --bg:        var(--theme-bg);
+      --accent:    var(--theme-primary);
+      --accent-fg: var(--theme-button-fg);
+
+      --ink:       #241712;
+      --muted:     #948577;
+      --bio:       #4A3E33;
+      --line:      rgba(36,23,18,0.08);
+      --error:     #C0392B;
+      --green:     #4CAF82;
+
+      --sans: -apple-system, "SF Pro Text", system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --theme-bg: #17110C; --ink: #F6F1E6; --bio: #E4D9C8; --muted: #A69B8C; --line: rgba(246,241,230,0.10); }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--sans); background: var(--bg); color: var(--bio); min-height: 100dvh; -webkit-font-smoothing: antialiased; }
+    button, input { font-family: inherit; }
+
+    #page { width: 100%; max-width: 480px; margin: 0 auto; padding: 28px 20px 60px; box-sizing: border-box; }
+    @media (min-width: 640px) { #page { padding: 48px 24px 60px; } }
+
+    /* An opaque card, not bare text floating on the page — the storefront's
+       background pattern can be a bold, full-saturation Stripes/Gingham for
+       some themes (not a pale wash), so text with nothing behind it but the
+       pattern read as illegible. */
+    #content {
+      background: var(--bg);
+      border-radius: 20px;
+      padding: 26px 22px;
+      box-shadow: 0 14px 34px -16px rgba(0,0,0,.3);
+    }
+
+    .eyebrow { font-size: 12px; font-weight: 700; color: var(--muted); }
+    .heading { font-size: 22px; font-weight: 700; color: var(--ink); margin-top: 4px; }
+
+    .order-line { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .order-line .n { font-size: 14.5px; font-weight: 600; color: var(--ink); }
+    .order-line .p { font-size: 14.5px; font-weight: 600; color: var(--ink); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
+    .promo-row { display: flex; gap: 8px; margin-top: 14px; }
+    .promo-row input { flex: 1; min-width: 0; height: 42px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface, #fff); color: var(--ink); padding: 0 12px; font-size: 14px; text-transform: uppercase; }
+    .promo-row button { flex-shrink: 0; height: 42px; padding: 0 16px; border-radius: 10px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-weight: 700; font-size: 13px; cursor: pointer; }
+    .promo-status { font-size: 12.5px; margin-top: 6px; min-height: 1em; }
+    .promo-status.ok { color: #3FA672; font-weight: 600; }
+    .promo-status.err { color: #C0392B; }
+    .totals-row { display: flex; justify-content: space-between; padding: 8px 0; font-size: 14px; color: var(--bio); font-variant-numeric: tabular-nums; }
+    .totals-row.grand { font-weight: 700; color: var(--ink); font-size: 17px; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 12px; }
+
+    .field { margin-top: 14px; }
+    .field label { font-size: 12.5px; font-weight: 600; color: var(--ink); display: block; margin-bottom: 6px; }
+    .field input {
+      width: 100%; height: 46px; border-radius: 12px; border: 1.5px solid var(--line);
+      background: #fff; color: var(--ink); padding: 0 14px; font-size: 14px;
+    }
+
+    #payment-element { margin-top: 20px; }
+
+    .btn-primary {
+      display: flex; align-items: center; justify-content: center;
+      width: 100%; height: 52px; margin-top: 22px;
+      background: var(--accent); color: var(--accent-fg);
+      font-size: 15px; font-weight: 700;
+      border-radius: 9999px; border: none; cursor: pointer;
+    }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .submit-status { margin-top: 12px; text-align: center; font-size: 13px; color: var(--error); min-height: 16px; }
+
+    .success-state { text-align: center; padding: 10px 0; }
+    .success-state h2 { font-size: 20px; font-weight: 700; color: var(--ink); margin-top: 0; }
+    .success-state p { font-size: 14px; color: var(--bio); margin-top: 10px; line-height: 1.6; }
+    .btn-download {
+      display: flex; align-items: center; justify-content: center;
+      width: 100%; height: 52px; margin-top: 20px;
+      background: var(--green); color: #fff; text-decoration: none;
+      font-size: 15px; font-weight: 700; border-radius: 9999px;
+    }
+
+    .not-found { text-align: center; color: var(--muted); padding: 40px 0; }
+    .not-found h2 { font-size: 18px; margin-bottom: 8px; color: var(--ink); }
+
+    .footer-links { margin-top: 30px; text-align: center; font-size: 12px; color: var(--muted); }
+    .footer-links a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+
+    .gc-amounts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .gc-amount { height: 44px; padding: 0 18px; border-radius: 9999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums; }
+    .gc-amount.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+    .gc-custom { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+    .gc-custom span { font-size: 13px; color: var(--muted); }
+    .gc-custom input { width: 130px; height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); padding: 0 12px; font-size: 15px; font-weight: 600; }
+    .gc-for { display: flex; background: rgba(0,0,0,.05); border-radius: 9999px; padding: 3px; margin-top: 8px; }
+    .gc-for button { flex: 1; height: 38px; border: 0; border-radius: 9999px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; }
+    .gc-for button.active { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+    .section-label { font-size: 13px; font-weight: 700; color: var(--ink); margin-top: 22px; }
+    .field textarea { width: 100%; min-height: 76px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); padding: 12px 14px; font-size: 14px; font-family: inherit; resize: vertical; }
+    .gc-desc { font-size: 14px; line-height: 1.55; color: var(--bio); margin-top: 8px; white-space: pre-line; }
+    .gc-code { display: inline-block; margin-top: 16px; padding: 14px 18px; border: 2px dashed var(--ink); border-radius: 14px; font: 800 22px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .1em; color: var(--ink); }
+  </style>
+</head>
+<body>
+
+<div id="page">
+  <div id="content"><div class="eyebrow">Loading…</div></div>
+  <div class="footer-links">
+    <a href="https://bakeriapp.com">bakeriapp.com</a> · <a href="https://bakeriapp.com/privacy-policy.html">Privacy</a>
+  </div>
+</div>
+
+<script>
+/* Buying a gift card from a shop (gift cards phase 2, 2026-12-26).
+ * ?baker=<shop id>&item=<gift card listing id>. The buyer picks one of the
+ * shop's amounts (or their own, $10–$2,000, when the shop allows it), says
+ * who it's for, pays, and the gift card is emailed by gift-card-purchase. */
+(function () {
+  const SUPABASE_URL = 'https://aqhebjxaynvtvurwedrl.supabase.co';
+  const ANON_KEY     = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFxaGVianhheW52dHZ1cndlZHJsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4MTgwOTMsImV4cCI6MjA5MTM5NDA5M30.XgkgwDM5nyrmoJtNNNRDiBQePcBFGew13TbK76y_aOI';
+  const STRIPE_PK    = 'pk_live_51TdqbXRpI8DhqX3Ful2hqNWdNtdd4Rt0QQC6IZVhxA5Du89YIEo1638vSaJmBmk5XqRbfxcbqiYJCsMJgpRWvzoP00NUFyirgh';
+  const MIN = 10, MAX = 2000;
+
+  const params  = new URLSearchParams(window.location.search);
+  const bakerID = (params.get('baker') || '').trim();
+  const itemID  = (params.get('item') || '').trim();
+  const content = document.getElementById('content');
+  BakeriMoney.loadFor(bakerID, SUPABASE_URL, ANON_KEY);
+  if (window.BakeriTheme) {
+    window.BakeriTheme.apply({ selected_theme: params.get('theme') || 'Classic', background_pattern: params.get('pattern') || 'Standard' });
+  }
+  if (!bakerID || !itemID) { showMessage('Link not found', 'This gift card link looks incomplete.'); return; }
+
+  let card = null, shopName = '';
+  let amount = 0;            // dollars
+  let forSelf = false;
+  const form = { rName: '', rEmail: '', msg: '', name: '', email: '', email2: '' };
+
+  fetch(SUPABASE_URL + '/rest/v1/rpc/get_baker_web_profile_by_id', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'apikey': ANON_KEY },
+    body: JSON.stringify({ p_user_id: bakerID })
+  })
+  .then(function (r) { return r.json(); })
+  .then(function (data) {
+    if (!data || !data.profile) { showMessage('Not found', 'This shop could not be found.'); return; }
+    window.bkSetTerms(data.profile.store_policies);
+    shopName = data.profile.business_name || data.profile.user_name || 'this shop';
+    card = (data.listings || []).find(function (l) { return l.id === itemID && l.is_gift_card; });
+    if (!card) { showMessage('Not found', 'This gift card is no longer available.'); return; }
+    card.amounts = (card.gift_card_amounts || []).map(Number).filter(function (a) { return a >= MIN; });
+    amount = card.amounts.length ? card.amounts[Math.min(1, card.amounts.length - 1)] : 25;
+    renderForm();
+  })
+  .catch(function () { showMessage('Something went wrong', 'Could not load this gift card. Please try again later.'); });
+
+  function money(d) { return '$' + Number(d).toFixed(d % 1 ? 2 : 0); }
+  function saveForm() {
+    ['rName', 'rEmail', 'msg', 'name', 'email', 'email2'].forEach(function (k) {
+      const el = document.getElementById('f-' + k); if (el) form[k] = el.value;
+    });
+  }
+
+  function renderForm() {
+    const isCustom = card.amounts.indexOf(amount) === -1;
+    content.innerHTML =
+      '<div class="eyebrow">Gift card · ' + escapeHtml(shopName) + '</div>' +
+      '<div class="heading">' + escapeHtml(card.name) + '</div>' +
+      (card.item_description ? '<div class="gc-desc">' + escapeHtml(String(card.item_description).slice(0, 400)) + '</div>' : '') +
+      '<div class="section-label">Amount</div>' +
+      '<div class="gc-amounts">' + card.amounts.map(function (a) {
+        return '<button type="button" class="gc-amount' + (a === amount ? ' active' : '') + '" data-amt="' + a + '">' + money(a) + '</button>';
+      }).join('') + '</div>' +
+      (card.gift_card_allow_custom ? '<div class="gc-custom"><span>Or your own amount</span>$<input id="f-amount" type="number" inputmode="decimal" min="' + MIN + '" max="' + MAX + '" step="1" placeholder="' + MIN + '+" value="' + (isCustom ? amount : '') + '" /></div>' : '') +
+      '<div class="section-label">Who\'s it for?</div>' +
+      '<div class="gc-for"><button type="button" data-for="other" class="' + (forSelf ? '' : 'active') + '">Someone else</button><button type="button" data-for="self" class="' + (forSelf ? 'active' : '') + '">Me</button></div>' +
+      (forSelf ? '' :
+        '<div class="field"><label>Their name</label><input id="f-rName" type="text" autocomplete="off" /></div>' +
+        '<div class="field"><label>Their email</label><input id="f-rEmail" type="email" autocomplete="off" /></div>' +
+        '<div style="font-size:12.5px;color:var(--muted);margin-top:6px;">We email the gift card here right after you pay.</div>' +
+        '<div class="field"><label>Message (optional)</label><textarea id="f-msg" maxlength="500" placeholder="Happy birthday! 🎂"></textarea></div>') +
+      '<div class="section-label">Your details</div>' +
+      '<div class="field"><label>Your name</label><input id="f-name" type="text" autocomplete="name" /></div>' +
+      '<div class="field"><label>Your email</label><input id="f-email" type="email" autocomplete="email" /></div>' +
+      '<div class="field"><label>Confirm email</label><input id="f-email2" type="email" autocomplete="email" onpaste="return false" /></div>' +
+      '<div class="totals-row grand"><span>Total</span><span id="grand-total">' + BakeriMoney.chargeHTML(amount) + '</span></div>' +
+      '<button class="btn-primary" id="continue-btn">Continue to Payment</button>' +
+      '<div class="submit-status" id="submit-status"></div>';
+    ['rName', 'rEmail', 'msg', 'name', 'email', 'email2'].forEach(function (k) {
+      const el = document.getElementById('f-' + k); if (el) el.value = form[k];
+    });
+    content.querySelectorAll('.gc-amount').forEach(function (b) {
+      b.addEventListener('click', function () { saveForm(); amount = Number(b.dataset.amt); renderForm(); });
+    });
+    const custom = document.getElementById('f-amount');
+    if (custom) custom.addEventListener('input', function () {
+      const v = Number(custom.value);
+      content.querySelectorAll('.gc-amount').forEach(function (b) { b.classList.remove('active'); });
+      if (v >= MIN && v <= MAX) { amount = Math.round(v * 100) / 100; document.getElementById('grand-total').innerHTML = BakeriMoney.chargeHTML(amount); }
+    });
+    content.querySelectorAll('.gc-for button').forEach(function (b) {
+      b.addEventListener('click', function () { saveForm(); forSelf = b.dataset.for === 'self'; renderForm(); });
+    });
+    document.getElementById('continue-btn').addEventListener('click', goToPayment);
+  }
+
+  function goToPayment() {
+    saveForm();
+    const status = document.getElementById('submit-status');
+    const custom = document.getElementById('f-amount');
+    if (custom && custom.value !== '') {
+      const v = Number(custom.value);
+      if (!(v >= MIN && v <= MAX)) { status.textContent = 'Choose an amount from $' + MIN + ' to $' + MAX.toLocaleString() + '.'; return; }
+      amount = Math.round(v * 100) / 100;
+    }
+    const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!forSelf && !re.test(form.rEmail.trim())) { status.textContent = 'Please enter the email to send the gift card to.'; return; }
+    if (!form.name.trim() || !form.email.trim()) { status.textContent = 'Please fill in your name and email (twice, to confirm).'; return; }
+    if (form.email.trim().toLowerCase() !== form.email2.trim().toLowerCase()) { status.textContent = "Those emails don't match — please check for typos."; return; }
+    const btn = document.getElementById('continue-btn');
+    btn.disabled = true; status.textContent = '';
+    call({ action: 'intent', listing_id: card.id, amount_cents: Math.round(amount * 100) }).then(function (data) {
+      if (data.error || !data.client_secret) { status.textContent = data.error || 'Something went wrong. Please try again.'; btn.disabled = false; return; }
+      renderPayment(data);
+    }).catch(function () { status.textContent = 'Something went wrong. Please check your connection and try again.'; btn.disabled = false; });
+  }
+
+  function renderPayment(data) {
+    const payNow = data.amount_cents / 100;
+    content.innerHTML =
+      '<div class="eyebrow">Pay</div>' +
+      '<div class="heading">' + BakeriMoney.chargeHTML(payNow) + '</div>' +
+      '<div style="font-size:13px;color:var(--muted);margin-top:4px;">' + escapeHtml(card.name) + (forSelf ? ' for you' : ' for ' + escapeHtml(form.rName.trim() || form.rEmail.trim())) + '</div>' +
+      '<div id="payment-element"></div>' + bkTermsSlot() +
+      '<button class="btn-primary" id="pay-btn">Pay $' + payNow.toFixed(2) + ' ' + BakeriMoney.codeHTML() + '</button>' +
+      '<div class="submit-status" id="submit-status"></div>';
+    const stripe = Stripe(STRIPE_PK, { stripeAccount: data.stripe_connect_account_id });
+    const elements = stripe.elements({ clientSecret: data.client_secret });
+    elements.create('payment').mount('#payment-element');
+    document.getElementById('pay-btn').addEventListener('click', function () {
+      const btn = document.getElementById('pay-btn');
+      const status = document.getElementById('submit-status');
+      if (!window.bkTermsOK()) return;
+      btn.disabled = true; status.textContent = '';
+      stripe.confirmPayment({ elements: elements, redirect: 'if_required' }).then(function (result) {
+        if (result.error) { status.textContent = result.error.message || 'Payment failed. Please try again.'; btn.disabled = false; return; }
+        if (!result.paymentIntent || result.paymentIntent.status !== 'succeeded') { status.textContent = 'Payment did not complete. Please try again.'; btn.disabled = false; return; }
+        finalize(result.paymentIntent.id);
+      });
+    });
+  }
+
+  function finalize(piId, tries) {
+    const status = document.getElementById('submit-status');
+    if (status) status.textContent = 'Sending your gift card…';
+    call({
+      action: 'finalize', payment_intent_id: piId, listing_id: card.id,
+      purchaser_name: form.name.trim(), purchaser_email: form.email.trim(), for_self: forSelf,
+      recipient_name: form.rName.trim(), recipient_email: form.rEmail.trim(), message: form.msg.trim()
+    }).then(function (data) {
+      if (data.error) { if (status) status.textContent = data.error; return; }
+      renderSuccess(data);
+    }).catch(function () {
+      // Paid already — retrying is safe (the server hands back the same card).
+      if ((tries || 0) < 2) return setTimeout(function () { finalize(piId, (tries || 0) + 1); }, 1500);
+      if (status) status.textContent = 'Your payment went through, but we lost the connection. Please contact the shop with this reference: ' + piId;
+    });
+  }
+
+  function renderSuccess(data) {
+    document.body.setAttribute('data-bakeri-no-reload', '1');
+    content.innerHTML =
+      '<div class="success-state">' +
+        '<h2>' + (forSelf ? 'Your gift card is ready' : 'Your gift card is on its way') + ' 🎁</h2>' +
+        '<p>' + (forSelf
+          ? 'We emailed your ' + money(data.amount_cents / 100) + ' gift card to ' + escapeHtml(data.recipient_email) + '. Use this code at checkout:'
+          : 'We emailed a ' + money(data.amount_cents / 100) + ' gift card to ' + escapeHtml(data.recipient_email) + ', and a copy of this code to you:') + '</p>' +
+        '<div class="gc-code">' + escapeHtml(data.code || '') + '</div>' +
+        '<p style="font-size:13px;color:var(--muted);">It never expires. Any balance left after shopping stays on the card.</p>' +
+      '</div>';
+  }
+
+  function call(payload) {
+    return fetch(SUPABASE_URL + '/functions/v1/gift-card-purchase', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': ANON_KEY, 'Authorization': 'Bearer ' + ANON_KEY },
+      body: JSON.stringify(payload)
+    }).then(function (r) { return r.json(); });
+  }
+  function showMessage(title, subtitle) {
+    content.innerHTML = '<div class="not-found"><h2>' + escapeHtml(title) + '</h2><p>' + escapeHtml(subtitle) + '</p></div>';
+  }
+  function escapeHtml(str) { const d = document.createElement('div'); d.textContent = str == null ? '' : String(str); return d.innerHTML; }
+})();
+</script>
+</body>
+</html>

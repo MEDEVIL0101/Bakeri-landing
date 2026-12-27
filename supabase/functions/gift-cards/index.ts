@@ -2,6 +2,8 @@
 //
 //   POST { action: "issue", amount_cents, recipient_name, recipient_email, message?, expires_at? }
 //        → creates store credit (source 'issued') and emails it to the recipient.
+//   POST { action: "preview", amount_cents, credit_type, recipient_name, message?, expires_at? }
+//        → the exact email that "issue" would send (code shown as a sample).
 //   POST { action: "resend", gift_card_id, email? }
 //        → emails a card again (optionally to a corrected address).
 //
@@ -55,13 +57,29 @@ Deno.serve(async (req: Request) => {
   async function emailCard(card: any, to: string): Promise<{ ok: boolean; error?: string }> {
     const { subject, html } = giftCardEmail({
       shopName, shopUrl, code: card.code, balanceCents: card.balance_cents, initialCents: card.initial_cents,
-      currency: card.currency, recipientName: card.recipient_name, message: card.message,
+      currency: card.currency, creditType: card.credit_type, recipientName: card.recipient_name, message: card.message,
       fromName: card.source === "purchased" ? card.purchaser_name : null, expiresAt: card.expires_at,
     });
     const identity = await customerEmailIdentity(db, user!.id, shopName, shop?.email);
     const res = await sendEmail({ ...identity, to, subject, html });
     if (res.ok) await db.from("gift_cards").update({ last_emailed_at: new Date().toISOString() }).eq("id", card.id);
     return res;
+  }
+
+  const creditType = body.credit_type === "store_credit" ? "store_credit" : "gift_card";
+
+  if (action === "preview") {
+    const cents = Math.round(Number(body.amount_cents));
+    const expiresRaw = String(body.expires_at ?? "").trim();
+    const { subject, html } = giftCardEmail({
+      shopName, shopUrl, code: "ABCD-EFGH-JKLM", balanceCents: cents > 0 ? cents : 0, initialCents: cents > 0 ? cents : 0,
+      currency: currencyForCountry(shop?.country), creditType,
+      recipientName: String(body.recipient_name ?? "").trim().slice(0, 120) || null,
+      message: String(body.message ?? "").trim().slice(0, 500) || null,
+      expiresAt: creditType === "store_credit" && expiresRaw && Number.isFinite(Date.parse(expiresRaw)) ? new Date(expiresRaw).toISOString() : null,
+    });
+    const identity = await customerEmailIdentity(db, user.id, shopName, shop?.email);
+    return json({ subject, html, from: identity.from, reply_to: identity.reply_to ?? null });
   }
 
   if (action === "issue") {
@@ -73,7 +91,7 @@ Deno.serve(async (req: Request) => {
     if (!Number.isInteger(cents) || cents < 100 || cents > 200000) return json({ error: "Enter an amount from $1 to $2,000." }, 400);
     if (!EMAIL_RE.test(email)) return json({ error: "Enter the email address to send it to." }, 400);
     let expiresAt: string | null = null;
-    if (expiresRaw) {
+    if (expiresRaw && creditType === "store_credit") {
       const t = Date.parse(expiresRaw);
       if (!Number.isFinite(t) || t <= Date.now()) return json({ error: "Pick an expiry date in the future, or leave it blank." }, 400);
       expiresAt = new Date(t).toISOString();
@@ -84,6 +102,7 @@ Deno.serve(async (req: Request) => {
     const { data: card, error } = await db.rpc("gift_card_issue", {
       p_user: user.id, p_cents: cents, p_source: "issued", p_currency: currencyForCountry(shop?.country),
       p_recipient_name: name, p_recipient_email: email, p_message: message, p_expires_at: expiresAt,
+      p_credit_type: creditType,
     });
     if (error || !card) return json({ error: error?.message ?? "Couldn't create the gift card." }, 400);
     const sent = await emailCard(card, email);

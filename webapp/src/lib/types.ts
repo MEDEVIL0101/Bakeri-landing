@@ -132,6 +132,12 @@ export interface MenuItem {
   is_club?: boolean;
   /** 'month' / 'year' = a subscription; null = one-time. */
   club_interval?: 'month' | 'year' | null;
+  /** A gift card listing (gift cards phase 2): digital, bought for an amount. */
+  is_gift_card?: boolean;
+  /** Dollar amounts shoppers can pick, each $10–$2,000. */
+  gift_card_amounts?: number[];
+  /** Shoppers may also enter their own amount ($10–$2,000). */
+  gift_card_allow_custom?: boolean;
   /** The members' channel (migration 20261107000001). */
   channel_enabled?: boolean;
   members_can_post?: boolean;

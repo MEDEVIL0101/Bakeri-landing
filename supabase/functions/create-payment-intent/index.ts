@@ -223,7 +223,7 @@ Deno.serve(async (req: Request) => {
       const digitalCartItems = items.filter((i) => i.listing_kind === "digital");
       const { data: digitalItems, error: digitalItemsErr } = await supabase
         .from("menu_items")
-        .select(`id, name, listing_kind, is_listed_in_marketplace, digital_file_path, is_course, has_variants, default_price, marketplace_price_from, ${PRESALE_COLS}`)
+        .select(`id, name, listing_kind, is_listed_in_marketplace, digital_file_path, is_course, is_gift_card, has_variants, default_price, marketplace_price_from, ${PRESALE_COLS}`)
         .in("id", digitalCartItems.map((i) => i.listing_id));
 
       const itemsById = new Map((digitalItems ?? []).map((d) => [d.id, d]));
@@ -250,6 +250,10 @@ Deno.serve(async (req: Request) => {
         }
         if (!digitalItem.is_listed_in_marketplace) {
           throw new ValidationError(`"${digitalItem.name}" is no longer available.`);
+        }
+        // Gift cards are bought on their own page (gift-card-purchase).
+        if (digitalItem.is_gift_card) {
+          throw new ValidationError(`"${digitalItem.name}" is a gift card — please buy it on its own from the shop.`);
         }
         const presaleErr = presaleCheckoutError(digitalItem, cartItem.quantity ?? 1);
         if (presaleErr) throw new ValidationError(presaleErr);

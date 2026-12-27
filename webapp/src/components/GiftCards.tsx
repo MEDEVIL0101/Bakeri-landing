@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, ConfirmModal, EmptyState, ErrorBanner, Field, Input, Modal, Spinner, Textarea, Toggle, useLoad, useToast } from './ui';
 import {
-  GIFT_STATUS_LABEL, giftCardStatus, issueGiftCard, listGiftCardHistory, listGiftCards, resendGiftCard, voidGiftCard,
-  type GiftCard, type GiftCardStatus,
+  GIFT_STATUS_LABEL, giftCardKind, giftCardStatus, issueGiftCard, listGiftCardHistory, listGiftCards, previewGiftCardEmail, resendGiftCard, voidGiftCard,
+  type CreditType, type GiftCard, type GiftCardStatus,
 } from '../lib/giftCards';
 import { formatDate, formatMoney } from '../lib/format';
 
@@ -20,11 +20,12 @@ export function GiftCardsPanel({ userId, prefill }: { userId: string; prefill?: 
 
   return (
     <div className="stack">
-      <Card title="Gift cards & store credit" actions={<Button data-icon="plus" onClick={() => setSending({})}>Send a gift card</Button>}>
+      <Card title="Gift cards & store credit" actions={<Button data-icon="plus" onClick={() => setSending({})}>Send a gift card or credit</Button>}>
         <p className="small muted" style={{ marginTop: 0 }}>
           Send credit to a giveaway winner or a customer you want to look after. They get an email with a code to spend in your shop —
-          any balance left stays on the card. Works on downloads and shipped orders.
+          any balance left stays on the card.
         </p>
+        <p className="small" style={{ marginTop: 0 }}>Want shoppers to buy gift cards too? <Link to="/menu/new?type=gift_card">Add a gift card to your shop</Link>.</p>
         {cards.error && <ErrorBanner message={cards.error} onRetry={cards.reload} />}
         {cards.loading && !cards.data ? <Spinner /> : !list.length ? (
           <EmptyState title="No gift cards yet" body="Send one and it shows up here, with what's been spent." />
@@ -44,7 +45,7 @@ export function GiftCardsPanel({ userId, prefill }: { userId: string; prefill?: 
                       <td><span className="code-chip">{c.code}</span></td>
                       <td>
                         <span className="row-title">{c.recipient_name || c.recipient_email || c.purchaser_name || '—'}</span>
-                        <span className="small muted">{c.source === 'issued' ? 'Store credit' : `Bought by ${c.purchaser_name || c.purchaser_email || 'a shopper'}`}</span>
+                        <span className="small muted">{giftCardKind(c)}</span>
                         {st !== 'active' && <span className="gc-st-sm"><Badge tone={TONE[st]}>{GIFT_STATUS_LABEL[st]}</Badge></span>}
                       </td>
                       <td className="num">{dollars(c.balance_cents)}<span className="small muted gc-of"> of {dollars(c.initial_cents)}</span></td>
@@ -66,11 +67,13 @@ export function GiftCardsPanel({ userId, prefill }: { userId: string; prefill?: 
 
 const AMOUNTS = [10, 25, 50, 100];
 
-/** Issue store credit and email it. Also opened from a customer's profile. */
+/** Send a gift card or store credit and email it — with the exact email
+ *  shown beside the form. Also opened from a customer's profile. */
 export function SendGiftCardModal({ initial, onClose, onSent }: {
   initial: { name?: string; email?: string }; onClose: () => void; onSent?: (card: GiftCard) => void;
 }) {
   const toast = useToast();
+  const [type, setType] = useState<CreditType>('gift_card');
   const [amount, setAmount] = useState('25');
   const [name, setName] = useState(initial.name ?? '');
   const [email, setEmail] = useState(initial.email ?? '');
@@ -80,17 +83,28 @@ export function SendGiftCardModal({ initial, onClose, onSent }: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [sent, setSent] = useState<{ card: GiftCard; emailed: boolean } | null>(null);
+  const [preview, setPreview] = useState<{ subject: string; html: string; from: string } | null>(null);
   const cents = Math.round(Number(amount) * 100);
+  const credit = type === 'store_credit';
+  const noun = credit ? 'store credit' : 'gift card';
   const valid = Number.isFinite(cents) && cents >= 100 && cents <= 200000 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const expiresAt = credit && hasExpiry ? new Date(`${expiry}T23:59:59`).toISOString() : null;
+
+  // The real email, rendered by the server, a moment after each change.
+  useEffect(() => {
+    if (sent) return;
+    let live = true;
+    const t = setTimeout(() => {
+      previewGiftCardEmail({ amount_cents: cents >= 100 ? cents : 100, credit_type: type, recipient_name: name.trim(), message: message.trim(), expires_at: expiresAt })
+        .then((p) => { if (live) setPreview(p); }).catch(() => {});
+    }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [cents, type, name, message, expiresAt, sent]);
 
   async function send() {
     setBusy(true); setErr(null);
     try {
-      const r = await issueGiftCard({
-        amount_cents: cents, recipient_name: name.trim(), recipient_email: email.trim(), message: message.trim(),
-        // End of the chosen day, local time.
-        expires_at: hasExpiry ? new Date(`${expiry}T23:59:59`).toISOString() : null,
-      });
+      const r = await issueGiftCard({ amount_cents: cents, credit_type: type, recipient_name: name.trim(), recipient_email: email.trim(), message: message.trim(), expires_at: expiresAt });
       setSent({ card: r.gift_card, emailed: r.emailed });
       onSent?.(r.gift_card);
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
@@ -98,36 +112,62 @@ export function SendGiftCardModal({ initial, onClose, onSent }: {
 
   if (sent) {
     return (
-      <Modal title="Gift card sent" onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
+      <Modal title={credit ? 'Store credit sent' : 'Gift card sent'} onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
         <div className="gc-sent">
           <span className="gc-code-big">{sent.card.code}</span>
-          <p className="muted small">{dollars(sent.card.initial_cents)} for {sent.card.recipient_name || sent.card.recipient_email}</p>
+          <p className="muted small">{dollars(sent.card.initial_cents)} {noun} for {sent.card.recipient_name || sent.card.recipient_email}</p>
         </div>
         {sent.emailed
           ? <p className="small">We emailed it to <strong>{sent.card.recipient_email}</strong> from your shop. Replies come to you.</p>
-          : <p className="small warn-text">The gift card was made, but the email didn't send. Open it from the list to send it again, or share the code yourself.</p>}
+          : <p className="small warn-text">The {noun} was made, but the email didn't send. Open it from the list to send it again, or share the code yourself.</p>}
         <Button variant="secondary" className="btn-sm" onClick={() => { navigator.clipboard?.writeText(sent.card.code); toast('Code copied'); }}>Copy code</Button>
       </Modal>
     );
   }
 
   return (
-    <Modal title="Send a gift card" onClose={onClose}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={send} loading={busy} disabled={!valid}>Send {cents >= 100 ? dollars(cents) : ''} gift card</Button></>}>
-      <Field label="Amount">
-        <div className="gc-amounts">
-          {AMOUNTS.map((a) => (
-            <button type="button" key={a} className={`gc-amount ${Number(amount) === a ? 'active' : ''}`} onClick={() => setAmount(String(a))}>${a}</button>
-          ))}
-          <span className="gc-amount-custom">$<Input type="number" min={1} max={2000} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Custom amount" /></span>
+    <Modal title="Send a gift card or store credit" onClose={onClose} wide
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={send} loading={busy} disabled={!valid}>Send {cents >= 100 ? dollars(cents) : ''} {noun}</Button></>}>
+      <div className="gc-send">
+        <div className="gc-send-form">
+          <Field label="What are you sending?">
+            <div className="gc-type">
+              <button type="button" className={!credit ? 'active' : ''} onClick={() => setType('gift_card')}>
+                <strong>Gift card</strong><span>Never expires</span>
+              </button>
+              <button type="button" className={credit ? 'active' : ''} onClick={() => setType('store_credit')}>
+                <strong>Store credit</strong><span>Can have a use-by date</span>
+              </button>
+            </div>
+          </Field>
+          <Field label="Amount">
+            <div className="gc-amounts">
+              {AMOUNTS.map((a) => (
+                <button type="button" key={a} className={`gc-amount ${Number(amount) === a ? 'active' : ''}`} onClick={() => setAmount(String(a))}>${a}</button>
+              ))}
+              <span className="gc-amount-custom">$<Input type="number" min={1} max={2000} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Custom amount" /></span>
+            </div>
+          </Field>
+          <Field label="Their email" hint="Where it's sent, from your shop's name."><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jess@example.com" /></Field>
+          <Field label="Their first name (optional)" hint={<>Only used to greet them: “Hi {name.trim() || 'Jess'},”</>}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Jess" /></Field>
+          <Field label="Your note (optional)" hint={`Shown in its own box headed “A note from your shop”.`}>
+            <Textarea rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Congrats on winning our giveaway! 🎉" />
+          </Field>
+          {credit && <Toggle checked={hasExpiry} onChange={setHasExpiry} label="Add a use-by date" hint="After it, the credit can't be spent." />}
+          {credit && hasExpiry && <Field label="Use by"><Input type="date" value={expiry} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setExpiry(e.target.value)} /></Field>}
+          {err && <ErrorBanner message={err} />}
         </div>
-      </Field>
-      <Field label="Their name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Jess" /></Field>
-      <Field label="Their email" hint="The gift card is emailed here, from your shop."><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jess@example.com" /></Field>
-      <Field label="Message (optional)"><Textarea rows={2} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Congrats on winning our giveaway! 🎉" /></Field>
-      <Toggle checked={hasExpiry} onChange={setHasExpiry} label="Add an expiry date" hint="Store credit can expire. Gift cards people buy never do." />
-      {hasExpiry && <Field label="Use by"><Input type="date" value={expiry} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setExpiry(e.target.value)} /></Field>}
-      {err && <ErrorBanner message={err} />}
+        <div className="gc-send-preview">
+          <div className="gc-preview-label">The email they'll get</div>
+          {preview ? (
+            <>
+              <div className="gc-preview-meta"><span><b>From</b> {preview.from.replace(/<.*>/, '').trim()}</span><span><b>Subject</b> {preview.subject}</span></div>
+              <iframe className="gc-preview-frame" title="Email preview" srcDoc={preview.html} sandbox="" />
+              <p className="small muted">The real code goes where it says ABCD-EFGH-JKLM.</p>
+            </>
+          ) : <Spinner />}
+        </div>
+      </div>
     </Modal>
   );
 }
@@ -149,14 +189,14 @@ function GiftCardModal({ card, onClose, onChanged }: { card: GiftCard; onClose: 
   }
 
   return (
-    <Modal title="Gift card" onClose={onClose} wide>
+    <Modal title={card.credit_type === 'store_credit' ? 'Store credit' : 'Gift card'} onClose={onClose} wide>
       <div className="gc-sent">
         <span className="gc-code-big">{card.code}</span>
         <p className="muted small"><Badge tone={TONE[st]}>{GIFT_STATUS_LABEL[st]}</Badge> {dollars(card.balance_cents)} left of {dollars(card.initial_cents)}</p>
       </div>
       <dl className="kv">
         <dt>For</dt><dd>{[card.recipient_name, card.recipient_email].filter(Boolean).join(' · ') || '—'}</dd>
-        <dt>Type</dt><dd>{card.source === 'issued' ? 'Store credit you sent' : `Bought by ${[card.purchaser_name, card.purchaser_email].filter(Boolean).join(' · ')}`}</dd>
+        <dt>Type</dt><dd>{giftCardKind(card)}{card.purchaser_email && card.source === 'purchased' ? ` · ${card.purchaser_email}` : ''}</dd>
         {card.message && <><dt>Message</dt><dd>“{card.message}”</dd></>}
         <dt>Expires</dt><dd>{card.expires_at ? formatDate(card.expires_at) : 'Never'}</dd>
         <dt>Last emailed</dt><dd>{card.last_emailed_at ? formatDate(card.last_emailed_at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not sent'}</dd>

@@ -47,7 +47,7 @@ export function CustomerProfilePage() {
         subtitle={`${CONTACT_SOURCES[c.source] ?? c.source} · customer since ${formatDate(c.created_at)}`}
         actions={<>
           {canEmail && <Button variant="secondary" onClick={() => navigate(`/campaigns/new?to=${c.id}`)}>Email them</Button>}
-          {effectiveTier(plan) !== 'basic' && c.email && <Button variant="secondary" onClick={() => setGifting(true)}>Send gift card</Button>}
+          {effectiveTier(plan) !== 'basic' && c.email && <Button variant="secondary" onClick={() => setGifting(true)}>Send gift card or credit</Button>}
           <Button variant="ghost" data-role="destructive" onClick={() => setRemoving(true)}>Remove</Button>
         </>}
       />

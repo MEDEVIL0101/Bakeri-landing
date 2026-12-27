@@ -12,6 +12,7 @@
     empty: 'That gift card has no balance left.'
   };
   function norm(code) { return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  var labels = {};   // code → 'Gift card' / 'Store credit', from the lookup
 
   window.BakeriGift = {
     looksLikeCode: function (code) { return norm(code).length === 12; },
@@ -21,16 +22,20 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'apikey': anonKey, 'Authorization': 'Bearer ' + anonKey },
         body: JSON.stringify({ p_user: shopId, p_code: code })
-      }).then(function (r) { return r.ok ? r.json() : { status: 'error' }; });
+      }).then(function (r) { return r.ok ? r.json() : { status: 'error' }; }).then(function (res) {
+        if (res && res.code) labels[norm(res.code)] = res.credit_type === 'store_credit' ? 'Store credit' : 'Gift card';
+        return res;
+      });
     },
     message: function (status) { return MESSAGES[status] || ''; },
+    labelFor: function (code) { return labels[norm(code)] || 'Gift card'; },
     /** Dollars the card would cover of `totalDollars` (the server has the final say). */
     covers: function (availableCents, totalDollars) {
       return Math.max(0, Math.min((availableCents || 0) / 100, totalDollars || 0));
     },
     last4: function (code) { var n = norm(code); return n.slice(-4); },
     rowHTML: function (code, dollars) {
-      return '<span>Gift card ····' + window.BakeriGift.last4(code) +
+      return '<span>' + window.BakeriGift.labelFor(code) + ' ····' + window.BakeriGift.last4(code) +
         ' <button type="button" class="gift-remove" id="gift-remove" style="border:0;background:none;padding:0 0 0 4px;font:inherit;font-size:12.5px;color:inherit;opacity:.65;text-decoration:underline;cursor:pointer;">Remove</button></span>' +
         '<span>−$' + dollars.toFixed(2) + '</span>';
     }

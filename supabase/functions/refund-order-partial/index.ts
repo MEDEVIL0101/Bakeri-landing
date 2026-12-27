@@ -198,6 +198,11 @@ Deno.serve(async (req: Request) => {
     }
     const refundedCents = amountCents - left;
     const cardRefundedCents = refundedCents - giftRestoredCents;
+    // Refunding a gift card someone bought takes that much back off the card.
+    if (cardRefundedCents > 0) {
+      const { error: gcErr } = await supabase.rpc("gift_card_purchase_refund", { p_order: orderId, p_cents: cardRefundedCents });
+      if (gcErr) console.error("gift_card_purchase_refund:", gcErr.message);
+    }
     if (refundedCents <= 0) throw new Error("The refund didn't go through. Please try again.");
 
     const { error: insErr } = await supabase.from("order_refunds").insert({

@@ -6,6 +6,7 @@ import { Button, Card, ConfirmModal, ErrorBanner, Field, Input, PageHeader, Sele
 import {
   LISTING_KINDS, compressImage, deleteMenuItem, listIntakeForms, listMenuItems, menuImageURL, saveMenuItem, variantImageURL,
   type MenuDraft, type MenuItemFull,
+  GIFT_MAX, GIFT_MIN, giftAmounts,
 } from '../../lib/menu';
 import { listRecipes } from '../../lib/data';
 import { formatMoney, fromLocalInput, parseNumber, toDateInput, toDateTimeInput } from '../../lib/format';
@@ -24,7 +25,7 @@ const isFood = (k: ListingKind) => k === 'ready_now' || k === 'preorder' || k ==
 
 function emptyDraft(kind: ListingKind): MenuDraft {
   return {
-    name: '', item_description: '', content_blocks: [], is_course: false, addon_offer: null, related_items: null, is_club: false, club_interval: null, presale_release: '', presale_order_by: '', sell_limit: null, category: '', unit: 'pieces', price: 0, is_active: true, is_listed: true,
+    name: '', item_description: '', content_blocks: [], is_course: false, addon_offer: null, related_items: null, is_club: false, club_interval: null, is_gift_card: false, gift_card_amounts: [25, 50, 100], gift_card_allow_custom: true, presale_release: '', presale_order_by: '', sell_limit: null, category: '', unit: 'pieces', price: 0, is_active: true, is_listed: true,
     listing_kind: kind, available_qty_today: 0, lead_days: 2, preorder_mode: 'fixed_dates', preorder_dates: [],
     preorder_weekday: 6, preorder_cutoff: null, delivery_mode: 'default', delivery_fee: 0, accepts_buyer_note: false,
     allergens: '', lead_time_note: '', shipping_fee: 0, intake_form_id: null, recipe_ids: [], recipe_names: [],
@@ -37,6 +38,7 @@ function draftFrom(m: MenuItemFull, profileDelivery: boolean, siteListingId: str
   return {
     name: m.name, item_description: m.item_description, content_blocks: blocksFromRow(m.content_blocks), is_course: !!m.is_course,
     addon_offer: m.addon_offer ?? null, related_items: m.related_items ?? null, is_club: !!m.is_club, club_interval: m.club_interval ?? null,
+    is_gift_card: !!m.is_gift_card, gift_card_amounts: (m.gift_card_amounts ?? [25, 50, 100]).map(Number), gift_card_allow_custom: m.gift_card_allow_custom ?? true,
     presale_release: m.presale_release_at && Date.parse(m.presale_release_at) > Date.now() ? toDateInput(m.presale_release_at) : '',
     presale_order_by: m.presale_release_at && Date.parse(m.presale_release_at) > Date.now() ? toDateInput(m.presale_order_by) : '',
     sell_limit: m.sell_limit ?? null,
@@ -105,6 +107,7 @@ export function MenuItemEditorPage() {
 
   useEffect(() => {
     if (!id && !draft && newType === 'course') setDraft({ ...emptyDraft('digital'), is_course: true, category: 'Courses' });
+    if (!id && !draft && newType === 'gift_card') setDraft(giftCardDraft());
     if (!id && !draft && newType === 'club') setDraft({ ...emptyDraft('digital'), is_course: true, is_club: true, club_interval: 'month', category: 'Clubs' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, newType]);
@@ -147,6 +150,12 @@ export function MenuItemEditorPage() {
             <span className="kind-title">Club</span>
             <span className="muted small">A paid membership to your resources and posts — monthly, yearly or one-time</span>
           </button>)}
+          {basic ? <LockedKind icon={KIND_ICONS.gift} title="Gift card" /> : (
+          <button className="kind-card" onClick={() => setDraft(giftCardDraft())}>
+            <span className="kind-icon" aria-hidden>{KIND_ICONS.gift}</span>
+            <span className="kind-title">Gift card</span>
+            <span className="muted small">Shoppers buy credit for your shop — for themselves or emailed to someone else</span>
+          </button>)}
           <button className="kind-card kind-card-wide" onClick={() => setDraft({ ...emptyDraft('custom'), is_storefront_form: true, use_as_site_body: true })}>
             <span className="kind-icon" aria-hidden>{KIND_ICONS.form}</span>
             <span className="kind-title">Custom Order Form (replaces storefront)</span>
@@ -160,7 +169,8 @@ export function MenuItemEditorPage() {
   const d = draft;
   const set = <K extends keyof MenuDraft>(k: K, v: MenuDraft[K]) => setDraft({ ...d, [k]: v });
   const kind = d.listing_kind;
-  const priced = !d.is_assorted_box && !d.has_variants;
+  const gift = kind === 'digital' && d.is_gift_card;
+  const priced = !d.is_assorted_box && !d.has_variants && !gift;
   const formListing = kind === 'custom' && d.is_storefront_form;
 
   async function pickImage(file: File | undefined) {
@@ -185,7 +195,12 @@ export function MenuItemEditorPage() {
       setError('A custom listing needs an order form before it can be listed. Pick one, or turn off “Show on my storefront” to save it as a draft.');
       return;
     }
-    if (d.is_listed && kind === 'digital' && !d.is_course && !digitalFile && !existing?.digital_file_path) {
+    if (gift) {
+      const amounts = giftAmounts(d.gift_card_amounts);
+      if (d.gift_card_amounts.some((a) => !(a >= GIFT_MIN && a <= GIFT_MAX))) { setError(`Each gift card amount must be from $${GIFT_MIN} to $${GIFT_MAX.toLocaleString()}.`); return; }
+      if (!amounts.length && !d.gift_card_allow_custom) { setError('Add at least one amount, or let shoppers enter their own.'); return; }
+    }
+    if (d.is_listed && kind === 'digital' && !d.is_course && !gift && !digitalFile && !existing?.digital_file_path) {
       setError('Upload the file customers will download, or save this as a draft.');
       return;
     }
@@ -457,7 +472,9 @@ export function MenuItemEditorPage() {
             </>
           )}
 
-          {kind === 'digital' && !d.is_course && (
+          {gift && <GiftCardAmounts draft={d} onChange={(patch) => setDraft({ ...d, ...patch })} />}
+
+          {kind === 'digital' && !d.is_course && !gift && (
             <Card title="Download file">
               <label className="file-drop">
                 <input type="file" hidden onChange={(e) => setDigitalFile(e.target.files?.[0] ?? null)} />
@@ -468,7 +485,7 @@ export function MenuItemEditorPage() {
             </Card>
           )}
 
-          {(kind === 'digital' || kind === 'physical') && (() => {
+          {(kind === 'digital' || kind === 'physical') && !gift && (() => {
             // Pre-sale — iOS AddEditMenuItemView.presaleSection.
             const verb = kind === 'physical' ? 'Ships' : d.is_course ? 'Opens' : 'Arrives';
             const today = toDateInput(new Date().toISOString());
@@ -503,7 +520,7 @@ export function MenuItemEditorPage() {
             );
           })()}
 
-          {kind === 'digital' && !(d.is_club && d.club_interval) && (
+          {kind === 'digital' && !gift && !(d.is_club && d.club_interval) && (
             <Card title="Limited time offer">
               <Toggle checked={!!d.addon_offer} onChange={(v) => set('addon_offer', v ? { menu_item_id: '', price: 0, headline: 'Limited time offer' } : null)}
                 label="Offer an add-on at checkout" hint="When someone buys this, the cart offers another of your downloads at a special price — one tick to add it." />
@@ -586,7 +603,7 @@ export function MenuItemEditorPage() {
             );
           })()}
 
-          {(kind === 'physical' || (kind === 'digital' && !d.is_club)) && (
+          {(kind === 'physical' || (kind === 'digital' && !d.is_club && !gift)) && (
             <Card title="Options">
               <Toggle checked={d.has_variants} onChange={(v) => set('has_variants', v)} label="This has options (size, colour…)" hint="Each option has its own price and can have its own photo." />
               {d.has_variants && (
@@ -759,7 +776,39 @@ const KIND_ICONS: Record<string, ReactNode> = {
   course: ic('M3 6h18v12H3zM10 9l5 3-5 3z'),
   club: ic('M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15.5c.6-.3 1.3-.5 2-.5 3 0 6 2 6 5'),
   form: ic('M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 6H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2M9 12h6M9 16h4'),
+  gift: ic('M3 9h18v4H3zM5 13h14v8H5zM12 9v12M12 9c-1.5-3-5-4-5-1.5S10 9 12 9zM12 9c1.5-3 5-4 5-1.5S14 9 12 9z'),
 };
+
+function giftCardDraft(): MenuDraft {
+  return { ...emptyDraft('digital'), is_gift_card: true, name: 'Gift card', category: 'Gift cards', gift_card_amounts: [25, 50, 100], gift_card_allow_custom: true };
+}
+
+/** The amounts a gift card listing offers (each $10–$2,000), and the "own amount" switch. */
+function GiftCardAmounts({ draft, onChange }: { draft: MenuDraft; onChange: (p: Partial<MenuDraft>) => void }) {
+  const amounts = draft.gift_card_amounts;
+  const setAt = (i: number, v: number) => onChange({ gift_card_amounts: amounts.map((a, j) => (j === i ? v : a)) });
+  return (
+    <Card title="Gift card amounts">
+      <p className="small muted" style={{ marginTop: 0 }}>The amounts shoppers pick from, $10 or more each. They choose who it’s for, pay, and the gift card is emailed straight away — it never expires.</p>
+      <div className="gc-edit-amounts">
+        {amounts.map((a, i) => (
+          <span key={i} className={`gc-edit-amount ${a && (a < GIFT_MIN || a > GIFT_MAX) ? 'bad' : ''}`}>
+            <span>$</span>
+            <input className="input" type="number" min={GIFT_MIN} max={GIFT_MAX} step="1" value={a || ''} aria-label={`Amount ${i + 1}`}
+              onChange={(e) => setAt(i, parseNumber(e.target.value))} />
+            <button type="button" className="icon-btn sm" aria-label="Remove amount" onClick={() => onChange({ gift_card_amounts: amounts.filter((_, j) => j !== i) })}>×</button>
+          </span>
+        ))}
+        {amounts.length < 8 && (
+          <button type="button" className="cb-add-btn" onClick={() => onChange({ gift_card_amounts: [...amounts, Math.max(GIFT_MIN, ...amounts.filter(Boolean)) * 2 > GIFT_MAX ? GIFT_MAX : Math.max(GIFT_MIN, ...amounts.filter(Boolean)) * 2] })}>+ Add amount</button>
+        )}
+      </div>
+      {amounts.some((a) => a && (a < GIFT_MIN || a > GIFT_MAX)) && <p className="small warn-text">Each amount must be from ${GIFT_MIN} to ${GIFT_MAX.toLocaleString()}.</p>}
+      <Toggle checked={draft.gift_card_allow_custom} onChange={(v) => onChange({ gift_card_allow_custom: v })}
+        label="Let shoppers enter their own amount" hint={`Any amount from $${GIFT_MIN} to $${GIFT_MAX.toLocaleString()}.`} />
+    </Card>
+  );
+}
 
 /** "Give it its own card" — a highlight card on the storefront instead of a
  *  spot in the Products grid (retitle it in Storefront). */
