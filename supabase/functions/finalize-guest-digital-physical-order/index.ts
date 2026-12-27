@@ -41,6 +41,7 @@ import { fillCourseLinks } from "../_shared/course.ts";
 import { PRESALE_COLS, claimSellLimits, presaleRelease, releaseLabel } from "../_shared/presale.ts";
 import { addonPrices } from "../_shared/addon.ts";
 import { resolvePromotions, redeemPromoCode } from "../_shared/promotions.ts";
+import { type GiftHold, claimGiftHold, commitGiftHoldParts, feeBaseAfterGift, giftCartMatches, giftLines, giftPaymentNote, releaseGiftHold } from "../_shared/giftCards.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -120,6 +121,10 @@ Deno.serve(async (req: Request) => {
   }
 
   const payment_intent_id = String(body.payment_intent_id ?? "").trim();
+  // A gift card hold from create-payment-intent (_shared/giftCards.ts). With
+  // no payment_intent_id the gift card covers the whole order.
+  const gift_hold_id = String(body.gift_hold_id ?? "").trim();
+  const giftOnly = !!gift_hold_id && !payment_intent_id;
   const requestedDigitalLines: { menu_item_id: string; variant_id: string | null; bump_of?: string | null }[] = Array.isArray(body.digital_items)
     ? (body.digital_items as Record<string, unknown>[])
         .map((i) => ({ menu_item_id: String(i.id ?? "").trim(), variant_id: i.variant_id ? String(i.variant_id).trim() : null, bump_of: i.bump_of ? String(i.bump_of).trim() : null }))
@@ -147,7 +152,7 @@ Deno.serve(async (req: Request) => {
     country: String(rawAddress.country ?? "").trim(),
   };
 
-  if (!payment_intent_id) return json({ error: "Invalid request." }, 400);
+  if (!payment_intent_id && !gift_hold_id) return json({ error: "Invalid request." }, 400);
   if (requestedDigitalLines.length === 0 && requestedPhysicalItems.length === 0) {
     return json({ error: "Invalid request." }, 400);
   }
@@ -258,16 +263,25 @@ Deno.serve(async (req: Request) => {
   // Always a direct charge on the baker's own connected account — same
   // reasoning as the single-kind finalize functions. Never trust the client
   // alone on payment success.
-  let intent;
-  try {
-    intent = connectedAccountId
-      ? await stripe.paymentIntents.retrieve(payment_intent_id, { stripeAccount: connectedAccountId })
-      : await stripe.paymentIntents.retrieve(payment_intent_id);
-  } catch {
-    return json({ error: "Could not verify payment." }, 400);
-  }
-  if (intent.status !== "succeeded") {
-    return json({ error: `Payment not confirmed. Status: ${intent.status}` }, 400);
+  // deno-lint-ignore no-explicit-any
+  let intent: any = { status: "succeeded", metadata: {}, application_fee_amount: 0, amount: 0 };
+  let giftHold: GiftHold | null = null;
+  if (giftOnly) {
+    const claimed = await claimGiftHold(db, gift_hold_id, bakerId, null);
+    if (!claimed.ok) return json({ error: claimed.error }, 400);
+    giftHold = claimed.hold;
+    intent = { status: "succeeded", metadata: giftHold.metadata ?? {}, application_fee_amount: 0, amount: 0 };
+  } else {
+    try {
+      intent = connectedAccountId
+        ? await stripe.paymentIntents.retrieve(payment_intent_id, { stripeAccount: connectedAccountId })
+        : await stripe.paymentIntents.retrieve(payment_intent_id);
+    } catch {
+      return json({ error: "Could not verify payment." }, 400);
+    }
+    if (intent.status !== "succeeded") {
+      return json({ error: `Payment not confirmed. Status: ${intent.status}` }, 400);
+    }
   }
 
   // Past this point the charge is confirmed real. Since it's one combined
@@ -276,6 +290,8 @@ Deno.serve(async (req: Request) => {
   // functions use, just covering both legs at once instead of one.
   const feeTaken = !!connectedAccountId && (intent.application_fee_amount ?? 0) > 0;
   async function refundAndFail(errorMessage: string) {
+    await releaseGiftHold(db, giftHold?.hold_id ?? (gift_hold_id || null));
+    if (giftOnly) return json({ error: errorMessage + " Nothing was taken from your gift card — please try again." }, 400);
     let refunded = false;
     try {
       // Bakeri's fee goes back too — this sale never happened.
@@ -292,6 +308,21 @@ Deno.serve(async (req: Request) => {
         ? "We couldn't complete your order, so your payment was automatically refunded. Please try again, or contact the baker if you don't see the refund within a few days."
         : errorMessage + " Your payment could not be automatically refunded — contact the baker with this reference: " + payment_intent_id,
     }, 400);
+  }
+
+  if (gift_hold_id && !giftOnly) {
+    const claimed = await claimGiftHold(db, gift_hold_id, bakerId, payment_intent_id);
+    if (!claimed.ok) return refundAndFail(claimed.error);
+    giftHold = claimed.hold;
+  }
+  if (!gift_hold_id && intent.metadata?.gift_hold_id) {
+    return refundAndFail("This order was paid partly by gift card, but the gift card was missing.");
+  }
+  if (giftHold && !giftCartMatches(giftHold, giftLines([
+    ...requestedDigitalLines.map((l) => ({ id: l.menu_item_id, variant: l.variant_id, qty: 1, bump: l.bump_of ?? null })),
+    ...requestedPhysicalItems.map((l) => ({ id: l.menu_item_id, variant: l.variant_id, qty: l.quantity })),
+  ]))) {
+    return refundAndFail("Your cart changed after checkout started.");
   }
 
   // A pre-sale download may not have its file yet — it's only needed on release.
@@ -351,7 +382,7 @@ Deno.serve(async (req: Request) => {
       if (i < digitalLines.length) digitalLines[i].unitPriceCents = rl.effective_unit_price_cents;
       else physicalLines[i - digitalLines.length].unitPriceCents = rl.effective_unit_price_cents;
     });
-    await redeemPromoCode(promo.codeStatus === "valid" ? promo.codePromotionId : null, payment_intent_id);
+    await redeemPromoCode(promo.codeStatus === "valid" ? promo.codePromotionId : null, payment_intent_id || `gift:${gift_hold_id}`);
     (await addonPrices(db, requestedDigitalLines, physicalLines.map((l) => l.menuItemId)))
       .forEach((cents, i) => { digitalLines[i].unitPriceCents = cents; });
   }
@@ -398,7 +429,15 @@ Deno.serve(async (req: Request) => {
   // in proportion to each leg's own subtotal share, purely for each row's
   // own record-keeping — the real, single application_fee already collected
   // on the PaymentIntent doesn't change either way.
-  const combinedPlatformFeeCents = Math.round(combinedSubtotalCents * await vendorFeeRate(db, bakerId));
+  const giftCents = giftHold?.amount_cents ?? 0;
+  const combinedPlatformFeeCents = Math.round(feeBaseAfterGift(combinedSubtotalCents, giftCents) * await vendorFeeRate(db, bakerId));
+  // The gift card share goes on the download order first, the rest on the shipped one.
+  const digitalGiftCents = Math.min(giftCents, digitalSubtotalCents);
+  const physicalGiftCents = giftCents - digitalGiftCents;
+  if (giftHold && (combinedSubtotalCents !== giftHold.items_cents || shippingFeeCents !== giftHold.shipping_cents ||
+      (!giftOnly && (intent.amount ?? 0) + giftCents !== combinedSubtotalCents + shippingFeeCents))) {
+    return refundAndFail("The price changed while you were checking out.");
+  }
   const digitalPlatformFeeCents = combinedSubtotalCents > 0 ? Math.round(combinedPlatformFeeCents * digitalSubtotalCents / combinedSubtotalCents) : 0;
   const physicalPlatformFeeCents = combinedPlatformFeeCents - digitalPlatformFeeCents;
 
@@ -410,7 +449,7 @@ Deno.serve(async (req: Request) => {
   // proportionally by each leg's own share of what the buyer actually paid
   // (subtotal + shipping for physical, subtotal alone for digital) so the
   // two rows sum back to the true total instead of each claiming it whole.
-  const combinedSettlement = connectedAccountId
+  const combinedSettlement = connectedAccountId && !giftOnly
     ? await readDirectChargeSettlement(stripe, payment_intent_id, connectedAccountId, combinedPlatformFeeCents)
     : null;
   const totalChargedCents = digitalTotalCents + physicalTotalCents;
@@ -478,7 +517,9 @@ Deno.serve(async (req: Request) => {
       status: "Confirmed",
       notes: "",
       is_paid: true,
-      payment_note: `Total charged: $${(digitalTotalCents / 100).toFixed(2)} (Bakeri service charge: $${(digitalPlatformFeeCents / 100).toFixed(2)}, deducted from your payout) — paid together with a shipping order in the same checkout`,
+      payment_note: (digitalGiftCents > 0 && giftHold ? `${giftPaymentNote(digitalGiftCents, digitalTotalCents - digitalGiftCents, giftHold.code)}` : `Total charged: $${(digitalTotalCents / 100).toFixed(2)}`) + ` (Bakeri service charge: $${(digitalPlatformFeeCents / 100).toFixed(2)}, deducted from your payout) — paid together with a shipping order in the same checkout`,
+      gift_card_id: digitalGiftCents > 0 ? giftHold?.gift_card_id ?? null : null,
+      gift_card_cents: digitalGiftCents,
       platform_fee_cents: digitalPlatformFeeCents,
       deposit_amount: 0,
       deposit_note: "",
@@ -495,7 +536,7 @@ Deno.serve(async (req: Request) => {
       buyer_profile_id: null,
       buyer_display_name: customer_name,
       scheduled_pickup_date: null,
-      payment_intent_id,
+      payment_intent_id: giftOnly ? null : payment_intent_id,
       payment_status: "captured",
       payment_model: connectedAccountId ? "direct" : "platform_custody",
       reference_photo_count: 0,
@@ -554,7 +595,9 @@ Deno.serve(async (req: Request) => {
       status: "Confirmed",
       notes: physicalShipsAt ? `Pre-sale — ships ${releaseLabel(physicalShipsAt)}` : "",
       is_paid: true,
-      payment_note: `Total charged: $${(physicalTotalCents / 100).toFixed(2)} (Bakeri service charge: $${(physicalPlatformFeeCents / 100).toFixed(2)}, deducted from your payout) — paid together with a digital order in the same checkout`,
+      payment_note: (physicalGiftCents > 0 && giftHold ? `${giftPaymentNote(physicalGiftCents, physicalTotalCents - physicalGiftCents, giftHold.code)}` : `Total charged: $${(physicalTotalCents / 100).toFixed(2)}`) + ` (Bakeri service charge: $${(physicalPlatformFeeCents / 100).toFixed(2)}, deducted from your payout) — paid together with a digital order in the same checkout`,
+      gift_card_id: physicalGiftCents > 0 ? giftHold?.gift_card_id ?? null : null,
+      gift_card_cents: physicalGiftCents,
       platform_fee_cents: physicalPlatformFeeCents,
       deposit_amount: 0,
       deposit_note: "",
@@ -572,7 +615,7 @@ Deno.serve(async (req: Request) => {
       buyer_profile_id: null,
       buyer_display_name: customer_name,
       scheduled_pickup_date: null,
-      payment_intent_id,
+      payment_intent_id: giftOnly ? null : payment_intent_id,
       payment_status: "captured",
       payment_model: connectedAccountId ? "direct" : "platform_custody",
       reference_photo_count: 0,
@@ -582,6 +625,9 @@ Deno.serve(async (req: Request) => {
     });
     if (orderErr) {
       console.error("physical orders insert failed:", orderErr.message);
+      // The download order (if any) stands — the whole gift card share goes on it.
+      if (giftHold && digitalOrderId) await commitGiftHoldParts(db, giftHold.hold_id, [{ order: digitalOrderId, cents: giftCents }]);
+      else await releaseGiftHold(db, giftHold?.hold_id);
       // Stock is already decremented and the charge already captured, and
       // (if present) the digital order above is already recorded — refunding
       // now would leave both in a worse state than just surfacing the
@@ -715,6 +761,14 @@ Deno.serve(async (req: Request) => {
     await logNotification(db, physicalOrderId, "baker_new_sale_push", pushResult.ok ? "sent" : "failed", pushResult.error, "push");
   }
 
+  if (giftHold) {
+    const parts = [
+      ...(digitalOrderId ? [{ order: digitalOrderId, cents: digitalGiftCents }] : []),
+      ...(physicalOrderId ? [{ order: physicalOrderId, cents: physicalGiftCents }] : []),
+    ];
+    if (!(await commitGiftHoldParts(db, giftHold.hold_id, parts))) console.error("gift card commit failed for", digitalOrderId, physicalOrderId);
+  }
+
   return json({
     baker_name: bakerDisplayName,
     downloads,
@@ -725,6 +779,7 @@ Deno.serve(async (req: Request) => {
     physical_subtotal_cents: physicalSubtotalCents,
     shipping_fee_cents: shippingFeeCents,
     total_cents: totalChargedCents,
+    gift_card_cents: giftCents,
     expires_in_seconds: SIGNED_URL_EXPIRY_SECONDS,
   });
 });

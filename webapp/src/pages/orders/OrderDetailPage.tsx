@@ -172,7 +172,7 @@ function PaymentCard({ order, onChanged }: { order: Order; onChanged: () => void
   const deposit = storefront ? (order.deposit_amount_cents ?? 0) / 100 : order.deposit_amount;
   const ps = order.payment_status;
   const paidText = storefront
-    ? ps === 'captured' ? 'Paid' : ps === 'deposit_paid' ? 'Deposit paid' : ps === 'authorized' ? 'Card on hold' : ps === 'refunded' ? 'Refunded' : order.is_paid ? 'Paid' : 'Unpaid'
+    ? ps === 'captured' ? 'Paid' : ps === 'deposit_paid' ? 'Deposit paid' : ps === 'authorized' ? (!order.payment_intent_id && giftCardAmount(order) > 0 ? 'Paid by gift card' : 'Card on hold') : ps === 'refunded' ? 'Refunded' : order.is_paid ? 'Paid' : 'Unpaid'
     : order.is_paid ? 'Paid' : deposit > 0 && order.deposit_paid_at ? 'Deposit paid' : 'Unpaid';
   return (
     <Card title="Payment" actions={!storefront && !order.is_paid && (

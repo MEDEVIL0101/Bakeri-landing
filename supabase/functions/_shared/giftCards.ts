@@ -93,6 +93,13 @@ export async function commitGiftHold(db: any, holdId: string, orderId: string): 
   return true;
 }
 
+/** Commits one hold split across several orders (a mixed checkout's download + shipped orders). */
+export async function commitGiftHoldParts(db: any, holdId: string, parts: { order: string; cents: number }[]): Promise<boolean> {
+  const { error } = await db.rpc("gift_card_commit_hold_parts", { p_hold: holdId, p_parts: parts.filter((p) => p.cents > 0) });
+  if (error) { console.error("gift_card_commit_hold_parts:", error.message); return false; }
+  return true;
+}
+
 export async function releaseGiftHold(db: any, holdId: string | null | undefined) {
   if (!holdId) return;
   const { error } = await db.rpc("gift_card_release_hold", { p_hold: holdId });

@@ -287,7 +287,8 @@ export async function deleteOrder(o: Order): Promise<void> {
  * accepted (same order of operations as iOS confirmOrder()).
  */
 export async function acceptOrder(o: Order, opts: { deliveryWindow?: { start: string; end: string } } = {}): Promise<void> {
-  if (o.payment_intent_id) {
+  // A gift-card-only order has no card hold; capture-payment just marks it paid.
+  if (o.payment_intent_id || (o.gift_card_cents ?? 0) > 0) {
     try {
       await callFunction('capture-payment', { order_id: o.id });
     } catch {

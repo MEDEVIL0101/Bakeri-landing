@@ -61,6 +61,7 @@
 <script src="https://js.stripe.com/v3/"></script>
   <script src="theme.js"></script>
   <script src="money.js?v=1"></script>
+  <script src="gift-card.js?v=2"></script>
   <script src="ship-countries.js?v=1"></script>
   <script src="tip-picker.js"></script>
 
@@ -209,7 +210,47 @@
   // PI metadata); here we only validate the code and pass it along, then
   // show the real discounted amount on the payment step.
   var appliedCode = null;
+  // ── Gift card (gift-card.js) ── one code covers as much of each payment
+  // step as its balance allows; create-payment-intent decides the real split
+  // (the second step gets whatever the first one left).
+  var giftCode = null, giftAvailCents = 0;
+  function giftUseDollars() { return giftCode ? BakeriGift.covers(giftAvailCents, grandTotalNow()) : 0; }
+  function updateGiftRows() {
+    var row = document.getElementById('gift-row');
+    var use = giftUseDollars();
+    if (row) {
+      row.style.display = giftCode ? '' : 'none';
+      row.innerHTML = giftCode ? BakeriGift.rowHTML(giftCode, use) : '';
+      var rm = document.getElementById('gift-remove');
+      if (rm) rm.addEventListener('click', function () { giftCode = null; giftAvailCents = 0; updateGiftRows(); });
+    }
+    var label = document.getElementById('grand-label');
+    if (label) label.textContent = giftCode ? 'To pay' : 'Total';
+    var g = document.getElementById('grand-total');
+    if (g) g.innerHTML = BakeriMoney.chargeHTML(Math.max(0, grandTotalNow() - use));
+  }
   function applyPromoCode() {
+    var input = document.getElementById('promo-input');
+    var st = document.getElementById('promo-status');
+    var code = (input.value || '').trim();
+    if (!code) return;
+    if (!BakeriGift.looksLikeCode(code)) return applyPromoOnly();
+    st.textContent = 'Checking…'; st.className = 'promo-status';
+    BakeriGift.lookup(SUPABASE_URL, ANON_KEY, cart.baker, code).then(function (res) {
+      if (res && res.status === 'ok' && res.available_cents > 0) {
+        giftCode = res.code; giftAvailCents = res.available_cents;
+        input.value = '';
+        st.textContent = BakeriGift.labelFor(res.code) + ' applied — $' + (res.available_cents / 100).toFixed(2) + ' to spend';
+        st.className = 'promo-status ok';
+        updateGiftRows();
+        return;
+      }
+      if (res && res.status === 'ok') { st.textContent = 'That gift card is being used in another checkout right now — try again in a few minutes.'; st.className = 'promo-status err'; return; }
+      if (res && BakeriGift.message(res.status)) { st.textContent = BakeriGift.message(res.status); st.className = 'promo-status err'; return; }
+      applyPromoOnly();
+    }).catch(function () { st.textContent = "Couldn't check that code — try again."; st.className = 'promo-status err'; });
+  }
+  function applyPromoOnly() {
     var input = document.getElementById('promo-input');
     var st = document.getElementById('promo-status');
     var code = (input.value || '').trim();
@@ -401,10 +442,11 @@
         '<div class="totals-row"><span>Items subtotal</span><span>$' + shipItemsSubtotal.toFixed(2) + '</span></div>' +
         (shipShippingFeeTotal > 0 ? '<div class="totals-row"><span>Shipping fee</span><span>$' + shipShippingFeeTotal.toFixed(2) + '</span></div>' : '')
       ) : '') +
-      '<div class="promo-row"><input id="promo-input" type="text" placeholder="Promo code" autocapitalize="characters" autocomplete="off" value="' + (appliedCode || '') + '" />' +
+      '<div class="promo-row"><input id="promo-input" type="text" placeholder="Gift card or promo code" autocapitalize="characters" autocomplete="off" value="' + (appliedCode || '') + '" />' +
       '<button type="button" id="promo-apply">Apply</button></div>' +
       '<div class="promo-status ' + (appliedCode ? 'ok' : '') + '" id="promo-status">' + (appliedCode ? 'Code ' + appliedCode + ' applied — discount shown at payment' : '') + '</div>' +
-      '<div class="totals-row grand"><span>Total</span><span id="grand-total">' + BakeriMoney.chargeHTML(grandTotalNow()) + '</span></div>' +
+      '<div class="totals-row" id="gift-row" style="display:none"></div>' +
+      '<div class="totals-row grand"><span id="grand-label">Total</span><span id="grand-total">' + BakeriMoney.chargeHTML(grandTotalNow()) + '</span></div>' +
       BakeriMoney.slotHTML() +
       '<button class="btn-primary" id="continue-btn">' + (legTotalCount > 1 ? 'Continue to Payment · Step 1 of ' + legTotalCount : 'Continue to Payment') + '</button>' +
       '<div class="submit-status" id="submit-status"></div>' +
@@ -417,6 +459,7 @@
     wireTipBlock();
     var pa = document.getElementById('promo-apply');
     if (pa) pa.addEventListener('click', applyPromoCode);
+    updateGiftRows();
   }
 
   function renderTipBlock() {
@@ -441,7 +484,7 @@
     tipCents = cents;
     document.getElementById('tip-row').hidden = cents <= 0;
     document.getElementById('tip-amount').textContent = '$' + (cents / 100).toFixed(2);
-    document.getElementById('grand-total').innerHTML = BakeriMoney.chargeHTML(grandTotalNow());
+    updateGiftRows();
     document.getElementById('multi-charge-notice').innerHTML = renderMultiChargeNotice();
   }
 
@@ -515,11 +558,19 @@
         currency: 'cad',
         tax_amount_cents: taxCents,
         promo_code: appliedCode,
-        tip_cents: tipsOffered ? tipCents : 0
+        tip_cents: tipsOffered ? tipCents : 0,
+        gift_card_code: giftCode
       })
     })
     .then(function (r) { return r.json(); })
     .then(function (data) {
+      // The gift card covers this whole step — no card screen.
+      if (data.gift_covered) {
+        status.textContent = 'Placing your order…';
+        finalizeOrder(null, data.gift_hold_id, function (msg) { status.textContent = msg; btn.disabled = false; });
+        return;
+      }
+      pickupGiftHold = data.gift_hold_id || null;
       if (data.error || !data.client_secret) {
         status.textContent = data.error || 'Something went wrong. Please try again.';
         btn.disabled = false;
@@ -583,12 +634,14 @@
     });
   }
 
-  function finalizeOrder(paymentIntentId) {
+  var pickupGiftHold = null, instantGiftHold = null;
+  function finalizeOrder(paymentIntentId, giftHoldId, onError) {
     return fetch(SUPABASE_URL + '/functions/v1/create-guest-marketplace-order', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'apikey': ANON_KEY, 'Authorization': 'Bearer ' + ANON_KEY },
       body: JSON.stringify({
         payment_intent_id: paymentIntentId,
+        gift_hold_id: giftHoldId || pickupGiftHold,
         baker_id: cart.baker,
         items: cart.items.map(function (i) {
           if (i.isAssortedBox) {
@@ -607,6 +660,7 @@
     .then(function (r) { return r.json(); })
     .then(function (data) {
       if (data.error) {
+        if (!paymentIntentId && onError) return onError(data.error);   // gift card only: nothing was charged
         const status = document.getElementById('submit-status');
         if (status) status.textContent = 'Payment succeeded but we had trouble recording your order — contact the baker with this reference: ' + paymentIntentId;
         return;
@@ -720,11 +774,19 @@
         // Where it ships — the server checks the shop ships there and
         // prices shipping for it.
         shipping_address: shipAddress,
-        promo_code: appliedCode
+        promo_code: appliedCode,
+        gift_card_code: giftCode
       })
     })
     .then(function (r) { return r.json(); })
     .then(function (data) {
+      instantGiftHold = data.gift_hold_id || null;
+      // The gift card covers this whole step — no card screen.
+      if (data.gift_covered) {
+        if (typeof data.shipping_cents === 'number') { shipShippingFeeTotal = data.shipping_cents / 100; shipSubtotal = shipItemsSubtotal + shipShippingFeeTotal; }
+        finalizeInstantOrder(null);
+        return;
+      }
       // Still on the address form (e.g. a country the shop doesn't ship
       // to): show why and let the buyer change it, nothing was charged.
       if (data.error && btn && document.body.contains(btn)) {
@@ -800,6 +862,7 @@
       headers: { 'Content-Type': 'application/json', 'apikey': ANON_KEY, 'Authorization': 'Bearer ' + ANON_KEY },
       body: JSON.stringify({
         payment_intent_id: paymentIntentId,
+        gift_hold_id: instantGiftHold,
         digital_items: digitalItems.map(function (i) { return { id: i.id, variant_id: i.variantId || null, bump_of: i.bumpOf || null }; }),
         physical_items: shipItems.map(function (i) { return { menu_item_id: i.id, quantity: i.qty, variant_id: i.variantId || null }; }),
         customer_name: cart.customer.name,
@@ -860,7 +923,8 @@
             '<span class="p">$' + (i.price_per_unit * i.quantity).toFixed(2) + '</span></div>';
         }).join('') +
         (physicalResult.tip_cents > 0 ? '<div class="receipt-row"><div><div class="n">Tip</div></div><span class="p">$' + (physicalResult.tip_cents / 100).toFixed(2) + '</span></div>' : '') +
-        '<div class="receipt-row total"><span class="label">Total</span><span class="value">' + BakeriMoney.chargeHTML((physicalResult.total_cents / 100)) + '</span></div>' +
+        (physicalResult.gift_card_cents > 0 ? '<div class="receipt-row"><div><div class="n">Paid by gift card</div></div><span class="p">−$' + (physicalResult.gift_card_cents / 100).toFixed(2) + '</span></div>' : '') +
+        '<div class="receipt-row total"><span class="label">' + (physicalResult.gift_card_cents > 0 ? 'Charged to card' : 'Total') + '</span><span class="value">' + BakeriMoney.chargeHTML(Math.max(0, physicalResult.total_cents - (physicalResult.gift_card_cents || 0)) / 100) + '</span></div>' +
       '</div>'
     ) : '';
 
@@ -896,6 +960,7 @@
             '<span class="p">$' + (i.price * i.qty).toFixed(2) + '</span></div>';
         }).join('') +
         (shipShippingFeeTotal > 0 ? '<div class="receipt-row"><span class="label">Shipping fee</span><span class="value">$' + shipShippingFeeTotal.toFixed(2) + '</span></div>' : '') +
+        ((shipResult.gift_card_cents || 0) > 0 ? '<div class="receipt-row"><span class="label">Paid by gift card</span><span class="value">−$' + (shipResult.gift_card_cents / 100).toFixed(2) + '</span></div>' : '') +
         '<div class="receipt-row total"><span class="label">Total</span><span class="value">' + BakeriMoney.chargeHTML(shipSubtotal) + '</span></div>' +
       '</div>'
     ) : (shipError && !bothInstantKinds ? (

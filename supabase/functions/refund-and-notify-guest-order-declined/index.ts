@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getStripeClient } from "../_shared/stripe.ts";
 import { logNotification } from "../_shared/notificationLog.ts";
+import { restoreGiftCard } from "../_shared/giftCards.ts";
 import { customerEmailIdentity } from "../_shared/senderIdentity.ts";
 
 // Trigger-invoked (x-webhook-secret, not a JWT) by call_guest_order_webhook()
@@ -156,6 +157,8 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  // Whatever a gift card paid goes back onto it (gift cards, 2026-12-26).
+  const giftRestoredCents = await restoreGiftCard(db, orderId, null, "Order declined");
   const hadPayment = Boolean(order.payment_intent_id);
 
   // Only record "refunded" once we've actually confirmed there's nothing
@@ -183,11 +186,12 @@ Deno.serve(async (req: Request) => {
       `Could not fetch PaymentIntent ${order.payment_intent_id} to refund/cancel it.`
     );
   }
-  const paymentLine = !hadPayment
-    ? "No payment was ever taken for this request, so there's nothing to refund."
+  const giftLine = giftRestoredCents > 0 ? ` The $${(giftRestoredCents / 100).toFixed(2)} from your gift card is back on it.` : "";
+  const paymentLine = (!hadPayment
+    ? (giftRestoredCents > 0 ? "Nothing was charged to a card." : "No payment was ever taken for this request, so there's nothing to refund.")
     : refunded
       ? "You have been fully refunded."
-      : "We're processing your refund — reply to this email if you don't see it within a few business days.";
+      : "We're processing your refund — reply to this email if you don't see it within a few business days.") + giftLine;
 
   const firstName = (order.customer_name ?? "").trim().split(/\s+/)[0] || "";
   const greeting = firstName ? `Hi ${escapeHtml(firstName)},` : "Hi,";

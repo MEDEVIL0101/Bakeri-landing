@@ -509,12 +509,13 @@ Deno.serve(async (req: Request) => {
     const giftCode = (gift_card_code ?? "").trim();
     if (giftCode && chargeCents > 0) {
       const giftShop = new Set(items.map((i) => i.baker_id));
-      if (isApp || !isInstantCaptureCart || paymentFlow !== "immediate" || giftShop.size !== 1) {
-        throw new ValidationError("Gift cards can be used on downloads and shipped orders for now.");
+      // Storefront checkouts of one shop; not custom-order deposits (a quote pays later).
+      if (isApp || paymentFlow !== "immediate" || giftShop.size !== 1) {
+        throw new ValidationError("Gift cards can't be used on this order.");
       }
       const held = await placeGiftHold(getSupabaseClient(), {
         bakerId: items[0].baker_id, code: giftCode, totalCents: chargeCents, itemsCents: itemsTotalCents, shippingCents,
-        items: giftLines(items.map((i) => ({ id: i.listing_id, variant: i.variant_id ?? null, qty: i.quantity, bump: i.listing_kind === "digital" ? (i.bump_of ?? null) : null }))),
+        items: giftLines(items.map((i) => ({ id: i.listing_id, variant: i.variant_id ?? i.tier_id ?? null, qty: i.quantity, bump: i.listing_kind === "digital" ? (i.bump_of ?? null) : null }))),
       });
       if (held.status !== "ok" || !held.hold_id) {
         throw new ValidationError(GIFT_STATUS_MESSAGE[held.status] ?? "We couldn't apply that gift card — please try again.");

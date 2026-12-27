@@ -66,12 +66,21 @@ Deno.serve(async (req: Request) => {
 
     const { data: order, error: fetchErr } = await supabase
       .from("orders")
-      .select("id, user_id, payment_intent_id, payment_status, payment_model, platform_fee_cents")
+      .select("id, user_id, payment_intent_id, payment_status, payment_model, platform_fee_cents, gift_card_cents")
       .eq("id", order_id)
       .single();
 
     if (fetchErr || !order) throw new Error("Order not found");
-    if (!order.payment_intent_id) throw new Error("No payment intent on this order");
+    if (!order.payment_intent_id) {
+      // Paid entirely by gift card (gift cards, 2026-12-26): nothing to capture.
+      if ((order.gift_card_cents ?? 0) > 0) {
+        await supabase.from("orders").update({ payment_status: "captured", updated_at: new Date().toISOString() }).eq("id", order_id);
+        return new Response(JSON.stringify({ success: true, gift_card_only: true }), {
+          headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+        });
+      }
+      throw new Error("No payment intent on this order");
+    }
 
     if (order.payment_status === "captured") {
       return new Response(JSON.stringify({ success: true, already_captured: true }), {

@@ -7,6 +7,7 @@ import { sendBakerOrderEmail } from "../_shared/bakerOrderEmail.ts";
 import { resolveBakerEmail } from "../_shared/bakerEmail.ts";
 import { logNotification } from "../_shared/notificationLog.ts";
 import { resolvePromotions, redeemPromoCode } from "../_shared/promotions.ts";
+import { type GiftHold, claimGiftHold, commitGiftHold, feeBaseAfterGift, giftCartMatches, giftLines, giftPaymentNote, releaseGiftHold } from "../_shared/giftCards.ts";
 import { computeWeekdayReadyDate, dayOffError, isDayOff, leadTimeReadyDate, loadDaysOff, matchingStoredDate } from "../_shared/preorderDates.ts";
 
 // Public, unauthenticated endpoint for baker/checkout.html — records a
@@ -156,6 +157,11 @@ Deno.serve(async (req: Request) => {
 
   const payment_intent_id = String(body.payment_intent_id ?? "").trim();
   const baker_id = String(body.baker_id ?? "").trim();
+  // A gift card hold from create-payment-intent (_shared/giftCards.ts). With
+  // no payment_intent_id the gift card covers the whole order — it then goes
+  // through the same accept/decline steps; accepting just marks it paid.
+  const gift_hold_id = String(body.gift_hold_id ?? "").trim();
+  const giftOnly = !!gift_hold_id && !payment_intent_id;
 
   // Accept either the new multi-item `items` array or the old single-item
   // `menu_item_id`/`quantity` pair, so any lingering single-item caller
@@ -188,7 +194,7 @@ Deno.serve(async (req: Request) => {
   const customer_email = String(body.customer_email ?? "").trim().toLowerCase();
   const customer_phone = String(body.customer_phone ?? "").trim();
 
-  if (!payment_intent_id || !baker_id || cartLines.length === 0) return json({ error: "Invalid request." }, 400);
+  if ((!payment_intent_id && !gift_hold_id) || !baker_id || cartLines.length === 0) return json({ error: "Invalid request." }, 400);
   if (!customer_name) return json({ error: "Please enter your name." }, 400);
   if (!EMAIL_RE.test(customer_email)) return json({ error: "Please enter a valid email address." }, 400);
   if (!PHONE_RE.test(customer_phone)) return json({ error: "Please enter a valid phone number." }, 400);
@@ -211,14 +217,23 @@ Deno.serve(async (req: Request) => {
   // captured) — never trust the client. "requires_capture" is the expected
   // state for a regular (non-deposit) order now that create-payment-intent
   // holds funds instead of capturing immediately; "succeeded" covers deposits.
-  let intent;
-  try {
-    intent = await stripe.paymentIntents.retrieve(payment_intent_id, stripeOpts);
-  } catch {
-    return json({ error: "Could not verify payment." }, 400);
-  }
-  if (intent.status !== "succeeded" && intent.status !== "requires_capture") {
-    return json({ error: `Payment not confirmed. Status: ${intent.status}` }, 400);
+  // deno-lint-ignore no-explicit-any
+  let intent: any = { status: "succeeded", metadata: {}, amount: 0 };
+  let giftHold: GiftHold | null = null;
+  if (giftOnly) {
+    const claimed = await claimGiftHold(db, gift_hold_id, baker_id, null);
+    if (!claimed.ok) return json({ error: claimed.error }, 400);
+    giftHold = claimed.hold;
+    intent = { status: "succeeded", metadata: giftHold.metadata ?? {}, amount: 0 };
+  } else {
+    try {
+      intent = await stripe.paymentIntents.retrieve(payment_intent_id, stripeOpts);
+    } catch {
+      return json({ error: "Could not verify payment." }, 400);
+    }
+    if (intent.status !== "succeeded" && intent.status !== "requires_capture") {
+      return json({ error: `Payment not confirmed. Status: ${intent.status}` }, 400);
+    }
   }
 
   // From here on, Stripe has confirmed a real hold or charge exists. Every
@@ -235,6 +250,8 @@ Deno.serve(async (req: Request) => {
   // release logic (same Stripe status branch, same ignored error codes for
   // an intent that's already been released).
   const failAndRelease = async (error: string, status = 400) => {
+    await releaseGiftHold(db, giftHold?.hold_id ?? (gift_hold_id || null));
+    if (giftOnly) return json({ error: error + " Nothing was taken from your gift card — please try again." }, status);
     try {
       const current = await stripe.paymentIntents.retrieve(payment_intent_id, stripeOpts);
       if (current.status === "succeeded") {
@@ -300,7 +317,7 @@ Deno.serve(async (req: Request) => {
         buyer_profile_id: null,
         buyer_display_name: customer_name,
         scheduled_pickup_date: fallbackDueDate,
-        payment_intent_id,
+        payment_intent_id: payment_intent_id || null,
         payment_status: "authorized",
         payment_model: connectedAccountId ? "direct" : "platform_custody",
         reference_photo_count: 0,
@@ -313,6 +330,19 @@ Deno.serve(async (req: Request) => {
 
     return json({ error }, status);
   };
+
+  // The gift card part of a split payment, claimed now the card hold is real.
+  if (gift_hold_id && !giftOnly) {
+    const claimed = await claimGiftHold(db, gift_hold_id, baker_id, payment_intent_id);
+    if (!claimed.ok) return await failAndRelease(claimed.error);
+    giftHold = claimed.hold;
+  }
+  if (!gift_hold_id && intent.metadata?.gift_hold_id) {
+    return await failAndRelease("This order was paid partly by gift card, but the gift card was missing.");
+  }
+  if (giftHold && !giftCartMatches(giftHold, giftLines(cartLines.map((l) => ({ id: l.menu_item_id, variant: l.tier_id ?? null, qty: l.quantity }))))) {
+    return await failAndRelease("Your cart changed after checkout started.");
+  }
 
   // Re-fetch every listing server-side — never trust client-supplied price/name.
   const menuItemIds = cartLines.map((l) => l.menu_item_id);
@@ -530,7 +560,7 @@ Deno.serve(async (req: Request) => {
       (intent.metadata?.promo_code as string) ?? null,
     );
     promo.lines.forEach((rl, i) => { lines[i].pricePerUnit = rl.effective_unit_price_cents / 100; });
-    await redeemPromoCode(promo.codeStatus === "valid" ? promo.codePromotionId : null, payment_intent_id);
+    await redeemPromoCode(promo.codeStatus === "valid" ? promo.codePromotionId : null, payment_intent_id || `gift:${gift_hold_id}`);
   }
 
   const taxCents = calculateTaxCents(
@@ -546,7 +576,11 @@ Deno.serve(async (req: Request) => {
   const subtotalCents = lines.reduce((sum, l) => sum + Math.round(l.pricePerUnit * l.quantity * 100), 0);
   // Fee is on the pre-tax item subtotal — comes out of the baker's cut, not
   // added to what the customer was actually charged (subtotal + tax only).
-  const platformFeeCents = Math.round(subtotalCents * await vendorFeeRate(db, baker_id));
+  const giftCents = giftHold?.amount_cents ?? 0;
+  if (giftHold && subtotalCents !== giftHold.items_cents) {
+    return await failAndRelease("The price changed while you were checking out.");
+  }
+  const platformFeeCents = Math.round(feeBaseAfterGift(subtotalCents, giftCents) * await vendorFeeRate(db, baker_id));
   // Tip — set by create-payment-intent in the PI metadata (never trusted from
   // this request). 100% the vendor's; recorded as its own "Tip" line, the
   // same way a Tap to Pay tip is.
@@ -584,7 +618,9 @@ Deno.serve(async (req: Request) => {
     status: "Confirmed",
     notes: "",
     is_paid: true,
-    payment_note: `Subtotal: $${(subtotalCents / 100).toFixed(2)}, Tax: $${(taxCents / 100).toFixed(2)}${tipCents > 0 ? `, Tip: $${(tipCents / 100).toFixed(2)} (all yours)` : ""}, Total charged: $${(totalCents / 100).toFixed(2)} (Bakeri service charge: $${(platformFeeCents / 100).toFixed(2)}, deducted from your payout)`,
+    payment_note: `Subtotal: $${(subtotalCents / 100).toFixed(2)}, Tax: $${(taxCents / 100).toFixed(2)}${tipCents > 0 ? `, Tip: $${(tipCents / 100).toFixed(2)} (all yours)` : ""}, ${giftHold ? giftPaymentNote(giftCents, Math.max(0, totalCents - giftCents), giftHold.code) : `Total charged: $${(totalCents / 100).toFixed(2)}`} (Bakeri service charge: $${(platformFeeCents / 100).toFixed(2)}, deducted from your payout)`,
+    gift_card_id: giftHold?.gift_card_id ?? null,
+    gift_card_cents: giftCents,
     platform_fee_cents: platformFeeCents,
     deposit_amount: 0,
     deposit_note: "",
@@ -600,7 +636,7 @@ Deno.serve(async (req: Request) => {
     buyer_profile_id: null,
     buyer_display_name: customer_name,
     scheduled_pickup_date: dueDate,
-    payment_intent_id,
+    payment_intent_id: giftOnly ? null : payment_intent_id,
     payment_status: "authorized",
     payment_model: connectedAccountId ? "direct" : "platform_custody",
     reference_photo_count: 0,
@@ -611,6 +647,9 @@ Deno.serve(async (req: Request) => {
   if (orderErr) {
     console.error("orders insert failed:", orderErr.message);
     return await failAndRelease("Something went wrong. Please try again.");
+  }
+  if (giftHold && !(await commitGiftHold(db, giftHold.hold_id, orderId))) {
+    console.error("gift card commit failed for order", orderId);
   }
 
   const { error: itemErr } = await db.from("order_items").insert(
@@ -703,6 +742,7 @@ Deno.serve(async (req: Request) => {
     tax_cents: taxCents,
     tip_cents: tipCents,
     total_cents: totalCents,
+    gift_card_cents: giftCents,
     baker_name: bakerDisplayName,
   });
 });
