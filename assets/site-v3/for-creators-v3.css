@@ -94,7 +94,7 @@ em.sf{font-family:var(--serif);font-style:italic;font-weight:400;color:var(--pin
 .stage{container-type:size}
 .stage .phone{width:auto;height:84cqh;translate:0 3%}
 .bio{position:absolute;left:8%;top:9%;display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:12px 16px 12px 12px;box-shadow:var(--sh);z-index:2}
-.bio .av{width:42px;height:42px;border-radius:50%;background:var(--pink) url(logo.png) center/62% no-repeat;flex:none}
+.bio .av{width:42px;height:42px;border-radius:50%;background:#F6CFD7 url(logo.png?v=20261229) center/62% no-repeat;flex:none}
 .bio b{display:block;font-family:var(--display);font-size:14px}
 .bio span{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--pink-2);font-weight:600;margin-top:3px}
 .bio span svg{width:13px;height:13px}

@@ -66,8 +66,8 @@ def page(a):
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>{e(a['title'])}</title>
-<link rel="icon" type="image/png" href="/assets/favicon.png?v=20261220" />
-<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261220" />
+<link rel="icon" type="image/png" href="/assets/favicon.png?v=20261229" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261229" />
 <meta name="description" content="{e(a['desc'])}" />
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
 <link rel="canonical" href="{url}" />
@@ -89,7 +89,7 @@ def page(a):
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/assets/site-v3/for-creators-v3.css?v=28" />
+<link rel="stylesheet" href="/assets/site-v3/for-creators-v3.css?v=29" />
 <link rel="stylesheet" href="{CSS}" />
 <script type="application/ld+json">
 {json.dumps(ld, ensure_ascii=False, indent=1)}
