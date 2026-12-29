@@ -56,30 +56,35 @@ const NAV: { heading?: string; items: NavItem[] }[] = [
 const TABS: NavItem[] = [
   { to: '/schedule', label: 'Schedule', icon: <path d="M4 5.5h16v14.5H4zM4 10h16M8 3v4M16 3v4" /> },
   { to: '/orders', label: 'Orders', icon: <path d="M6 2.5h12v19l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4zM9 7.5h6M9 11.5h6M9 15.5h3.5" /> },
-  { to: '/menu', label: 'Products', icon: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M3 4a1 1 0 0 1 1-1h7.2a1 1 0 0 1 .7.3l8.8 8.8a1 1 0 0 1 0 1.4l-7.2 7.2a1 1 0 0 1-1.4 0L3.3 11.9a1 1 0 0 1-.3-.7zm4.5 5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z" /> },
+  { to: '/menu', label: 'Menu', icon: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M3 4a1 1 0 0 1 1-1h7.2a1 1 0 0 1 .7.3l8.8 8.8a1 1 0 0 1 0 1.4l-7.2 7.2a1 1 0 0 1-1.4 0L3.3 11.9a1 1 0 0 1-.3-.7zm4.5 5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z" /> },
   { to: '/storefront', label: 'Storefront', icon: <path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3M10 20v-5h4v5" /> },
 ];
 
-// Phone side menu — ProfileSidebarView's rows first, in its order, then the
-// web-only tools the app reaches from inside other screens.
-const PHONE_MENU: NavItem[] = [
-  { to: '/', label: 'Home', end: true, icon: <path fill="currentColor" stroke="none" d="M11.3 2.6a1 1 0 0 1 1.4 0l8.6 7.9a1 1 0 0 1 .3.7V20a1 1 0 0 1-1 1h-5v-6.5H8.4V21h-5a1 1 0 0 1-1-1v-8.8a1 1 0 0 1 .3-.7z" /> },
-  { to: '/insights', label: 'Insights', icon: <path d="M4 20V11M9.5 20V5M15 20v-6M20.5 20V8" /> },
-  { to: '/recipes', label: 'Recipes', icon: <path d="M4 5.5C6.5 4 9.5 4 12 5.5v14c-2.5-1.5-5.5-1.5-8 0zM20 5.5c-2.5-1.5-5.5-1.5-8 0v14c2.5-1.5 5.5-1.5 8 0z" /> },
-  { to: '/forms', label: 'Manage Forms', icon: <path d="M9 3.5h6a1 1 0 0 1 1 1v1H8v-1a1 1 0 0 1 1-1zM8 5.5H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-13a1 1 0 0 0-1-1h-2M8.5 11h.01M11 11h4.5M8.5 15h.01M11 15h4.5" /> },
-  { to: '/orders?filter=closed', label: 'Past Orders', icon: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.2l2.7 2.7L16 9.6" /> },
-  { to: '/finances', label: 'Financial Overview', icon: <path fill="currentColor" stroke="none" d="M4 13h3.5v8H4zM10.25 4h3.5v17h-3.5zM16.5 9H20v12h-3.5z" /> },
-  { to: '/ingredients', label: 'Ingredients', icon: <path d="M14.5 9.5 4 20M14.5 9.5c1.5-1.5 4-1.5 5 0s0 3.5-1.5 5L8.5 20H4v-4.5zM15 4c0 2 1 3.5 3 4M20 4c-2 0-3.5 1-4 3" /> },
-  { to: '/packaging', label: 'Packaging', icon: <path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" /> },
-  { to: '/payments', label: 'Payments', icon: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1H2zm0 3.5h20V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM5 15h5v1.5H5z" /> },
-];
-const PHONE_MENU_MORE: NavItem[] = [
-  { to: '/courses', label: 'Courses', icon: <path d="M3 7l9-4 9 4-9 4zM7 9v5c0 1.7 2.2 3 5 3s5-1.3 5-3V9M21 7v6" /> },
-  { to: '/clubs', label: 'Clubs', icon: <path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.87M16 3.13a3.5 3.5 0 0 1 0 6.75" /> },
-  { to: '/customers', label: 'Customers', icon: <path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.87M16 3.13a3.5 3.5 0 0 1 0 6.75" /> },
-  { to: '/campaigns', label: 'Email Campaigns', pro: true, icon: <path d="M3 6h18v12H3zM3 6l9 7 9-7" /> },
-  { to: '/promotions', label: 'Promotions', icon: <path d="M19 5 5 19M7.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM16.5 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z" /> },
-  { to: '/calculator', label: 'Calculator', icon: <path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01" /> },
+// Phone side menu — the iOS app's side menu (ProfileSidebarView), group by
+// group and in its order (Harvey 2026-12-29); Costs there is Ingredients +
+// Packaging here. Calculator is web-only (a tab in the app).
+const PHONE_MENU_GROUPS: NavItem[][] = [
+  [
+    { to: '/', label: 'Home', end: true, icon: <path fill="currentColor" stroke="none" d="M11.3 2.6a1 1 0 0 1 1.4 0l8.6 7.9a1 1 0 0 1 .3.7V20a1 1 0 0 1-1 1h-5v-6.5H8.4V21h-5a1 1 0 0 1-1-1v-8.8a1 1 0 0 1 .3-.7z" /> },
+    { to: '/insights', label: 'Insights', icon: <path d="M4 20V11M9.5 20V5M15 20v-6M20.5 20V8" /> },
+    { to: '/orders?filter=closed', label: 'Past Orders', icon: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.2l2.7 2.7L16 9.6" /> },
+    { to: '/customers', label: 'Customers', icon: <path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.87M16 3.13a3.5 3.5 0 0 1 0 6.75" /> },
+    { to: '/campaigns', label: 'Email Campaigns', pro: true, icon: <path d="M3 6h18v12H3zM3 6l9 7 9-7" /> },
+    { to: '/promotions', label: 'Promotions', icon: <path d="M19 5 5 19M7.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM16.5 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z" /> },
+    { to: '/forms', label: 'Order Forms', icon: <path d="M9 3.5h6a1 1 0 0 1 1 1v1H8v-1a1 1 0 0 1 1-1zM8 5.5H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-13a1 1 0 0 0-1-1h-2M8.5 11h.01M11 11h4.5M8.5 15h.01M11 15h4.5" /> },
+    { to: '/recipes', label: 'Recipes', icon: <path d="M4 5.5C6.5 4 9.5 4 12 5.5v14c-2.5-1.5-5.5-1.5-8 0zM20 5.5c-2.5-1.5-5.5-1.5-8 0v14c2.5-1.5 5.5-1.5 8 0z" /> },
+    { to: '/calculator', label: 'Calculator', icon: <path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01" /> },
+  ],
+  [
+    { to: '/courses', label: 'Courses', icon: <path d="M3 7l9-4 9 4-9 4zM7 9v5c0 1.7 2.2 3 5 3s5-1.3 5-3V9M21 7v6" /> },
+    { to: '/clubs', label: 'Clubs', icon: <path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.87M16 3.13a3.5 3.5 0 0 1 0 6.75" /> },
+  ],
+  [
+    { to: '/ingredients', label: 'Ingredients', icon: <path d="M14.5 9.5 4 20M14.5 9.5c1.5-1.5 4-1.5 5 0s0 3.5-1.5 5L8.5 20H4v-4.5zM15 4c0 2 1 3.5 3 4M20 4c-2 0-3.5 1-4 3" /> },
+    { to: '/packaging', label: 'Packaging', icon: <path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" /> },
+    { to: '/payments', label: 'Payments', icon: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1H2zm0 3.5h20V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM5 15h5v1.5H5z" /> },
+    { to: '/finances', label: 'Financial Overview', icon: <path fill="currentColor" stroke="none" d="M4 13h3.5v8H4zM10.25 4h3.5v17h-3.5zM16.5 9H20v12h-3.5z" /> },
+  ],
 ];
 
 const THEME_BOLD = new Set<ThemeName>(['Ember', 'Sage', 'Blueberry', 'Honey', 'Fall']);
@@ -203,7 +208,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button className="nav-avatar" aria-label="Open menu" onClick={() => setOpen(true)}>{avatar('nav-avatar-img')}</button>
           </div>
           <div className="nav-title" ref={titleRef}>
-            <span className="nav-default-title ellipsis">{titles[seg] === 'Menu & Listings' ? 'Products' : titles[seg]}</span>
+            <span className="nav-default-title ellipsis">{titles[seg] === 'Menu & Listings' ? 'Menu' : titles[seg]}</span>
           </div>
           <div className="nav-trailing" ref={trailingRef} />
         </header>
@@ -220,46 +225,33 @@ export function AppShell({ children }: { children: ReactNode }) {
             {profile?.user_name && <div className="pm-name">{profile.user_name}</div>}
             {storefront && <a href={`${storefront}?self=1`} target="_blank" rel="noreferrer" className="pm-link ellipsis">bakeriapp.com/{profile?.profile_slug} ↗</a>}
           </div>
-          <nav className="pm-rows">
-            {PHONE_MENU.map((n) => (
-              <Link key={n.to} to={n.to} className="pm-row" onClick={() => setOpen(false)}>
-                <Icon size={22}>{n.icon}</Icon>
-                <span>{n.label}</span>
-              </Link>
-            )).flatMap((row, i) => i === 1 ? [row, (
-              <button key="theme" className="pm-row" onClick={() => { setOpen(false); setThemeOpen(true); }}>
-                <Icon size={22}><path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-1 2-2 0-1.4-1-1.6-1-2.8 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3zM7.5 12.5h.01M9 8h.01M14 7h.01M17.5 10h.01" /></Icon>
-                <span>Customize Theme</span>
-              </button>
-            )] : [row])}
-          </nav>
-          <div className="pm-more">
-            {PHONE_MENU_MORE.map((n) => n.soon ? (
-              <span key={n.to} className="pm-row-sm nav-soon" aria-disabled="true">
-                <Icon size={18}>{n.icon}</Icon>
-                <span>{n.label}</span>
-                <span className="nav-soon-tag">Coming soon</span>
-              </span>
-            ) : (
-              <Link key={n.to} to={n.to} className="pm-row-sm" onClick={() => setOpen(false)}>
-                <Icon size={18}>{n.icon}</Icon>
-                <span>{n.label}</span>
-                {n.pro && <span className="nav-pro-tag">Pro</span>}
-              </Link>
-            ))}
-          </div>
+          {PHONE_MENU_GROUPS.map((group, gi) => (
+            <nav key={gi} className={gi === 0 ? 'pm-rows' : 'pm-rows pm-group'}>
+              {group.map((n) => (
+                <Link key={n.to} to={n.to} className="pm-row" onClick={() => setOpen(false)}>
+                  <Icon size={22}>{n.icon}</Icon>
+                  <span>{n.label}</span>
+                  {n.pro && <span className="nav-pro-tag">Pro</span>}
+                </Link>
+              ))}
+            </nav>
+          ))}
           <div className="pm-foot">
+            <button className="pm-row-sm" onClick={() => { setOpen(false); setThemeOpen(true); }}>
+              <Icon size={18}><path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-1 2-2 0-1.4-1-1.6-1-2.8 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3zM7.5 12.5h.01M9 8h.01M14 7h.01M17.5 10h.01" /></Icon>
+              <span>App Theme</span>
+            </button>
             <Link to="/settings" className="pm-row-sm" onClick={() => setOpen(false)}>
               <Icon size={18}><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 12.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6.2 18.4a6.5 6.5 0 0 1 11.6 0" /></Icon>
               <span>Profile &amp; Settings</span>
             </Link>
-            <Link to="/ios" className="pm-row-sm" onClick={() => setOpen(false)}>
-              <Icon size={18}><path d="M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM11 18.5h2" /></Icon>
-              <span>Get on iOS</span>
-            </Link>
             <Link to="/settings?help=1" className="pm-row-sm" onClick={() => setOpen(false)}>
               <Icon size={18}><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 3.8M12 17h.01" /></Icon>
               <span>Help Center</span>
+            </Link>
+            <Link to="/ios" className="pm-row-sm" onClick={() => setOpen(false)}>
+              <Icon size={18}><path d="M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM11 18.5h2" /></Icon>
+              <span>Get on iOS</span>
             </Link>
             <button className="pm-row pm-signout" onClick={() => setConfirmSignOut(true)}>
               <Icon size={22}><path d="M14 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h8M10 12h11M17.5 8.5 21 12l-3.5 3.5" /></Icon>

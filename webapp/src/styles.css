@@ -1045,6 +1045,9 @@ button.block-row:hover, .block-open:hover .row-title { border-color: var(--ink);
   .pm-row { display: flex; align-items: center; gap: 14px; padding: 12px 24px; color: var(--ink); text-decoration: none; font-size: 18px; font-weight: 600; background: none; border: 0; text-align: left; cursor: pointer; }
   .pm-row svg, .pm-row-sm svg { flex: none; }
   .pm-row:active, .pm-row-sm:active { background: rgba(26, 19, 15, .05); }
+  .pm-group { margin-top: 8px; padding-top: 8px; position: relative; }
+  .pm-group::before { content: ''; position: absolute; top: 0; left: 24px; right: 24px; height: 1px; background: var(--line-strong); }
+  button.pm-row-sm { background: none; border: 0; text-align: left; cursor: pointer; font: inherit; font-size: 15px; }
   .pm-more { display: flex; flex-direction: column; margin-top: 10px; padding-top: 10px; position: relative; }
   .pm-more::before { content: ''; position: absolute; top: 0; left: 24px; right: 24px; height: 1px; background: var(--line-strong); }
   .pm-foot { margin-top: auto; padding: 16px 0 calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
