@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, ConfirmModal, EmptyState, ErrorBanner, Field, Input, Modal, Spinner, Textarea, Toggle, useLoad, useToast } from './ui';
 import {
@@ -83,23 +83,24 @@ export function SendGiftCardModal({ initial, onClose, onSent }: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [sent, setSent] = useState<{ card: GiftCard; emailed: boolean } | null>(null);
+  // Two steps (Harvey 2026-12-29, same as the iPhone): fill in, then
+  // "Preview & send" shows the exact email with the Send button under it.
+  const [step, setStep] = useState<'edit' | 'preview'>('edit');
   const [preview, setPreview] = useState<{ subject: string; html: string; from: string } | null>(null);
+  const [previewErr, setPreviewErr] = useState<string | null>(null);
   const cents = Math.round(Number(amount) * 100);
   const credit = type === 'store_credit';
   const noun = credit ? 'store credit' : 'gift card';
   const valid = Number.isFinite(cents) && cents >= 100 && cents <= 200000 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const expiresAt = credit && hasExpiry ? new Date(`${expiry}T23:59:59`).toISOString() : null;
 
-  // The real email, rendered by the server, a moment after each change.
-  useEffect(() => {
-    if (sent) return;
-    let live = true;
-    const t = setTimeout(() => {
-      previewGiftCardEmail({ amount_cents: cents >= 100 ? cents : 100, credit_type: type, recipient_name: name.trim(), message: message.trim(), expires_at: expiresAt })
-        .then((p) => { if (live) setPreview(p); }).catch(() => {});
-    }, 350);
-    return () => { live = false; clearTimeout(t); };
-  }, [cents, type, name, message, expiresAt, sent]);
+  async function loadPreview() {
+    setPreview(null); setPreviewErr(null);
+    try {
+      setPreview(await previewGiftCardEmail({ amount_cents: cents, credit_type: type, recipient_name: name.trim(), message: message.trim(), expires_at: expiresAt }));
+    } catch (e: any) { setPreviewErr(e?.message || 'Something went wrong.'); }
+  }
+  function openPreview() { setErr(null); setStep('preview'); loadPreview(); }
 
   async function send() {
     setBusy(true); setErr(null);
@@ -125,49 +126,63 @@ export function SendGiftCardModal({ initial, onClose, onSent }: {
     );
   }
 
+  if (step === 'preview') {
+    return (
+      <Modal title="Preview" onClose={onClose} wide
+        footer={<><Button variant="secondary" onClick={() => setStep('edit')} disabled={busy}>Back to edit</Button><Button onClick={send} loading={busy} disabled={!preview}>Send {dollars(cents)} {noun}</Button></>}>
+        {preview ? (
+          <div className="gc-send-preview">
+            <div className="gc-preview-meta">
+              <span><b>From</b> {preview.from.replace(/<.*>/, '').replace(/"/g, '').trim()}</span>
+              <span><b>To</b> {email.trim()}</span>
+              <span><b>Subject</b> {preview.subject}</span>
+            </div>
+            <iframe className="gc-preview-frame" title="Email preview" srcDoc={preview.html} sandbox="" />
+            <p className="small muted">The real code goes where it says ABCD-EFGH-JKLM.</p>
+          </div>
+        ) : previewErr ? (
+          <div className="gc-preview-error">
+            <p><strong>Couldn't load the preview</strong></p>
+            <p className="small muted">{previewErr}</p>
+            <Button variant="secondary" className="btn-sm" onClick={loadPreview}>Try again</Button>
+          </div>
+        ) : <Spinner />}
+        {err && <ErrorBanner message={err} />}
+      </Modal>
+    );
+  }
+
   return (
-    <Modal title="Send a gift card or store credit" onClose={onClose} wide
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={send} loading={busy} disabled={!valid}>Send {cents >= 100 ? dollars(cents) : ''} {noun}</Button></>}>
-      <div className="gc-send">
-        <div className="gc-send-form">
-          <Field label="What are you sending?">
-            <div className="gc-type">
-              <button type="button" className={!credit ? 'active' : ''} onClick={() => setType('gift_card')}>
-                <strong>Gift card</strong><span>Never expires</span>
-              </button>
-              <button type="button" className={credit ? 'active' : ''} onClick={() => setType('store_credit')}>
-                <strong>Store credit</strong><span>Can have a use-by date</span>
-              </button>
-            </div>
-          </Field>
-          <Field label="Amount">
-            <div className="gc-amounts">
-              {AMOUNTS.map((a) => (
-                <button type="button" key={a} className={`gc-amount ${Number(amount) === a ? 'active' : ''}`} onClick={() => setAmount(String(a))}>${a}</button>
-              ))}
-              <span className="gc-amount-custom">$<Input type="number" min={1} max={2000} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Custom amount" /></span>
-            </div>
-          </Field>
-          <Field label="Their email" hint="Where it's sent, from your shop's name."><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jess@example.com" /></Field>
-          <Field label="Their first name (optional)" hint={<>Only used to greet them: “Hi {name.trim() || 'Jess'},”</>}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Jess" /></Field>
-          <Field label="Your note (optional)" hint={`Shown in its own box headed “A note from your shop”.`}>
-            <Textarea rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Congrats on winning our giveaway! 🎉" />
-          </Field>
-          {credit && <Toggle checked={hasExpiry} onChange={setHasExpiry} label="Add a use-by date" hint="After it, the credit can't be spent." />}
-          {credit && hasExpiry && <Field label="Use by"><Input type="date" value={expiry} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setExpiry(e.target.value)} /></Field>}
-          {err && <ErrorBanner message={err} />}
-        </div>
-        <div className="gc-send-preview">
-          <div className="gc-preview-label">The email they'll get</div>
-          {preview ? (
-            <>
-              <div className="gc-preview-meta"><span><b>From</b> {preview.from.replace(/<.*>/, '').trim()}</span><span><b>Subject</b> {preview.subject}</span></div>
-              <iframe className="gc-preview-frame" title="Email preview" srcDoc={preview.html} sandbox="" />
-              <p className="small muted">The real code goes where it says ABCD-EFGH-JKLM.</p>
-            </>
-          ) : <Spinner />}
-        </div>
+    <Modal title="Send a gift card or store credit" onClose={onClose}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={openPreview} disabled={!valid}>Preview &amp; send</Button></>}>
+    <div className="gc-send-form">
+        <Field label="What are you sending?">
+          <div className="gc-type">
+            <button type="button" className={!credit ? 'active' : ''} onClick={() => setType('gift_card')}>
+              <strong>Gift card</strong><span>Never expires</span>
+            </button>
+            <button type="button" className={credit ? 'active' : ''} onClick={() => setType('store_credit')}>
+              <strong>Store credit</strong><span>Can have a use-by date</span>
+            </button>
+          </div>
+        </Field>
+        <Field label="Amount">
+          <div className="gc-amounts">
+            {AMOUNTS.map((a) => (
+              <button type="button" key={a} className={`gc-amount ${Number(amount) === a ? 'active' : ''}`} onClick={() => setAmount(String(a))}>${a}</button>
+            ))}
+            <span className="gc-amount-custom">$<Input type="number" min={1} max={2000} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Custom amount" /></span>
+          </div>
+        </Field>
+        <Field label="Their email" hint="Where it's sent, from your shop's name."><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jess@example.com" /></Field>
+        <Field label="Their first name (optional)" hint={<>Only used to greet them: “Hi {name.trim() || 'Jess'},”</>}><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Jess" /></Field>
+        <Field label="Your note (optional)" hint={`Shown in its own box headed “A note from your shop”.`}>
+          <Textarea rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Congrats on winning our giveaway! 🎉" />
+        </Field>
+        {credit && <Toggle checked={hasExpiry} onChange={setHasExpiry} label="Add a use-by date" hint="After it, the credit can't be spent." />}
+        {credit && hasExpiry && <Field label="Use by"><Input type="date" value={expiry} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setExpiry(e.target.value)} /></Field>}
       </div>
+      <p className="small muted">You'll see the exact email before it's sent.</p>
     </Modal>
   );
 }
