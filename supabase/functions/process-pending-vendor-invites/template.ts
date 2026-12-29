@@ -11,86 +11,75 @@ export const VENDOR_INVITE_EMAIL_TEMPLATE = `<!DOCTYPE html>
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     body {
-      background-color: #f3ecdd;
+      background-color: #F4DFDF;
       font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-      color: #2c2530;
+      color: #14110e;
       -webkit-font-smoothing: antialiased;
     }
 
-    .wrapper { max-width: 600px; margin: 0 auto; padding: 40px 20px; }
+    .wrapper { max-width: 600px; margin: 0 auto; padding: 32px 12px; }
 
     /* ── Header ── */
-    .header {
-      text-align: center;
-      padding: 36px 40px 32px;
-      background-color: #fffeec;
-      border-radius: 8px 8px 0 0;
-      border-bottom: 1px solid #ece3d5;
-    }
-    .wordmark { font-size: 24px; font-weight: 800; letter-spacing: -0.01em; color: #14110e; text-transform: uppercase; }
-    .wordmark span { color: #14110e; }
+    .header { text-align: center; padding: 8px 0 24px; }
+    .card { background-color: #ffffff; border-radius: 20px; overflow: hidden; }
     .tagline {
       font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
-      color: #c9466c; margin-top: 10px; font-weight: 700;
+      color: #6F4C5A; margin-top: 12px; font-weight: 700;
     }
 
     /* ── Hero band ── */
-    .hero { background-color: #e15b81; padding: 44px 48px; text-align: left; }
-    .hero-badge {
-      display: inline-block; background-color: rgba(255,255,255,0.2); color: #ffffff;
-      font-size: 10px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase;
-      padding: 5px 14px; border-radius: 999px; margin-bottom: 18px;
-    }
-    .hero h1 { font-size: 32px; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; color: #ffffff; margin-bottom: 0; }
+    .hero { background-color: #ffffff; padding: 40px 48px 0; text-align: left; }
+    .hero-badge { color: #D6155A; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 8px; }
+    .hero h1 { font-size: 28px; font-weight: 800; line-height: 1.25; letter-spacing: -0.01em; color: #14110e; margin-bottom: 0; }
 
     /* ── Body ── */
-    .body { background-color: #ffffff; padding: 48px 48px 40px; }
-    p { font-size: 16px; line-height: 1.8; color: #5e5560; margin-bottom: 20px; }
+    .body { background-color: #ffffff; padding: 24px 48px 40px; }
+    p { font-size: 16px; line-height: 1.8; color: #3d353f; margin-bottom: 20px; }
 
     /* ── Steps ── */
-    .steps { margin: 36px 0; background-color: #fbf7ef; border-radius: 16px; padding: 28px 28px 8px; border: 1px solid #ece3d5; }
+    .steps { margin: 32px 0; background-color: #ffffff; border-radius: 14px; padding: 26px 26px 6px; border: 1px solid #EBCDD3; }
     .step-table { width: 100%; margin-bottom: 24px; border-collapse: collapse; }
     .step-number-cell { width: 42px; vertical-align: top; padding-top: 1px; padding-right: 14px; }
     .step-number {
-      display: inline-block; width: 30px; height: 30px; background-color: #e15b81; color: #ffffff;
+      display: inline-block; width: 30px; height: 30px; background-color: #C9134F; color: #ffffff;
       border-radius: 50%; font-size: 13px; font-weight: 700; text-align: center; line-height: 30px;
     }
-    .step-title { font-size: 15px; font-weight: 700; color: #2c2530; margin-bottom: 4px; }
-    .step-desc { font-size: 14px; line-height: 1.65; color: #5e5560; margin: 0 0 6px; }
-    .step-link { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; color: #c9466c; text-decoration: none; }
+    .step-title { font-size: 15px; font-weight: 700; color: #14110e; margin-bottom: 4px; }
+    .step-desc { font-size: 14px; line-height: 1.65; color: #3d353f; margin: 0 0 6px; }
+    .step-desc a { color: #C9134F; }
+    .step-link { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; color: #C9134F; text-decoration: none; }
 
     /* ── CTA ── */
-    .cta-section { text-align: center; margin: 36px 0; padding: 36px 32px; background-color: #c9466c; border-radius: 16px; }
-    .cta-section h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; color: #ffffff; margin-bottom: 8px; }
-    .cta-section p { font-size: 15px; color: rgba(255,255,255,0.8); margin-bottom: 24px; }
+    .cta-section { text-align: center; margin: 36px 0; padding: 36px 32px; background-color: #F6CFD7; border-radius: 16px; }
+    .cta-section h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; color: #43202F; margin-bottom: 8px; }
+    .cta-section p { font-size: 15px; color: #43202F; margin-bottom: 24px; }
     .cta-button {
-      display: inline-block; background-color: #5ce1e6; color: #14110e !important; text-decoration: none;
-      font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-      padding: 15px 34px; border-radius: 999px;
+      display: inline-block; background-color: #C9134F; color: #ffffff !important; text-decoration: none;
+      font-size: 15px; font-weight: 700; padding: 15px 34px; border-radius: 999px;
     }
-    .cta-note { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 14px; margin-bottom: 0; line-height: 1.6; }
+    .cta-section .cta-note { font-size: 12px; color: #6F4C5A; margin-top: 14px; margin-bottom: 0; line-height: 1.6; }
 
     /* ── Highlight box ── */
-    .highlight-box { background-color: #ffe2e9; border-left: 3px solid #e15b81; border-radius: 0 10px 10px 0; padding: 16px 20px; margin: 28px 0; }
-    .highlight-box p { margin: 0; font-size: 14px; color: #2c2530; font-weight: 500; line-height: 1.65; }
+    .highlight-box { background-color: #FBF1F1; border: 1px solid #EBCDD3; border-radius: 14px; padding: 16px 20px; margin: 28px 0; }
+    .highlight-box p { margin: 0; font-size: 14px; color: #14110e; font-weight: 500; line-height: 1.65; }
 
     /* ── Divider ── */
-    .divider { border: none; border-top: 1px solid #ece3d5; margin: 32px 0; }
+    .divider { border: none; border-top: 1px solid #EBCDD3; margin: 32px 0; }
 
     /* ── Sign-off ── */
-    .signoff-name { font-size: 15px; font-weight: 700; color: #2c2530; margin: 0 0 2px; }
-    .signoff-title { font-size: 13px; color: #9a8c98; font-weight: 500; margin: 0; }
+    .signoff-name { font-size: 15px; font-weight: 700; color: #14110e; margin: 0 0 2px; }
+    .signoff-title { font-size: 13px; color: #6F4C5A; font-weight: 500; margin: 0; }
 
     /* ── Footer ── */
-    .footer { background-color: #14110e; border-radius: 0 0 8px 8px; padding: 28px 48px; text-align: center; }
-    .footer p { font-size: 12px; color: rgba(255,255,255,0.4); margin-bottom: 6px; line-height: 1.6; }
+    .footer { padding: 24px 24px 8px; text-align: center; }
+    .footer p { font-size: 12px; color: #6F4C5A; margin-bottom: 6px; line-height: 1.6; }
     .footer p:last-child { margin-bottom: 0; }
-    .footer a { color: #e79bb0; text-decoration: none; }
+    .footer a { color: #6F4C5A; text-decoration: underline; }
 
     @media (max-width: 480px) {
-      .hero { padding: 36px 28px; }
-      .body { padding: 36px 28px 32px; }
-      .hero h1 { font-size: 26px; }
+      .hero { padding: 32px 24px 0; }
+      .body { padding: 20px 24px 32px; }
+      .hero h1 { font-size: 24px; }
       .cta-section { padding: 28px 20px; }
       .footer { padding: 24px 28px; }
       .steps { padding: 24px 20px 4px; }
@@ -102,11 +91,18 @@ export const VENDOR_INVITE_EMAIL_TEMPLATE = `<!DOCTYPE html>
 
     <!-- Header -->
     <div class="header">
-      <div class="wordmark">Baker<span>ï</span></div>
+      <a href="https://bakeriapp.com"><img src="https://bakeriapp.com/assets/site-v3/bakeri-wordmark.png" width="152" height="38" alt="Bakerï" style="display:block;width:152px;height:auto;border:0;margin:0 auto;" /></a>
       <div class="tagline">The Sweetest Way to Sell Local</div>
     </div>
 
-    <!-- Hero band -->
+    <!-- Card -->
+    <div class="card">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td height="6" style="height:6px;line-height:6px;font-size:0;background-color:#ECE5F5;width:34%;">&nbsp;</td>
+      <td height="6" style="height:6px;line-height:6px;font-size:0;background-color:#BFE3DF;width:33%;">&nbsp;</td>
+      <td height="6" style="height:6px;line-height:6px;font-size:0;background-color:#E91F63;width:33%;">&nbsp;</td>
+    </tr></table>
+
     <div class="hero">
       <div class="hero-badge">By Application Only</div>
       <h1>{{name}}, your vendor application has been approved, and your Bakerï access is ready.</h1>
@@ -115,8 +111,6 @@ export const VENDOR_INVITE_EMAIL_TEMPLATE = `<!DOCTYPE html>
     <!-- Body -->
     <div class="body">
 
-      <!-- DRAFT copy (2026-10-23) for the web-first sign-up + plans flow —
-           Harvey and Diana to finalise wording before this deploys. -->
       <p>
         We are pleased to inform you that your Bakerï Vendor Application has been accepted.
         You can get started right away — on iPhone, Android, or any computer.
@@ -186,6 +180,8 @@ export const VENDOR_INVITE_EMAIL_TEMPLATE = `<!DOCTYPE html>
       <!-- Sign-off -->
       <p class="signoff-name">Sincerely,</p>
       <p class="signoff-title">The Bakerï Team</p>
+
+    </div>
 
     </div>
 

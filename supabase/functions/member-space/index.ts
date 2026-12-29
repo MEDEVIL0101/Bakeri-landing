@@ -58,14 +58,14 @@ async function shopOf(db: any, bakerId: string) {
 
 function emailShell(title: string, inner: string, footer: string): string {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
-<body style="margin:0;padding:0;background-color:#f3ecdd;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3ecdd;"><tr><td align="center" style="padding:28px 12px;">
+<body style="margin:0;padding:0;background-color:#F4DFDF;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F4DFDF;"><tr><td align="center" style="padding:28px 12px;">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;">
   <tr><td style="background-color:#ffffff;border-radius:18px;padding:32px 32px 28px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#3d353f;">
     <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#14110e;">${title}</h1>
     ${inner}
   </td></tr>
-  <tr><td align="center" style="padding:18px 12px 4px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#8a7f88;">${footer}</td></tr>
+  <tr><td align="center" style="padding:18px 12px 4px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#6F4C5A;">${footer}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -125,7 +125,7 @@ async function emailUpdate(db: any, access: Access, message: any) {
       subject: `${shop.name ? shop.name + ": " : ""}New update in ${spaceName}`,
       html: emailShell(`New update in ${escapeHtml(spaceName)}`,
         `<p style="margin:0 0 18px;font-size:15px;line-height:1.65;">${preview}</p>
-         <a href="${courseURL(m.access_token)}#community" style="display:inline-block;padding:12px 22px;background:#14110e;color:#fff;border-radius:9999px;text-decoration:none;font-weight:700;">Open the conversation</a>`,
+         <a href="${courseURL(m.access_token)}#community" style="display:inline-block;padding:12px 22px;background:#C9134F;color:#fff;border-radius:9999px;text-decoration:none;font-weight:700;">Open the conversation</a>`,
         `You're getting this because you're a member of ${escapeHtml(spaceName)}${shop.name ? ` from ${escapeHtml(shop.name)}` : ""}.`),
     });
     await new Promise((r) => setTimeout(r, 120));   // stay under Resend's rate limit
@@ -164,10 +164,10 @@ async function notifyShop(db: any, access: Access, message: any) {
     from: "Bakerï <hello@bakeriapp.com>", to,
     subject: `${access.name} ${kind} in ${space}`,
     html: emailShell(`New in ${escapeHtml(space)}`,
-      `<p style="margin:0 0 6px;font-size:14px;color:#8a7f88;"><b style="color:#14110e;">${escapeHtml(access.name)}</b> ${kind}:</p>
-       <p style="margin:0 0 20px;font-size:15px;line-height:1.65;padding:12px 14px;background:#f6f1e8;border-radius:12px;">${preview}</p>
-       <a href="${COURSE_PAGE}?owner=${access.menuItemId}#community" style="display:inline-block;padding:12px 22px;background:#14110e;color:#fff;border-radius:9999px;text-decoration:none;font-weight:700;">Reply</a>
-       <p style="margin:16px 0 0;font-size:13px;color:#8a7f88;">Or open the Bakerï app → ${item?.is_club ? "Clubs" : "Courses"}.</p>`,
+      `<p style="margin:0 0 6px;font-size:14px;color:#6F4C5A;"><b style="color:#14110e;">${escapeHtml(access.name)}</b> ${kind}:</p>
+       <p style="margin:0 0 20px;font-size:15px;line-height:1.65;padding:12px 14px;background:#FBF1F1;border-radius:12px;">${preview}</p>
+       <a href="${COURSE_PAGE}?owner=${access.menuItemId}#community" style="display:inline-block;padding:12px 22px;background:#C9134F;color:#fff;border-radius:9999px;text-decoration:none;font-weight:700;">Reply</a>
+       <p style="margin:16px 0 0;font-size:13px;color:#6F4C5A;">Or open the Bakerï app → ${item?.is_club ? "Clubs" : "Courses"}.</p>`,
       "You get one email when members start talking, not one per message."),
   });
 }
@@ -203,7 +203,7 @@ Deno.serve(async (req: Request) => {
         html: emailShell("Your sign-in code",
           `<p style="margin:0 0 16px;font-size:15px;line-height:1.65;">Enter this code to open your courses and memberships${shop.name ? ` from ${escapeHtml(shop.name)}` : ""}:</p>
            <div style="font-size:34px;font-weight:800;letter-spacing:.24em;color:#14110e;margin:0 0 16px;">${code}</div>
-           <p style="margin:0;font-size:13px;color:#8a7f88;">It works for 15 minutes. If you didn't ask for it, you can ignore this email.</p>`,
+           <p style="margin:0;font-size:13px;color:#6F4C5A;">It works for 15 minutes. If you didn't ask for it, you can ignore this email.</p>`,
           "Sent because someone asked to sign in with this email."),
       });
     }
