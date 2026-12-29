@@ -46,8 +46,8 @@ export function giftCardEmail(g: GiftCardEmailInput): { subject: string; html: s
   if (g.message) {
     const note = escapeHtml(g.message).replace(/\r?\n/g, "<br />");
     paragraphs.push(
-      `<span style="display:block;border:1px solid #e9e1d2;border-radius:14px;overflow:hidden;">` +
-        `<span style="display:block;padding:10px 18px;background:#f6f1e7;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8a7f88;">A note from ${escapeHtml(noteFrom)}</span>` +
+      `<span style="display:block;border:1px solid #EBCDD3;border-radius:14px;overflow:hidden;">` +
+        `<span style="display:block;padding:10px 18px;background:#FBF1F1;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6F4C5A;">A note from ${escapeHtml(noteFrom)}</span>` +
         `<span style="display:block;padding:14px 18px;color:#14110e;font-size:16px;line-height:1.6;">${note}</span>` +
       `</span>`,
     );
@@ -57,7 +57,7 @@ export function giftCardEmail(g: GiftCardEmailInput): { subject: string; html: s
     `Enter this code at checkout — anything you don't spend stays on it for next time.`,
   );
   paragraphs.push(
-    `<span style="display:block;margin:0 0 4px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8a7f88;text-align:center;">Your code</span>` +
+    `<span style="display:block;margin:0 0 4px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6F4C5A;text-align:center;">Your code</span>` +
     `<span style="display:block;text-align:center;padding:18px 12px;border:2px dashed #14110e;border-radius:14px;font-family:'SFMono-Regular',Menlo,Consolas,monospace;font-size:26px;font-weight:800;letter-spacing:.12em;color:#14110e;">${escapeHtml(g.code)}</span>`,
   );
   const expiry = g.expiresAt
