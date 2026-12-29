@@ -121,7 +121,7 @@ export const VENDOR_ACK_EMAIL_TEMPLATE = `<!DOCTYPE html>
     <div class="body">
 
       <p>
-        I'm Diana, the founder of Bakerï. Thank you for applying to bring <strong>{{bakery_name}}</strong>
+        I'm Diana, the co-founder of Bakerï. Thank you for applying to bring <strong>{{bakery_name}}</strong>
         onto the platform — I read every application myself, so it may take a few days to get back to you.
       </p>
 
@@ -193,7 +193,7 @@ export const VENDOR_ACK_EMAIL_TEMPLATE = `<!DOCTYPE html>
           </td>
           <td>
             <p class="signoff-name">Diana</p>
-            <p class="signoff-title">Founder, Bakerï</p>
+            <p class="signoff-title">Co-founder, Bakerï</p>
           </td>
         </tr>
       </table>
