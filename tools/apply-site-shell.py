@@ -30,6 +30,7 @@ LEGAL_TABS = [('privacy-policy.html','Privacy'),('terms-of-service.html','Terms'
 PAGES = {
   'referral-program.html':'bk-page','community-growth-partners.html':'bk-page',
   'blog/index.html':'bk-page','blog/what-is-bakeri/index.html':'bk-page',
+  **{str(p):'bk-page' for p in pathlib.Path('blog').glob('*/index.html')},   # articles: tools/build-blog.py
   'privacy-policy.html':'bk-legal','terms-of-service.html':'bk-legal',
   'vendor-terms.html':'bk-legal','accessibility.html':'bk-legal','404.html':'bk-404',
 }
