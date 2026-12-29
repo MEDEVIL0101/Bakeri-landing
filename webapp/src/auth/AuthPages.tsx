@@ -94,7 +94,7 @@ export function LoginPage() {
       title="Log in"
       subtitle="Manage your orders, menu and customers from your computer."
       footer={<div className="stack-sm center">
-        <span>New to Bakeri? <Link to="/signup">Create an account</Link></span>
+        <span>New to Bakerï? <Link to="/signup">Create an account</Link></span>
         <span>Community Growth Partner? <Link to="/partner/login" state={location.state}>Sign in here</Link></span>
       </div>}
     >

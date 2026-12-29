@@ -76,12 +76,12 @@ export function PlanPage() {
 
   return (
     <div className="auth-page plan-page">
-      {current !== 'none' && <Link to="/" className="plan-back" aria-label="Back to Bakeri">‹</Link>}
-      <a href="/" className="auth-logo"><img src={LOGO} alt="Bakeri" /></a>
+      {current !== 'none' && <Link to="/" className="plan-back" aria-label="Back to Bakerï">‹</Link>}
+      <div className="plan-top">
       <div className="plan-head">
         <h1>{current !== 'none' ? 'Your plan' : lapsed ? 'Pick a plan to keep going' : trial ? `Sign up and get ${TRIAL_DAYS} days free` : 'Find the plan for you'}</h1>
         <p className="muted">
-          {lifetime ? 'Creator Pro is free for you, for life. Nothing to pay and no Bakeri fee on your sales.'
+          {lifetime ? 'Creator Pro is free for you, for life. Nothing to pay and no Bakerï fee on your sales.'
             : grandfathered && !subscribed ? 'As one of our first vendors, Creator is free for you forever. Upgrade to Creator Pro any time to drop the 5% fee.'
             : current !== 'none' ? 'Switch plans any time.'
             : trial ? `Try any plan free for ${TRIAL_DAYS} days. You can cancel at any time.`
@@ -102,18 +102,19 @@ export function PlanPage() {
           <button type="button" role="tab" aria-selected={cycle === 'year'} className={cycle === 'year' ? 'on' : ''} onClick={() => setCycle('year')}>Annually <span className="pk-save">{YEARLY_FREE_MONTHS} months free!</span></button>
         </div>
       )}
-      <div className="pk-grid">
+      </div>
+      <div className="plan-body">
+      <div className={`pk-grid ${cycle === 'year' ? 'pk-two' : ''}`}>
         {PLANS.filter((p) => cycle === 'month' || p.tier !== 'basic').map((p) => {
           const isCurrent = current === p.tier;
           const pro = p.tier === 'pro';
           return (
-            <section key={p.tier} className={`pk ${pro ? 'pk-pro' : ''} ${isCurrent ? 'current' : ''}`}>
-              {pro && <span className="pk-badge">★ Recommended</span>}
+            <section key={p.tier} className={`pk pk-${p.tier} ${isCurrent ? 'current' : ''}`}>
+              {pro && <span className="pk-badge">Recommended</span>}
               <header className="pk-head"><h2>{p.name}</h2><p>{p.tagline}</p></header>
               <div className="pk-body">
                 <PlanPrice p={cycle === 'month' && p.tier !== 'basic' ? withSale(p, sale) : p} grandfathered={grandfathered} lifetime={lifetime} cycle={cycle} />
-                {p.tier === 'starter' && <p className="pk-grow">Pay as you grow</p>}
-                <p className="pk-sub">{p.tier === 'basic' ? 'Customers pay you directly' : p.feePct ? `${p.feePct}% Bakeri fee per sale` : 'No Bakeri fee on any sale'}</p>
+                <p className="pk-sub">{p.tier === 'starter' && <b>Pay as you grow</b>}{p.tier === 'basic' ? 'Customers pay you directly' : p.feePct ? `${p.feePct}% Bakerï fee per sale` : 'No Bakerï fee on any sale'}</p>
                 {isCurrent ? (
                   <Button variant="secondary" className="pk-btn" disabled>Current plan</Button>
                 ) : lifetime ? (
@@ -128,7 +129,6 @@ export function PlanPage() {
                     {trial ? `Try free for ${promo?.tier === p.tier ? promo.trial_days : TRIAL_DAYS} days` : `Choose ${p.name}`}
                   </Button>
                 )}
-                <hr />
                 <p className="pk-lead">{p.tier === 'pro' ? 'All features in Creator, and' : p.tier === 'starter' ? 'All features in Starter, and' : 'Standout features:'}</p>
                 <ul className="pk-perks">{p.perks.map((x) => <li key={x}>{x}</li>)}</ul>
               </div>
@@ -141,7 +141,8 @@ export function PlanPage() {
       <div className="auth-footer plan-footer">
         {subscribed && <><button type="button" className="link-btn" onClick={manage} disabled={!!busy}>Manage billing &amp; invoices</button> · </>}
         {!session ? <>Already have an account? <Link to="/login">Log in</Link></>
-          : current !== 'none' ? <Link to="/">Back to Bakeri</Link> : <button type="button" className="link-btn" onClick={signOut}>Sign out</button>}
+          : current !== 'none' ? <Link to="/">Back to Bakerï</Link> : <button type="button" className="link-btn" onClick={signOut}>Sign out</button>}
+      </div>
       </div>
     </div>
   );
@@ -225,8 +226,8 @@ export function TrialPage() {
 
   return (
     <div className="auth-page trial-page">
+      <div className="plan-top">
       {fromPicker ? <Link to="/plan?all" className="trial-back">‹ Back to plans</Link> : <Link to="/plan?all" className="trial-skip">See all plans</Link>}
-      <div className="trial-brand"><img src={LOGO} alt="Bakeri" /> <span>{p.name}</span></div>
       <h1 className="trial-title">{trial ? <>Claim a free<br />{trialDays}-day {p.name} trial</> : <>Start {p.name}</>}</h1>
       <p className="trial-sub">{p.tier === 'pro' ? 'One fixed price for the best of Bakerï, with no Bakerï fee on any sale.' : p.tier === 'basic' ? 'The best order management for bakers. Customers pay you directly.' : 'Great order management, plus the tools you need to grow online. Pay as you grow: 5% per sale.'}</p>
       {sale && <SaleBanner sale={sale} />}
@@ -237,6 +238,9 @@ export function TrialPage() {
         : <p className="ref-note plan-ref">Referral code <b>{referred}</b>: <b>10% off your first 3 months</b>{interval === 'year' ? ' (10% off your first year)' : ''}, taken off at checkout.</p>)}
       {!referred && !plan?.trial_used_at && !plan?.lifetime_pro && <CodeEntry />}
       {error && <div className="plan-error"><ErrorBanner message={error} /></div>}
+      </div>
+      <div className="trial-cols">
+      <div className="trial-left">
       {/* Basic has one price (monthly), so no billing picker — the steps below say it. */}
       {p.tier !== 'basic' && (
       <div className="cycle" role="radiogroup" aria-label="Billing cycle">
@@ -255,18 +259,31 @@ export function TrialPage() {
       </div>
       )}
       <ol className="trial-steps">
-        <li><span className="ts-dot hot">✦</span><div><b>Today</b><p>Your shop is ready to go — take orders and get paid. Cancel any time.</p></div></li>
-        {trial && <li><span className="ts-dot">✕</span><div><b>Any time before {starts}</b><p>Cancel in two clicks from Settings → Plan &amp; billing and you won’t be charged. We’ll email you a reminder 3 days before your trial ends.</p></div></li>}
-        <li><span className="ts-dot">✓</span><div><b>{trial ? `First charge on ${starts}` : 'Then'}</b><p>{trial ? `${then}, unless you cancel during the trial.` : `${then}. Cancel any time.`}</p></div></li>
+        <li><span className="ts-dot hot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/></svg></span><div><b>Today</b><p>Your shop is ready to go — take orders and get paid. Cancel any time.</p></div></li>
+        {trial && <li><span className="ts-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="m5 8 7 5 7-5"/></svg></span><div><b>Any time before {starts}</b><p>Cancel in two clicks from Settings → Plan &amp; billing and you won’t be charged. We’ll email you a reminder 3 days before your trial ends.</p></div></li>}
+        <li><span className="ts-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg></span><div><b>{trial ? `First charge on ${starts}` : 'Then'}</b><p>{trial ? `${then}, unless you cancel during the trial.` : `${then}. Cancel any time.`}</p></div></li>
       </ol>
-      <div className="trial-foot">
-        {trial && <p className="trial-due"><b>$0.00 due today</b><span>Reminder email 3 days before your trial ends · Cancel in two clicks</span></p>}
-        <p className="muted small">{trial ? '' : `Due today: ${interval === 'year' ? money(p.yearPrice) : money(pm.salePrice ?? pm.price)} · `}Prices in USD · Stripe card fees apply</p>
-        {!showAccount && <Button className="trial-btn" loading={busy} onClick={go}>{trial ? 'Continue with free trial' : 'Continue to payment'}</Button>}
       </div>
-      {showAccount && !session && <TrialAccountForm tier={p.tier} interval={interval} planName={p.name} referral={visitorRef} />}
-      {!session && <p className="auth-footer" style={{ textAlign: 'center' }}>Already have an account? <Link to="/login">Log in</Link></p>}
+      {/* The checkout summary: what they picked, when it's charged, what's due now. */}
+      <section className="trial-sum" aria-label="Summary">
+        <h2>{p.name}</h2>
+        <dl>
+          <div><dt>{interval === 'year' ? 'Yearly plan' : 'Monthly plan'}</dt><dd>{interval === 'year' ? `${money(p.yearPrice)}/year` : `${money(pm.salePrice ?? pm.price)}/month`}
+            {interval === 'month' && pm.salePrice ? <small>for {pm.saleMonths} months, then {money(pm.price)}/month</small> : null}</dd></div>
+          {trial && <div><dt>Free trial</dt><dd>{trialDays} days</dd></div>}
+          {trial && <div><dt>First charge</dt><dd>{starts}</dd></div>}
+          <div className="due"><dt>Due today</dt><dd>{trial ? '$0.00' : interval === 'year' ? money(p.yearPrice) : money(pm.salePrice ?? pm.price)}</dd></div>
+        </dl>
+        {!showAccount && <Button className="trial-btn" loading={busy} onClick={go}>{trial ? 'Continue with free trial' : 'Continue to payment'}</Button>}
+        {showAccount && !session && <TrialAccountForm tier={p.tier} interval={interval} planName={p.name} referral={visitorRef} />}
+        {trial && <p className="trial-note">Reminder email 3 days before your trial ends. Cancel in two clicks.</p>}
+        <p className="trial-note">Prices in USD. Stripe card fees apply.</p>
+        {!session && <p className="trial-note">Already have an account? <Link to="/login">Log in</Link></p>}
+      </section>
+      </div>
+      <div className="trial-more">
       <AllInOne sale={sale} />
+      </div>
     </div>
   );
 }
@@ -349,21 +366,25 @@ function AllInOne({ sale }: { sale: PlanSale | null }) {
   const total = SEPARATE.reduce((n, [, , price]) => n + price, 0);
   const ours = pro.salePrice ?? pro.price;
   return (
-    <section className="aio" aria-label="Bakeri compared with separate tools">
+    <section className="aio" aria-label="Bakerï compared with separate tools">
       <h2>Everything in one place</h2>
       <p className="aio-sub">What it costs to piece the same thing together</p>
-      <table>
-        <tbody>
-          {SEPARATE.map(([what, tool, price]) => (
-            <tr key={what}><th scope="row">{what}<small>{tool}</small></th><td>${price}/mo</td><td className="aio-check" aria-label="Included in Bakeri">✓</td></tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr><th scope="row">Separately</th><td className="aio-total">${total}/mo</td><td /></tr>
-          <tr className="aio-us"><th scope="row">Bakerï Creator Pro<small>All of it, no Bakerï fee on sales</small></th><td>{pro.salePrice ? <><s>${pro.price}</s> </> : null}${ours}/mo</td><td className="aio-check">✓</td></tr>
-        </tfoot>
-      </table>
-      <p className="aio-save">Save ${total - ours} a month{pro.salePrice ? ` for your first ${pro.saleMonths} months, then $${total - pro.price} a month` : ''}.</p>
+      <div className="aio-in">
+        <table>
+          <tbody>
+            {SEPARATE.map(([what, tool, price]) => (
+              <tr key={what}><th scope="row">{what}<small>{tool}</small></th><td>${price}/mo</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="aio-us">
+          <p>Separately <s>${total}/mo</s></p>
+          <h3>Bakerï Creator Pro</h3>
+          <div className="aio-price"><b>${ours}</b>/mo</div>
+          <p>All of it, no Bakerï fee on sales</p>
+          <p className="aio-save">Save ${total - ours} a month{pro.salePrice ? ` for your first ${pro.saleMonths} months, then $${total - pro.price} a month` : ''}.</p>
+        </div>
+      </div>
       <p className="aio-fine">Typical starting prices on monthly billing, in USD, November 2026. Card processing fees apply everywhere; Teachable Starter also takes 7.5% of each sale.</p>
     </section>
   );
@@ -480,11 +501,11 @@ export function WelcomePage() {
             )}
             <div className="welcome-app">
               <strong>Get the iPhone app</strong>
-              <p className="small muted">Bakeri for iPhone is in beta on TestFlight. Install TestFlight, open this link on your iPhone, and sign in with the account you just made.</p>
+              <p className="small muted">Bakerï for iPhone is in beta on TestFlight. Install TestFlight, open this link on your iPhone, and sign in with the account you just made.</p>
               <a className="btn btn-primary" href={TESTFLIGHT_URL} target="_blank" rel="noopener noreferrer"><span>Get it on TestFlight</span></a>
             </div>
-            <p className="small muted">On Android or a computer? Bakeri works right here in your browser — add it to your home screen for one-tap access.</p>
-            <Link to="/" className="btn btn-secondary"><span>{setUp ? 'Go to Bakeri' : 'Set up my shop on the web'}</span></Link>
+            <p className="small muted">On Android or a computer? Bakerï works right here in your browser — add it to your home screen for one-tap access.</p>
+            <Link to="/" className="btn btn-secondary"><span>{setUp ? 'Go to Bakerï' : 'Set up my shop on the web'}</span></Link>
           </>
         )}
       </div>

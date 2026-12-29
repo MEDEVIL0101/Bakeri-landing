@@ -46,7 +46,7 @@ export function SetupPage() {
     <div className="auth-page">
       <a href="/" className="auth-logo"><img src={LOGO} alt="Bakeri" /></a>
       <div className="auth-card">
-        <h1>Welcome to Bakeri</h1>
+        <h1>Welcome to Bakerï</h1>
         <p className="muted">Tell us about your business to get started.</p>
         <form onSubmit={submit} className="stack">
           <Field label="Your name">

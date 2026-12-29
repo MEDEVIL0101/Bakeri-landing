@@ -385,7 +385,7 @@
     #sf-magnet.sf-rich { background: var(--card-bg, var(--tint)); }
     .sf-rich.hidden { display: none; }
     #sf-referral-code { font-weight: 800; letter-spacing: .06em; }
-    .sf-referral-mark { display: block; width: 96px; height: auto; margin-bottom: 4px; }
+    .sf-referral-mark { display: block; width: 104px; height: auto; margin-bottom: 4px; }
     .sf-rich-media {
       width: 96px; height: 96px; border-radius: var(--rs); background: var(--n100); transform: rotate(-4deg);
       box-shadow: var(--shadow-md); overflow: hidden; flex: none; position: relative;
@@ -1008,7 +1008,7 @@
 
 <section id="sf-referral" class="sf-rich hidden" data-block="referral">
   <div class="sf-rich-text">
-    <img class="sf-referral-mark" id="sf-referral-mark" src="https://bakeriapp.com/assets/brand/bakeri-wordmark-black.png" alt="Bakerï" width="96" height="27" />
+    <img class="sf-referral-mark" id="sf-referral-mark" src="https://bakeriapp.com/assets/brand/bakeri-wordmark-2027-pink.svg" alt="Bakerï" width="104" height="26" />
     <h3 id="sf-referral-title"></h3>
     <p id="sf-referral-desc"></p>
   </div>
@@ -3425,10 +3425,22 @@
     btn.innerHTML = '<span>Get 10% off</span>' + ARROW_UR_SVG;
     btn.href = 'https://bakeriapp.com/?ref=' + encodeURIComponent(code) + '&utm_source=storefront&utm_medium=referral';
     card.classList.remove('hidden');
-    // Black wordmark on a light card, white on a dark one (the card's colour
-    // is the shop's own choice).
-    document.getElementById('sf-referral-mark').src = 'https://bakeriapp.com/assets/brand/bakeri-wordmark-' +
-      (isDarkColor(getComputedStyle(card).backgroundColor) ? 'white' : 'black') + '.png';
+    // Pink wordmark, unless the card's colour (the shop's own choice) would
+    // hide it — then black on a light card, white on a dark one.
+    const bg = getComputedStyle(card).backgroundColor;
+    document.getElementById('sf-referral-mark').src = 'https://bakeriapp.com/assets/brand/bakeri-wordmark-2027-' +
+      (pinkShowsOn(bg) ? 'pink' : isDarkColor(bg) ? 'white' : 'black') + '.svg';
+  }
+  // Contrast of the wordmark's pink (#E91F63) on a CSS colour, 2.5:1 or better.
+  function pinkShowsOn(css) {
+    const m = String(css).match(/[\d.]+/g);
+    if (!m || m.length < 3 || (m.length > 3 && +m[3] === 0)) return true;
+    const lum = function (rgb) {
+      const c = rgb.map(function (v) { v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const a = lum([233, 31, 99]), b = lum([+m[0], +m[1], +m[2]]);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 2.5;
   }
   function isDarkColor(css) {
     const m = String(css).match(/[\d.]+/g);

@@ -48,7 +48,7 @@ export function MfaChallengePage() {
       <a href="/" className="auth-logo"><img src={LOGO} alt="Bakeri" /></a>
       <div className="auth-card">
         <h1>Enter your code</h1>
-        <p className="muted">Open your authenticator app and enter the 6-digit code for Bakeri{session?.user.email ? ` (${session.user.email})` : ''}.</p>
+        <p className="muted">Open your authenticator app and enter the 6-digit code for Bakerï{session?.user.email ? ` (${session.user.email})` : ''}.</p>
         <form onSubmit={submit} className="stack">
           <Field label="6-digit code">
             <Input inputMode="numeric" autoComplete="one-time-code" autoFocus required value={code}

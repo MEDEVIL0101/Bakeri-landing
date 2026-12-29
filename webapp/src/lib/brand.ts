@@ -1,2 +1,4 @@
-// ?v= busts browser caches when the wordmark changes (new wordmark 2026-12-12).
-export const LOGO = `${import.meta.env.BASE_URL}wordmark.png?v=20261212`;
+// The 2027 wordmark, in black: the app's sidebar and top bar are light. The
+// same drawing comes in white and pink beside it (pink is the marketing site's
+// and the storefront Referral card's).
+export const LOGO = '/assets/brand/bakeri-wordmark-2027-black.svg';

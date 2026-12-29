@@ -60,7 +60,7 @@ export const PLANS: PlanDef[] = [
   { tier: 'starter', name: 'Creator', tagline: 'Our standard plan: great order management, plus the tools you need to grow online', blurb: 'Pay as you grow.', price: 10, yearPrice: 100, feePct: 5,
     perks: ['A menu with checkout and pre-orders', 'Card payments, deposits and Tap to Pay', 'Digital downloads, courses and clubs', 'Insights and tips'] },
   { tier: 'pro', name: 'Creator Pro', tagline: 'One fixed price for the best of Bakerï', blurb: 'Keep every dollar of your sales.', price: 30, yearPrice: 300, feePct: 0,
-    perks: ['No Bakeri fee on any sale', 'Email campaigns to your customer list', 'Best value once you sell about $400 a month'] },
+    perks: ['No Bakerï fee on any sale', 'Email campaigns to your customer list', 'Best value once you sell about $400 a month'] },
 ];
 
 export const TRIAL_DAYS = 14;

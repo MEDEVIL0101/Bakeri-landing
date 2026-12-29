@@ -88,7 +88,7 @@ function RequirePartner() {
   if (!session) return <Navigate to="/partner/login" replace state={{ from: location.pathname + location.search }} />;
   if (recovering) return <Navigate to="/reset-password" replace />;
   if (mfaNeeded === undefined) return <div className="full-center"><Spinner /></div>;
-  if (mfaNeeded) return <MfaChallengePage />;
+  if (mfaNeeded) return <SiteChrome><MfaChallengePage /></SiteChrome>;
   if (partner === undefined) return <div className="full-center"><Spinner /></div>;
   if (!partner) return <Navigate to="/partner/login" replace />;
   return <PartnerShell partner={partner}><Outlet /></PartnerShell>;
@@ -101,7 +101,7 @@ function RequireVendor() {
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (recovering) return <Navigate to="/reset-password" replace />;
   if (mfaNeeded === undefined) return <div className="full-center"><Spinner /></div>;
-  if (mfaNeeded) return <MfaChallengePage />;
+  if (mfaNeeded) return <SiteChrome><MfaChallengePage /></SiteChrome>;
   if ((profileLoading && !profile) || (planLoading && plan === undefined) || partner === undefined) return <div className="full-center"><Spinner /></div>;
   // Growth Partners without a shop of their own live in /partner (their
   // link-in-bio page is in partner_pages, not a shop).
@@ -110,7 +110,7 @@ function RequireVendor() {
   // the plan picker. Accounts from before plans are 'legacy' Starter.
   // plan === undefined means it couldn't be read — never block on that.
   if (plan !== undefined && effectiveTier(plan) === 'none') return <Navigate to="/plan" replace />;
-  if (!profile || !profile.business_name?.trim()) return <SetupPage />;
+  if (!profile || !profile.business_name?.trim()) return <SiteChrome><SetupPage /></SiteChrome>;
   return <TimerProvider><ScreenTracker /><AppShell><Outlet /></AppShell></TimerProvider>;
 }
 
@@ -131,8 +131,8 @@ export default function App() {
               <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/partner/login" element={<PartnerLoginPage />} />
               <Route path="/partner/welcome" element={<PartnerWelcomePage />} />
+              <Route path="/auth/callback" element={<AuthCallbackPage />} />
             </Route>
-            <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route path="/partner" element={<RequirePartner />}>
               <Route index element={<PartnerOverviewPage />} />
               <Route path="page" element={<PartnerLinkPage />} />

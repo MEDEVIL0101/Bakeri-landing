@@ -1,0 +1,12 @@
+/* Real devices. Each frame is one SVG drawn from the device's true measurements and
+   the screenshot is placed in percentages, so phone and laptop scale as a picture
+   does: corners, bezels and buttons never change shape at any width.
+   Used by the homepage and every page that shows a phone. */
+.phone,.laptop{position:relative;display:block;box-sizing:border-box;padding:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible;flex:none}
+.phone{aspect-ratio:438/904;height:auto;filter:drop-shadow(0 18px 22px rgba(120,40,70,.2))}
+.laptop{aspect-ratio:1092/675;filter:drop-shadow(0 18px 20px rgba(120,40,70,.14))}
+.phone::after,.laptop::after{content:"";position:absolute;inset:0;background:url(iphone.svg?v=1) 0 0/100% 100% no-repeat;pointer-events:none}
+.laptop::after{background-image:url(macbook.svg?v=1)}
+.phone>img,.laptop>img{position:absolute;max-width:none;margin:0;object-fit:cover;object-position:50% 0}
+.phone>img{left:3.8%;top:1.5%;width:92.4%;height:97%;border-radius:13.4%/6.2%}
+.laptop>img{left:5.4%;top:2.8%;width:89.2%;height:90%;border-radius:.8%}
